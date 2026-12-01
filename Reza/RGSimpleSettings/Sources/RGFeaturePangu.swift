@@ -62,23 +62,31 @@ public enum RGFeaturePangu {
             return RGFeaturePanguTransform(text: text, insertedUtf16Offsets: [])
         }
 
-        let protectedUtf16Ranges = normalizedProtectedUtf16Ranges(protectedUtf16Ranges, textLength: text.utf16.count)
+        let normalizedRanges = normalizedProtectedUtf16Ranges(protectedUtf16Ranges, textLength: text.utf16.count)
         var result = String()
-        result.reserveCapacity(text.count)
+        result.reserveCapacity(text.utf8.count + 8)
 
         var insertedUtf16Offsets: [Int] = []
+        var rangeCursor = 0
+        var currentUtf16Offset = 0
         var index = text.startIndex
         while index < text.endIndex {
             let current = text[index]
             result.append(current)
+            currentUtf16Offset += current.utf16.count
 
             let nextIndex = text.index(after: index)
             if nextIndex < text.endIndex {
                 let next = text[nextIndex]
-                let nextUtf16Offset = nextIndex.utf16Offset(in: text)
-                if shouldInsertSpace(between: current, and: next) && !isProtectedInsertionOffset(nextUtf16Offset, ranges: protectedUtf16Ranges) {
+                while rangeCursor < normalizedRanges.count && normalizedRanges[rangeCursor].upperBound <= currentUtf16Offset {
+                    rangeCursor += 1
+                }
+                let isProtected = rangeCursor < normalizedRanges.count
+                    && currentUtf16Offset > normalizedRanges[rangeCursor].lowerBound
+                    && currentUtf16Offset < normalizedRanges[rangeCursor].upperBound
+                if !isProtected && shouldInsertSpace(between: current, and: next) {
                     result.append(" ")
-                    insertedUtf16Offsets.append(nextUtf16Offset)
+                    insertedUtf16Offsets.append(currentUtf16Offset)
                 }
             }
 
@@ -96,7 +104,8 @@ public enum RGFeaturePangu {
     }
 
     public static func transform(_ attributedText: NSAttributedString, protectedUtf16Ranges: [Range<Int>]) -> NSAttributedString {
-        let transform = self.transform(attributedText.string, protectedUtf16Ranges: protectedUtf16Ranges)
+        let combinedRanges = protectedUtf16Ranges.isEmpty ? self.protectedUtf16Ranges(attributedText) : (self.protectedUtf16Ranges(attributedText) + protectedUtf16Ranges)
+        let transform = self.transform(attributedText.string, protectedUtf16Ranges: combinedRanges)
         guard !transform.insertedUtf16Offsets.isEmpty else {
             return attributedText
         }
@@ -109,13 +118,41 @@ public enum RGFeaturePangu {
         return result
     }
 
+    private static func countLessOrEqual(_ sortedValues: [Int], target: Int) -> Int {
+        var low = 0
+        var high = sortedValues.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if sortedValues[mid] <= target {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private static func countStrictlyLess(_ sortedValues: [Int], target: Int) -> Int {
+        var low = 0
+        var high = sortedValues.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if sortedValues[mid] < target {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
     public static func transformRange(_ range: Range<Int>, insertedUtf16Offsets: [Int]) -> Range<Int> {
         guard !insertedUtf16Offsets.isEmpty else {
             return range
         }
 
-        let lowerBound = range.lowerBound + insertedUtf16Offsets.filter { $0 <= range.lowerBound }.count
-        let upperBound = range.upperBound + insertedUtf16Offsets.filter { $0 < range.upperBound }.count
+        let lowerBound = range.lowerBound + countLessOrEqual(insertedUtf16Offsets, target: range.lowerBound)
+        let upperBound = range.upperBound + countStrictlyLess(insertedUtf16Offsets, target: range.upperBound)
         return lowerBound ..< max(lowerBound, upperBound)
     }
 
@@ -126,25 +163,41 @@ public enum RGFeaturePangu {
             return range
         }
 
-        // Display index of each inserted space is originalOffset + insertionIndex.
-        let displayInsertPositions: [Int] = insertedUtf16Offsets.enumerated().map { index, originalOffset in
-            return originalOffset + index
+        let count = insertedUtf16Offsets.count
+        let displayLength = originalLength + count
+
+        // Display position of insertion i is insertedUtf16Offsets[i] + i (strictly ascending).
+        func countDisplayInsertsStrictlyLess(than target: Int) -> Int {
+            var low = 0
+            var high = count
+            while low < high {
+                let mid = low + (high - low) / 2
+                if insertedUtf16Offsets[mid] + mid < target {
+                    low = mid + 1
+                } else {
+                    high = mid
+                }
+            }
+            return low
         }
-        let displayInsertSet = Set(displayInsertPositions)
-        let displayLength = originalLength + insertedUtf16Offsets.count
+
+        func isDisplayInsert(at displayPos: Int) -> Bool {
+            let idx = countDisplayInsertsStrictlyLess(than: displayPos)
+            return idx < count && insertedUtf16Offsets[idx] + idx == displayPos
+        }
 
         func originalBoundary(fromDisplay displayIndex: Int, isEnd: Bool) -> Int {
             var index = min(max(displayIndex, 0), displayLength)
             if isEnd {
-                while index > 0 && displayInsertSet.contains(index - 1) {
+                while index > 0 && isDisplayInsert(at: index - 1) {
                     index -= 1
                 }
             } else {
-                while index < displayLength && displayInsertSet.contains(index) {
+                while index < displayLength && isDisplayInsert(at: index) {
                     index += 1
                 }
             }
-            let insertsBefore = displayInsertPositions.filter { $0 < index }.count
+            let insertsBefore = countDisplayInsertsStrictlyLess(than: index)
             let original = index - insertsBefore
             return min(max(original, 0), originalLength)
         }
@@ -172,7 +225,11 @@ public enum RGFeaturePangu {
 
     private static func insertedSpaceAttributes(in attributedText: NSAttributedString, at index: Int) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any]
-        if index > 0 {
+        if index > 0 && index < attributedText.length {
+            let left = attributedText.attributes(at: index - 1, effectiveRange: nil)
+            let right = attributedText.attributes(at: index, effectiveRange: nil)
+            attributes = left.filter { key, _ in right[key] != nil }
+        } else if index > 0 {
             attributes = attributedText.attributes(at: index - 1, effectiveRange: nil)
         } else if index < attributedText.length {
             attributes = attributedText.attributes(at: index, effectiveRange: nil)
@@ -183,6 +240,8 @@ public enum RGFeaturePangu {
         return attributes
     }
 
+    private static let rgIsCodeBlockSelector = Selector(("rgIsCodeBlock"))
+
     private static func isProtectedAttribute(key: NSAttributedString.Key, value: Any) -> Bool {
         if key.rawValue == "Attribute__Blockquote" {
             return self.isCodeBlockQuoteAttribute(value)
@@ -191,12 +250,10 @@ public enum RGFeaturePangu {
     }
 
     private static func isCodeBlockQuoteAttribute(_ value: Any) -> Bool {
-        for child in Mirror(reflecting: value).children {
-            if child.label == "kind" {
-                return String(describing: child.value).hasPrefix("code")
-            }
+        guard let object = value as? NSObject, object.responds(to: self.rgIsCodeBlockSelector) else {
+            return false
         }
-        return false
+        return (object.value(forKey: "rgIsCodeBlock") as? Bool) == true
     }
 
     private static func normalizedProtectedUtf16Ranges(_ ranges: [Range<Int>], textLength: Int) -> [Range<Int>] {
@@ -223,18 +280,6 @@ public enum RGFeaturePangu {
             }
         }
         return merged
-    }
-
-    private static func isProtectedInsertionOffset(_ offset: Int, ranges: [Range<Int>]) -> Bool {
-        for range in ranges {
-            if offset <= range.lowerBound {
-                return false
-            }
-            if offset < range.upperBound {
-                return true
-            }
-        }
-        return false
     }
 
     private static func shouldInsertSpace(between left: Character, and right: Character) -> Bool {
@@ -266,11 +311,15 @@ public enum RGFeaturePangu {
             return false
         }
         switch scalar.value {
-        case 0x3040 ... 0x30FF,
+        case 0x2E80 ... 0x2EFF,
+             0x2F00 ... 0x2FDF,
+             0x3040 ... 0x30FF,
+             0x3100 ... 0x312F,
+             0x3200 ... 0x32FF,
              0x3400 ... 0x4DBF,
              0x4E00 ... 0x9FFF,
-             0xAC00 ... 0xD7AF,
-             0xF900 ... 0xFAFF:
+             0xF900 ... 0xFAFF,
+             0x20000 ... 0x2FA1F:
             return true
         default:
             return false

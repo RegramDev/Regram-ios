@@ -11,6 +11,9 @@ import SwiftSignalKit
 /// story, service action) — then only a forward can repeat it. A webpage is skipped rather than
 /// rejected: it is the preview of a link in the text and the server regenerates it.
 private func rgRepeatableMedia(of message: EngineRawMessage) -> [EngineRawMedia]? {
+    if message.containsSecretMedia || message.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) {
+        return nil
+    }
     var result: [EngineRawMedia] = []
     for media in message.media {
         if media is TelegramMediaWebpage {
@@ -76,6 +79,12 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
         }
         if let entities = (item.message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities, !entities.isEmpty {
             attributes.append(TextEntitiesMessageAttribute(entities: entities))
+        }
+        if let spoiler = item.message.attributes.first(where: { $0 is MediaSpoilerMessageAttribute }) {
+            attributes.append(spoiler)
+        }
+        if let invertMedia = item.message.attributes.first(where: { $0 is InvertMediaMessageAttribute }) {
+            attributes.append(invertMedia)
         }
         // Custom emoji in the text are entities pointing at files carried alongside the message;
         // without them the copy would render as plain fallback characters.

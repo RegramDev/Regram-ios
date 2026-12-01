@@ -41,6 +41,7 @@ public struct MessageTextEntity: Equatable { let text: String; var range: Range<
 public final class TextEntitiesMessageAttribute: MessageAttribute { let entities: [MessageTextEntity]; init(_ value: [MessageTextEntity]) { entities = value } }
 public final class EditedMessageAttribute: MessageAttribute { let date: Int32; init(_ value: Int32) { date = value } }
 public final class MediaSpoilerMessageAttribute: MessageAttribute {}
+public final class InvertMediaMessageAttribute: MessageAttribute {}
 public final class RGRevokedMessageAttribute: MessageAttribute {}
 public final class TelegramMediaWebpage: Media {}
 public final class TelegramMediaImage: Media { let imageId: Int64; init(_ id: Int64 = 1) { imageId = id } }

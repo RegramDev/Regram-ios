@@ -376,7 +376,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     // MARK: Regram
     private var sendWithReturnKey: Bool
     private var sendWithReturnKeyDisposable: Disposable?
-//    private var toolbarHostingController: UIViewController? //Any? //  UIHostingController<ChatToolbarView>?
+    private var toolbarHostingController: UIViewController?
     private var toolbarNode: ASDisplayNode?
     
     public var isAIEnabled: Bool = false
@@ -962,10 +962,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
         self.attachmentButtonDisabledNode.addTarget(self, action: #selector(self.attachmentButtonPressed), forControlEvents: .touchUpInside)
-        // MARK: Regram
-        let longPressGesture = UILongPressGestureRecognizer(target: self, action: #selector(self.attachmentButtonLongPressed(_:)))
-        longPressGesture.minimumPressDuration = 1.0
-        self.attachmentButton.addGestureRecognizer(longPressGesture)
   
         self.sendActionButtons.sendButtonLongPressed = { [weak self] node, gesture in
             self?.interfaceInteraction?.displaySendMessageOptions(node, gesture)
@@ -4192,7 +4188,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
 
         // MARK: Regram
         var toolbarOffset: CGFloat = 0.0
-        toolbarOffset = layoutToolbar(transition: transition, panelHeight: contentHeight, width: width, leftInset: originalLeftInset, rightInset: rightInset, displayBotStartButton: displayBotStartButton)
+        let toolbarBaseHeight = isAgentLayout ? contentHeight + self.agentContainerExtraBottomInset : contentHeight
+        toolbarOffset = layoutToolbar(transition: transition, panelHeight: toolbarBaseHeight, width: width, leftInset: originalLeftInset, rightInset: rightInset, displayBotStartButton: displayBotStartButton, theme: interfaceState.theme)
         
         if isAgentLayout {
             return contentHeight + self.agentContainerExtraBottomInset + toolbarOffset
@@ -5025,7 +5022,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             // then, so it is the only way to send. Otherwise the button is laid out at scale 0.001, and making it
             // opaque would only let a hardware Return send through a button the user cannot see.
             // MARK: Regram
-            if RGSimpleSettings.shared.hideRecordingButton || hasText || (keepSendButtonEnabled && (sendButtonIsLaidOut || !mediaInputIsActive) && !hasSlowModeButton) {
+            if (RGSimpleSettings.shared.hideRecordingButton && sendButtonIsLaidOut && !hasSlowModeButton) || hasText || (keepSendButtonEnabled && (sendButtonIsLaidOut || !mediaInputIsActive) && !hasSlowModeButton) {
                 if self.sendActionButtons.sendContainerNode.alpha.isZero && self.rightSlowModeInset.isZero {
                     alphaTransition.updateAlpha(node: self.sendActionButtons.sendContainerNode, alpha: 1.0)
                     self.sendActionButtons.updateSendButtonGlassVisibility(true, transition: alphaTransition)
@@ -5555,7 +5552,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
 
     // MARK: Regram — 选中文字菜单：把设置里开启的样式按顺序平铺到菜单第一层。
     // 完整的「格式」子菜单保持在 formatMenuIndex 不动；私密聊天沿用上游规则隐藏引用、剧透和日期。
-    private func rgFeatureInsertingFlatTextStyles(into elements: [UIMenuElement], formatMenuIndex: Int, hasSpoilers: Bool, perform: @escaping (RGFeatureTextStyleMenuItemId) -> Void) -> [UIMenuElement] {
+    private func rgFeatureInsertingFlatTextStyles(into elements: [UIMenuElement], formatMenuIndex: Int, hasSpoilers: Bool, isEnabled: (RGFeatureTextStyleMenuItemId) -> Bool = { _ in true }, perform: @escaping (RGFeatureTextStyleMenuItemId) -> Void) -> [UIMenuElement] {
         let ids = RGSimpleSettings.shared.enabledTextStyleMenuItems.filter { id in
             switch id {
             case .quote, .spoiler, .date:
@@ -5591,7 +5588,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             case .code:
                 title = self.strings?.TextFormat_Code ?? "Code"
             }
-            return UIAction(title: title, image: nil) { _ in
+            return UIAction(title: title, image: nil, attributes: isEnabled(id) ? [] : .disabled) { _ in
                 perform(id)
             }
         }
@@ -5691,7 +5688,24 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let insertIndex = min(1, elements.count)
         elements.insert(formatMenu, at: insertIndex)
         // MARK: Regram — 选中文字菜单平铺样式
-        elements = self.rgFeatureInsertingFlatTextStyles(into: elements, formatMenuIndex: insertIndex, hasSpoilers: hasSpoilers, perform: { [weak self, weak richTextInputNode] id in
+        elements = self.rgFeatureInsertingFlatTextStyles(into: elements, formatMenuIndex: insertIndex, hasSpoilers: hasSpoilers, isEnabled: { id in
+            switch id {
+            case .spoiler:
+                return richTextInputNode.canPerformFormatAction(.spoiler)
+            case .bold, .link:
+                return richTextInputNode.canPerformFormatAction(.bold)
+            case .italic:
+                return richTextInputNode.canPerformFormatAction(.italic)
+            case .monospace:
+                return richTextInputNode.canPerformFormatAction(.monospace)
+            case .strikethrough:
+                return richTextInputNode.canPerformFormatAction(.strikethrough)
+            case .underline:
+                return richTextInputNode.canPerformFormatAction(.underline)
+            case .quote, .date, .code:
+                return true
+            }
+        }, perform: { [weak self, weak richTextInputNode] id in
             switch id {
             case .quote:
                 richTextInputNode?.performFormatAction(.quote)
@@ -6518,11 +6532,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
     }
     
-    // MARK: Regram
-    @objc func attachmentButtonLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-    }
-    
     @objc func searchLayoutClearButtonPressed() {
         if let interfaceInteraction = self.interfaceInteraction {
             interfaceInteraction.updateTextInputStateAndMode { textInputState, inputMode in
@@ -6834,57 +6843,42 @@ extension ChatTextInputPanelNode {
         guard RGSimpleSettings.shared.inputToolbar else { return }
 
         guard self.toolbarNode == nil else { return }
+        let applyFormat: (ChatRichTextFormatAction, (ChatTextInputPanelNode) -> Void) -> Void = { [weak self] nativeAction, legacyAction in
+            guard let strongSelf = self else { return }
+            if strongSelf.presentationInterfaceState?.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat {
+                switch nativeAction {
+                case .quote, .spoiler, .date:
+                    return
+                default:
+                    break
+                }
+            }
+            if let rich = strongSelf.richTextInputNode, rich.usesNativeRichTextEngine {
+                if rich.selectedRange.length == 0 {
+                    strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
+                }
+                if strongSelf.performNativeFormatShortcut(nativeAction) {
+                    return
+                }
+            }
+            strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
+            legacyAction(strongSelf)
+        }
         let toolbarView = ChatToolbarView(
-            onQuote: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesQuote(strongSelf)
-            },
-            onSpoiler: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesSpoiler(strongSelf)
-            },
-            onBold: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesBold(strongSelf)
-            },
-            onItalic: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesItalic(strongSelf)
-            },
-            onDate: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesDate(strongSelf)
-            },
-            onMonospace: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesMonospace(strongSelf)
-            },
+            onQuote: { applyFormat(.quote, { $0.formatAttributesQuote($0) }) },
+            onSpoiler: { applyFormat(.spoiler, { $0.formatAttributesSpoiler($0) }) },
+            onBold: { applyFormat(.bold, { $0.formatAttributesBold($0) }) },
+            onItalic: { applyFormat(.italic, { $0.formatAttributesItalic($0) }) },
+            onDate: { applyFormat(.date, { $0.formatAttributesDate($0) }) },
+            onMonospace: { applyFormat(.monospace, { $0.formatAttributesMonospace($0) }) },
             onLink: { [weak self] in
                 guard let strongSelf = self else { return }
                 strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
                 strongSelf.formatAttributesLink(strongSelf)
             },
-            onStrikethrough: { [weak self]
-                in guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesStrikethrough(strongSelf)
-            },
-            onUnderline: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesUnderline(strongSelf)
-            },
-            onCode: { [weak self] in
-                guard let strongSelf = self else { return }
-                strongSelf.interfaceInteraction?.rgSelectLastWordIfIdle()
-                strongSelf.formatAttributesCodeBlock(strongSelf)
-            },
+            onStrikethrough: { applyFormat(.strikethrough, { $0.formatAttributesStrikethrough($0) }) },
+            onUnderline: { applyFormat(.underline, { $0.formatAttributesUnderline($0) }) },
+            onCode: { applyFormat(.code, { $0.formatAttributesCodeBlock($0) }) },
             onNewLine: { [weak self] in
                 guard let strongSelf = self else { return }
                 strongSelf.interfaceInteraction?.rgSetNewLine()
@@ -6893,21 +6887,27 @@ extension ChatTextInputPanelNode {
             showNewLine: .constant(true), //.constant(self.sendWithReturnKey)
             onClearFormatting: { [weak self] in
                 guard let strongSelf = self else { return }
+                if strongSelf.performNativeFormatShortcut(.clearFormatting) {
+                    return
+                }
                 strongSelf.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in
                     return (chatTextInputAddFormattingAttribute(forceRemoveAll: true, current, attribute: ChatTextInputAttributes.allAttributes[0], value: nil), inputMode)
                 }
             }
         )
         let toolbarHostingController = UIHostingController(rootView: toolbarView)
+        if #available(iOS 16.4, *) {
+            toolbarHostingController.safeAreaRegions = []
+        }
         toolbarHostingController.view.backgroundColor = .clear
         let toolbarNode = ASDisplayNode { toolbarHostingController.view }
+        self.toolbarHostingController = toolbarHostingController
         self.toolbarNode = toolbarNode
-        // assigning toolbarHostingController bugs responsivness and overrides layout
-        // self.toolbarHostingController = toolbarHostingController
         
         // Disable "Swipe to go back" gesture when touching scrollview
         self.view.interactiveTransitionGestureRecognizerTest = { [weak self] point in
-            if let self, let _ = self.toolbarNode?.view.hitTest(point, with: nil) {
+            if let self, let toolbarNode = self.toolbarNode, toolbarNode.alpha > 0.0,
+               toolbarNode.view.hitTest(self.view.convert(point, to: toolbarNode.view), with: nil) != nil {
                 return false
             }
             return true
@@ -6915,25 +6915,25 @@ extension ChatTextInputPanelNode {
         self.addSubnode(toolbarNode)
     }
     
-    func layoutToolbar(transition: ContainedViewLayoutTransition, panelHeight: CGFloat, width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, displayBotStartButton: Bool) -> CGFloat {
+    func layoutToolbar(transition: ContainedViewLayoutTransition, panelHeight: CGFloat, width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, displayBotStartButton: Bool, theme: PresentationTheme) -> CGFloat {
         var toolbarHeight: CGFloat = 0.0
         var toolbarSpacing: CGFloat = 0.0
         if let toolbarNode = self.toolbarNode {
+            toolbarNode.view.overrideUserInterfaceStyle = theme.overallDarkAppearance ? .dark : .light
+            toolbarNode.view.tintColor = theme.chat.inputPanel.panelControlColor
             if displayBotStartButton {
                 toolbarNode.view.alpha = 0.0
-//                transition.updateAlpha(node: toolbarNode, alpha: 0.0)
-            /*} else if !self.isFocused {
-                transition.updateAlpha(node: toolbarNode, alpha: 0.0, completion: { _ in
-                    toolbarNode.isHidden = true
-                })*/
+                toolbarNode.isUserInteractionEnabled = false
             } else {
                 if !self.isFocused {
                     transition.updateAlpha(node: toolbarNode, alpha: 0.0)
+                    toolbarNode.isUserInteractionEnabled = false
                 } else {
                     toolbarHeight = 44.0
                     toolbarSpacing = 6.0
                     transition.updateFrame(node: toolbarNode, frame: CGRect(origin: CGPoint(x: leftInset, y: panelHeight + toolbarSpacing), size: CGSize(width: width - rightInset - leftInset, height: toolbarHeight)))
                     transition.updateAlpha(node: toolbarNode, alpha: 1.0)
+                    toolbarNode.isUserInteractionEnabled = true
                 }
             }
         }

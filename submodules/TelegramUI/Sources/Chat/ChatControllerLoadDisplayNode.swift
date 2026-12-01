@@ -2197,9 +2197,18 @@ extension ChatControllerImpl {
                 }
                 
                 var text = trimChatInputText(convertMarkdownToAttributes(expandedInputStateAttributedString(editMessage.inputState.inputText)))
-                // MARK: Regram — 编辑时盘古之白
-                if RGSimpleSettings.shared.enablePanguOnEditing {
-                    text = RGFeaturePangu.transform(text)
+                // MARK: Regram — 编辑时盘古之白（遵守单聊覆盖并保护 URL/标签/邮箱/代码）
+                let editChatPanguOverride = RGSimpleSettings.shared.chatPreferences(accountId: strongSelf.context.account.peerId.toInt64(), peerId: strongSelf.chatLocation.peerId?.toInt64() ?? 0).panguSpacing
+                if RGSimpleSettings.shared.enablePanguOnEditing && editChatPanguOverride != .disabled {
+                    let protectedRanges = generateTextEntities(text.string, enabledTypes: .all).compactMap { entity -> Range<Int>? in
+                        switch entity.type {
+                        case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+                            return entity.range
+                        case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+                            return nil
+                        }
+                    }
+                    text = RGFeaturePangu.transform(text, protectedUtf16Ranges: protectedRanges)
                 }
 
                 let content = editMessage.inputState.content

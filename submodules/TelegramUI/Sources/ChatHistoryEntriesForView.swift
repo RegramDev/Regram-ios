@@ -517,7 +517,17 @@ func chatHistoryEntriesForView(
         loop: for entry in view.additionalData {
             switch entry {
             case let .message(id, threadMessages) where id == replyThreadMessage.effectiveTopId:
-                let messages = rgContentFilter.isEmpty ? threadMessages : threadMessages.filter { !rgContentFilter.shouldHide(message: $0) } // MARK: Regram
+                // MARK: Regram — apply both content filter and ReSieve ad projection to thread heads.
+                let rgHiddenThreadMessages = rgAdFilter.hiddenMessageIds(in: threadMessages, accountPeerId: accountPeerId)
+                let messages = threadMessages.compactMap { message -> Message? in
+                    if !rgContentFilter.isEmpty, rgContentFilter.shouldHide(message: message) {
+                        return nil
+                    }
+                    if rgHiddenThreadMessages.contains(message.id) {
+                        return nil
+                    }
+                    return rgAdFilter.display(message, accountPeerId: accountPeerId)
+                }
                 if !messages.isEmpty {
                     let selection: ChatHistoryMessageSelection = .none
                     
@@ -553,7 +563,7 @@ func chatHistoryEntriesForView(
                     }
                     
                     addedThreadHead = true
-                    if threadMessages.count > 1, let groupingKey = messages[0].groupingKey {
+                    if messages.count > 1, let groupingKey = messages[0].groupingKey {
                         var groupMessages: [(Message, Bool, ChatHistoryMessageSelection, ChatMessageEntryAttributes, MessageHistoryEntryLocation?)] = []
                         for message in messages {
                             groupMessages.append((message, false, .none, ChatMessageEntryAttributes(rank: adminRank, isContact: false, contentTypeHint: contentTypeHint, updatingMedia: updatingMedia[message.id], isPlaying: false, isCentered: false, authorStoryStats: message.author.flatMap { view.peerStoryStats[$0.id] }, displayContinueThreadFooter: false, pinToTop: false), nil))

@@ -105,13 +105,16 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 
         let rgTranslationContext: (outgoingMessageTranslateToLang: String?, translate: (() -> Void)?, changeTranslationLanguage: (() -> ())?) = (outgoingMessageTranslateToLang: outgoingMessageTranslateToLang, translate: { [weak selfController] in
             guard let selfController else { return }
-            let textToTranslate = selfController.presentationInterfaceState.interfaceState.effectiveInputState.inputText.string
-            let textEntities = selfController.presentationInterfaceState.interfaceState.synchronizeableInputState?.entities ?? []
+            let effectiveInput = selfController.presentationInterfaceState.interfaceState.effectiveInputState.inputText
+            let textToTranslate = effectiveInput.string
+            guard !textToTranslate.isEmpty else { return }
+            let textEntities = generateChatInputTextEntities(effectiveInput)
             if let outgoingMessageTranslateToLang = outgoingMessageTranslateToLang {
                 let _ = (selfController.context.engine.messages.translate(text: textToTranslate, toLang: outgoingMessageTranslateToLang, entities: textEntities) |> deliverOnMainQueue).start(next: { [weak selfController] translatedTextAndEntities in
                     guard let selfController, let translatedTextAndEntities else { return }
+                    guard selfController.presentationInterfaceState.interfaceState.effectiveInputState.inputText.string == textToTranslate else { return }
                     let newInputText = chatInputStateStringWithAppliedEntities(translatedTextAndEntities.0, entities: translatedTextAndEntities.1)
-                    let newTextInputState = ChatTextInputState(inputText: newInputText, selectionRange: 0 ..< newInputText.length)
+                    let newTextInputState = ChatTextInputState(inputText: newInputText, selectionRange: newInputText.length ..< newInputText.length)
                     selfController.updateChatPresentationInterfaceState(interactive: true, { state in
                         return state.updatedInterfaceState { interfaceState in
                             return interfaceState.withUpdatedEffectiveInputState(newTextInputState)
@@ -119,23 +122,24 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                     })
                 })
             }
-        }, changeTranslationLanguage: { [weak selfController] in
+        }, changeTranslationLanguage: { [weak selfController, weak node] in
             guard let selfController else {
                 return
             }
-            let controller = rgOutgoingTranslationLanguageSelectionController(context: selfController.context, selectedLanguage: outgoingMessageTranslateToLang, completion: { [weak selfController] toLang in
+            let controller = rgOutgoingTranslationLanguageSelectionController(context: selfController.context, selectedLanguage: outgoingMessageTranslateToLang, completion: { [weak selfController, weak node] toLang in
                 guard let selfController, let peerId = selfController.chatLocation.peerId else {
                     return
                 }
                 var langCode = toLang
-                if langCode == "nb" {
+                if langCode.lowercased() == "nb" {
                     langCode = "no"
-                } else if langCode == "pt-br" {
+                } else if langCode.lowercased() == "pt-br" {
                     langCode = "pt"
                 }
                 RGSimpleSettings.shared.outgoingLanguageTranslation[RGSimpleSettings.makeOutgoingLanguageTranslationKey(accountId: selfController.context.account.peerId.id._internalGetInt64Value(), peerId: peerId.id._internalGetInt64Value())] = langCode
-                Queue.mainQueue().after(0.35) {
-                    chatMessageDisplaySendMessageOptions(selfController: selfController, node: node, gesture: gesture)
+                Queue.mainQueue().after(0.35) { [weak selfController, weak node] in
+                    guard let selfController, let node else { return }
+                    chatMessageDisplaySendMessageOptions(selfController: selfController, node: node, gesture: nil)
                 }
             })
             selfController.push(controller)

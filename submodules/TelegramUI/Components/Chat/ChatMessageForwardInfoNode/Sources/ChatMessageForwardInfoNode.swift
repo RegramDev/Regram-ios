@@ -14,19 +14,30 @@ import TextFormat
 import RGSimpleSettings
 
 // MARK: Regram — compact original date for a forward: the time today, "Yesterday" and the time, the
-// day and month this year, the full date otherwise.
+// day and month this year, the full date otherwise. Uses POSIX localtime_r to avoid Calendar overhead on layout threads.
 private func rgStringForForwardedMessageDate(timestamp: Int32, presentationData: ChatPresentationData) -> String {
-    let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-    let now = Date()
-    let calendar = Calendar.current
-    let components = calendar.dateComponents([.day, .month, .hour, .minute], from: date)
-    let time = stringForShortTimestamp(hours: Int32(components.hour ?? 0), minutes: Int32(components.minute ?? 0), dateTimeFormat: presentationData.dateTimeFormat)
-    if calendar.isDate(date, inSameDayAs: now) {
-        return time
-    } else if calendar.isDateInYesterday(date) {
-        return "\(presentationData.strings.Weekday_Yesterday) \(time)"
-    } else if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
-        return "\(stringForTimestamp(day: Int32(components.day ?? 1), month: Int32(components.month ?? 1), dateTimeFormat: presentationData.dateTimeFormat)) \(time)"
+    var t = time_t(timestamp)
+    var tmDate = tm()
+    localtime_r(&t, &tmDate)
+    var nowT = time(nil)
+    var tmNow = tm()
+    localtime_r(&nowT, &tmNow)
+    let timeText = stringForShortTimestamp(hours: tmDate.tm_hour, minutes: tmDate.tm_min, dateTimeFormat: presentationData.dateTimeFormat)
+    if tmDate.tm_year == tmNow.tm_year && tmDate.tm_yday == tmNow.tm_yday {
+        return timeText
+    }
+    var todayNoon = tmNow
+    todayNoon.tm_hour = 12
+    todayNoon.tm_min = 0
+    todayNoon.tm_sec = 0
+    todayNoon.tm_isdst = -1
+    var yesterdayT = mktime(&todayNoon) - 86400
+    var tmYesterday = tm()
+    localtime_r(&yesterdayT, &tmYesterday)
+    if tmDate.tm_year == tmYesterday.tm_year && tmDate.tm_yday == tmYesterday.tm_yday {
+        return "\(presentationData.strings.Weekday_Yesterday) \(timeText)"
+    } else if tmDate.tm_year == tmNow.tm_year {
+        return "\(stringForTimestamp(day: tmDate.tm_mday, month: tmDate.tm_mon + 1, dateTimeFormat: presentationData.dateTimeFormat)) \(timeText)"
     } else {
         return stringForFullDate(timestamp: timestamp, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat)
     }
@@ -99,6 +110,7 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
     
     public private(set) var titleNode: TextNode?
     public private(set) var nameNode: TextNode?
+    private var forwardDateNode: TextNode? // MARK: Regram
     private var viaBotNode: TextNode?
     private var credibilityIconNode: ASImageNode?
     private var infoNode: InfoButtonNode?
@@ -165,8 +177,9 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
             addRects(titleNode, CGPoint(x: titleNode.frame.minX, y: offsetY + titleNode.frame.minY), 0.0)
             
             if let nameNode = self.nameNode {
-                let viaBotWidth = self.viaBotNode.map { $0.frame.maxX - nameNode.frame.maxX } ?? 0.0
-                addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + viaBotWidth)
+                let suffixMaxX = max(self.forwardDateNode?.frame.maxX ?? nameNode.frame.maxX, self.viaBotNode?.frame.maxX ?? nameNode.frame.maxX)
+                let suffixWidth = suffixMaxX - nameNode.frame.maxX
+                addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + suffixWidth)
             }
         }
         
@@ -197,8 +210,9 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
             addRects(titleNode, CGPoint(x: titleNode.frame.minX, y: offsetY + titleNode.frame.minY), 0.0)
             
             if let nameNode = self.nameNode {
-                let viaBotWidth = self.viaBotNode.map { $0.frame.maxX - nameNode.frame.maxX } ?? 0.0
-                addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + viaBotWidth)
+                let suffixMaxX = max(self.forwardDateNode?.frame.maxX ?? nameNode.frame.maxX, self.viaBotNode?.frame.maxX ?? nameNode.frame.maxX)
+                let suffixWidth = suffixMaxX - nameNode.frame.maxX
+                addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + suffixWidth)
             }
         }
         
@@ -274,8 +288,9 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                 addRects(titleNode, CGPoint(x: titleNode.frame.minX, y: offsetY + titleNode.frame.minY), 0.0)
                 
                 if let nameNode = self.nameNode {
-                    let viaBotWidth = self.viaBotNode.map { $0.frame.maxX - nameNode.frame.maxX } ?? 0.0
-                    addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + viaBotWidth)
+                    let suffixMaxX = max(self.forwardDateNode?.frame.maxX ?? nameNode.frame.maxX, self.viaBotNode?.frame.maxX ?? nameNode.frame.maxX)
+                    let suffixWidth = suffixMaxX - nameNode.frame.maxX
+                    addRects(nameNode, CGPoint(x: titleNode.frame.minX, y: offsetY + nameNode.frame.minY), nameNode.frame.minX - titleNode.frame.minX + suffixWidth)
                 }
             }
             
@@ -291,7 +306,10 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
             
             let progressColor: UIColor = highlightColor
             
-            let nameFrame = self.viaBotNode.map { CGRectUnion(nameNode.frame, $0.frame) } ?? nameNode.frame
+            var nameFrame = self.forwardDateNode.map { CGRectUnion(nameNode.frame, $0.frame) } ?? nameNode.frame
+            if let viaBotNode = self.viaBotNode {
+                nameFrame = CGRectUnion(nameFrame, viaBotNode.frame)
+            }
             linkProgressView.update(color: progressColor, size: CGRectUnion(titleNode.frame, nameFrame).size, rects: initialRects)
         } else {
             if let linkProgressView = self.linkProgressView {
@@ -306,6 +324,7 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
     public static func asyncLayout(_ maybeNode: ChatMessageForwardInfoNode?) -> (_ context: AccountContext, _ presentationData: ChatPresentationData, _ strings: PresentationStrings, _ type: ChatMessageForwardInfoType, _ peer: EnginePeer?, _ authorName: String?, _ inlineBotName: String?, _ psaType: String?, _ storyData: StoryData?, _ forwardDate: Int32?, _ constrainedSize: CGSize) -> (CGSize, (CGFloat) -> ChatMessageForwardInfoNode) {
         let titleNodeLayout = TextNode.asyncLayout(maybeNode?.titleNode)
         let nameNodeLayout = TextNode.asyncLayout(maybeNode?.nameNode)
+        let forwardDateNodeLayout = TextNode.asyncLayout(maybeNode?.forwardDateNode) // MARK: Regram
         let viaBotNodeLayout = TextNode.asyncLayout(maybeNode?.viaBotNode)
         
         return { context, presentationData, strings, type, peer, authorName, inlineBotName, psaType, storyData, forwardDate, constrainedSize in
@@ -326,8 +345,14 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                 peerString = ""
             }
             // MARK: Regram — when the forwarded message was originally sent (showForwardedMessageDate).
+            let forwardDateSuffix: String?
             if !peerString.isEmpty, let forwardDate, forwardDate != 0, RGSimpleSettings.shared.showForwardedMessageDate {
-                peerString += " · \(rgStringForForwardedMessageDate(timestamp: forwardDate, presentationData: presentationData))"
+                forwardDateSuffix = " · \(rgStringForForwardedMessageDate(timestamp: forwardDate, presentationData: presentationData))"
+                if psaType != nil {
+                    peerString += forwardDateSuffix!
+                }
+            } else {
+                forwardDateSuffix = nil
             }
             
             var hasPsaInfo = false
@@ -512,10 +537,17 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                 viaBotLayoutAndApply = viaBotNodeLayout(TextNodeLayoutArguments(attributedString: viaString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: availableNameWidth, height: constrainedSize.height), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             }
             
+            var forwardDateLayoutAndApply: (TextNodeLayout, () -> TextNode)?
+            if authorString != nil, let forwardDateSuffix {
+                let viaBotWidth = viaBotLayoutAndApply?.0.size.width ?? 0.0
+                forwardDateLayoutAndApply = forwardDateNodeLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: forwardDateSuffix, font: prefixFont, textColor: titleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, availableNameWidth - viaBotWidth), height: constrainedSize.height), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            }
+
             var nameLayoutAndApply: (TextNodeLayout, () -> TextNode)?
             if let authorString {
                 let viaBotWidth = viaBotLayoutAndApply?.0.size.width ?? 0.0
-                nameLayoutAndApply = nameNodeLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: authorString, font: peer != nil ? peerFont : prefixFont, textColor: titleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, availableNameWidth - viaBotWidth), height: constrainedSize.height), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                let forwardDateWidth = forwardDateLayoutAndApply?.0.size.width ?? 0.0
+                nameLayoutAndApply = nameNodeLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: authorString, font: peer != nil ? peerFont : prefixFont, textColor: titleColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, availableNameWidth - viaBotWidth - forwardDateWidth), height: constrainedSize.height), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             }
             
             let titleAuthorSpacing: CGFloat = 0.0
@@ -523,12 +555,13 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
             let resultSize: CGSize
             if let nameLayoutAndApply {
                 let viaBotSize = viaBotLayoutAndApply?.0.size ?? CGSize()
+                let forwardDateSize = forwardDateLayoutAndApply?.0.size ?? CGSize()
                 resultSize = CGSize(
                     width: max(
                         titleLayout.size.width + credibilityIconWidth + infoWidth,
-                        authorAvatarInset + nameLayoutAndApply.0.size.width + viaBotSize.width
+                        authorAvatarInset + nameLayoutAndApply.0.size.width + forwardDateSize.width + viaBotSize.width
                     ),
-                    height: titleLayout.size.height + titleAuthorSpacing + max(nameLayoutAndApply.0.size.height, viaBotSize.height)
+                    height: titleLayout.size.height + titleAuthorSpacing + max(nameLayoutAndApply.0.size.height, max(forwardDateSize.height, viaBotSize.height))
                 )
             } else {
                 resultSize = CGSize(width: titleLayout.size.width + credibilityIconWidth + infoWidth, height: titleLayout.size.height)
@@ -606,6 +639,22 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                     }
                 }
                 
+                var forwardDateFrame = nameFrame
+                if let (forwardDateLayout, forwardDateApply) = forwardDateLayoutAndApply {
+                    let forwardDateNode = forwardDateApply()
+                    forwardDateNode.displaysAsynchronously = !presentationData.isPreview
+                    if node.forwardDateNode == nil {
+                        forwardDateNode.isUserInteractionEnabled = false
+                        node.forwardDateNode = forwardDateNode
+                        node.addSubnode(forwardDateNode)
+                    }
+                    forwardDateFrame = CGRect(origin: CGPoint(x: nameFrame.maxX, y: titleLayout.size.height + titleAuthorSpacing), size: forwardDateLayout.size)
+                    forwardDateNode.frame = forwardDateFrame
+                } else if let forwardDateNode = node.forwardDateNode {
+                    node.forwardDateNode = nil
+                    forwardDateNode.removeFromSupernode()
+                }
+
                 var viaBotFrame = CGRect()
                 if let (viaBotLayout, viaBotApply) = viaBotLayoutAndApply {
                     let viaBotNode = viaBotApply()
@@ -615,7 +664,7 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                         node.viaBotNode = viaBotNode
                         node.addSubnode(viaBotNode)
                     }
-                    viaBotFrame = CGRect(origin: CGPoint(x: nameFrame.maxX, y: titleLayout.size.height + titleAuthorSpacing), size: viaBotLayout.size)
+                    viaBotFrame = CGRect(origin: CGPoint(x: forwardDateFrame.maxX, y: titleLayout.size.height + titleAuthorSpacing), size: viaBotLayout.size)
                     viaBotNode.frame = viaBotFrame
                 } else if let viaBotNode = node.viaBotNode {
                     node.viaBotNode = nil

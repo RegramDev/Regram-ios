@@ -83,16 +83,47 @@ public enum Pangu {
     public static func spaced(
         _ attributedString: NSAttributedString,
         skippingAttributes: [NSAttributedString.Key] = [],
-        nonInheritedAttributes: [NSAttributedString.Key] = []
+        nonInheritedAttributes: [NSAttributedString.Key] = [],
+        protectedUtf16Ranges: [Range<Int>] = []
     ) -> NSAttributedString {
+        let totalLength = attributedString.length
+        let normalizedProtected: [Range<Int>]
+        if protectedUtf16Ranges.isEmpty {
+            normalizedProtected = []
+        } else {
+            let sorted = protectedUtf16Ranges.compactMap { range -> Range<Int>? in
+                let lower = max(0, min(totalLength, range.lowerBound))
+                let upper = max(lower, min(totalLength, range.upperBound))
+                return lower < upper ? (lower ..< upper) : nil
+            }.sorted { $0.lowerBound != $1.lowerBound ? $0.lowerBound < $1.lowerBound : $0.upperBound < $1.upperBound }
+            var merged: [Range<Int>] = []
+            for range in sorted {
+                if let last = merged.last, range.lowerBound <= last.upperBound {
+                    merged[merged.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
+                } else {
+                    merged.append(range)
+                }
+            }
+            normalizedProtected = merged
+        }
+
         // Each entry is (UTF-16 offset to insert at, UTF-16 offset of the character to inherit from).
         var insertions: [(at: Int, inheritFrom: Int)] = []
 
         var previous: (scalar: Unicode.Scalar, start: Int)?
         var offset = 0
+        var rangeCursor = 0
         for scalar in attributedString.string.unicodeScalars {
             if let previous, needsSpace(between: previous.scalar, and: scalar) {
-                insertions.append((at: offset, inheritFrom: previous.start))
+                while rangeCursor < normalizedProtected.count && normalizedProtected[rangeCursor].upperBound <= offset {
+                    rangeCursor += 1
+                }
+                let isProtected = rangeCursor < normalizedProtected.count
+                    && offset > normalizedProtected[rangeCursor].lowerBound
+                    && offset < normalizedProtected[rangeCursor].upperBound
+                if !isProtected {
+                    insertions.append((at: offset, inheritFrom: previous.start))
+                }
             }
             previous = (scalar, offset)
             offset += UTF16.width(scalar)
@@ -118,9 +149,9 @@ public enum Pangu {
                 continue
             }
 
-            // Inheriting the left-hand run's attributes keeps a formatted span intact — a space added
-            // inside a bold phrase stays bold, so the phrase remains one entity instead of splitting
-            // into two.
+            // Inherit only formatting shared by both sides (plus strip non-inheritable keys like
+            // customEmoji/links/dates) so adjacent styled words do not bleed onto boundary spaces.
+            attributes = attributes.filter { key, _ in followingAttributes[key] != nil }
             for key in nonInheritedAttributes {
                 attributes.removeValue(forKey: key)
             }

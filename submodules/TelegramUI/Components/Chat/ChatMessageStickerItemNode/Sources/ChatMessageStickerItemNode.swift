@@ -1658,11 +1658,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                             }
                             break
                         }
-                        if canAddMessageReactions(message: EngineMessage(item.message)) {
-                            item.controllerInteraction.updateMessageReaction(openContextMenu.tapMessage, .default, false, nil)
-                        } else {
-                            item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, openContextMenu.selectAll, self, openContextMenu.subFrame, nil, nil)
-                        }
+                        item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, openContextMenu.selectAll, self, openContextMenu.subFrame, nil, nil)
                     }
                 } else if case .tap = gesture {
                     self.item?.controllerInteraction.clickThroughMessage(self.view, location)
@@ -1789,8 +1785,12 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                 }
                 return nil
             case .longTap, .doubleTap, .secondaryTap:
-                if let item = self.item, self.imageNode.frame.contains(location) {
-                    return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.imageNode.frame))
+                if let item = self.item {
+                    if self.imageNode.frame.contains(location) {
+                        return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.imageNode.frame))
+                    } else if case .doubleTap = gesture, self.bounds.contains(location) { // MARK: Regram
+                        return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.imageNode.frame))
+                    }
                 }
             case .hold:
                 break

@@ -4589,7 +4589,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                         storeAttributedTextInPasteboard(text)
                     }
                     let added = RGSimpleSettings.shared.addMessageFilterRule(RGMessageFilterRule(pattern: pattern))
-                    let lang = self.presentationData.strings.baseLanguageCode
+                    let lang = self.presentationData.strings.rgLanguageCode
                     self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: (added ? "MessageFilter.Added" : "MessageFilter.AlreadyExists").i18n(lang), timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
                 }
             case .share:
@@ -6644,9 +6644,23 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 return
             }
             
-            // MARK: Regram — no summary action while the feature is disabled.
+            // MARK: Regram — no summary action while the feature is disabled or chat is copy-protected.
             var summaryItems: [ContextMenuItem] = []
-            if RGSimpleSettings.shared.messageSummaryEnabled, peerId.namespace != Namespaces.Peer.SecretChat {
+            let peerRawCopyProtected: Bool = {
+                if self.presentationInterfaceState.copyProtectionEnabled {
+                    return true
+                }
+                if let peer = self.presentationInterfaceState.renderedPeer?.peer {
+                    if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+                        return true
+                    }
+                    if let group = peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+                        return true
+                    }
+                }
+                return false
+            }()
+            if RGSimpleSettings.shared.messageSummaryEnabled, !peerRawCopyProtected, peerId.namespace != Namespaces.Peer.SecretChat {
                 summaryItems.append(.action(ContextMenuActionItem(text: "Summary.RangeAction".i18n(self.presentationData.strings.rgLanguageCode), icon: { theme in generateTintedImage(image: UIImage(systemName: "text.badge.star"), color: theme.contextMenu.primaryColor) }, action: { [weak self] _, f in
                     f(.default)
                     guard let self, let controller = rgMessageSummaryRangeController(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId) else { return }
@@ -7304,7 +7318,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.rgShowHiddenPinnedMessagesObserver = NotificationCenter.default.addObserver(
             forName: NSNotification.Name("RGShowHiddenPinnedMessages"),
             object: nil,
-            queue: nil,
+            queue: .main,
             using: { [weak self] notification in
                 guard
                     let self = self,

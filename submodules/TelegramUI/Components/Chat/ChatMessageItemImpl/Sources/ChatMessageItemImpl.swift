@@ -432,13 +432,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         // MARK: Regram
         let needsQuickTranslateButton: Bool
         if viewClassName == ChatMessageBubbleItemNode.self {
-            if self.message.attributes.first(where: { $0 is QuickTranslationMessageAttribute }) as? QuickTranslationMessageAttribute != nil {
-                needsQuickTranslateButton = true
-            } else if RGSimpleSettings.shared.quickTranslateButton {
-                needsQuickTranslateButton = RGQuickTranslateAvailabilityCache.shared.canTranslate(context: self.context, message: self.message, ignoredLanguages: self.associatedData.translationSettings?.ignoredLanguages)
-            } else {
-                needsQuickTranslateButton = false
-            }
+            needsQuickTranslateButton = self.rgComputeNeedsQuickTranslateButton()
         } else {
             needsQuickTranslateButton = false
         }
@@ -607,9 +601,27 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         }
     }
     
+    // MARK: Regram
+    private func rgComputeNeedsQuickTranslateButton() -> Bool {
+        guard self.message.effectivelyIncoming(self.context.account.peerId), !self.message.text.isEmpty, self.message.adAttribute == nil else {
+            return false
+        }
+        if self.message.attributes.contains(where: { $0 is QuickTranslationMessageAttribute }) {
+            return true
+        }
+        guard RGSimpleSettings.shared.quickTranslateButton else {
+            return false
+        }
+        return RGQuickTranslateAvailabilityCache.shared.canTranslate(context: self.context, message: self.message, ignoredLanguages: self.associatedData.translationSettings?.ignoredLanguages)
+    }
+
     public func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
         Queue.mainQueue().async {
             if let nodeValue = node() as? ChatMessageItemView {
+                // MARK: Regram
+                if let bubbleNode = nodeValue as? ChatMessageBubbleItemNode {
+                    bubbleNode.needsQuickTranslateButton = self.rgComputeNeedsQuickTranslateButton()
+                }
                 nodeValue.setupItem(self, synchronousLoad: false)
                 
                 let nodeLayout = nodeValue.asyncLayout()

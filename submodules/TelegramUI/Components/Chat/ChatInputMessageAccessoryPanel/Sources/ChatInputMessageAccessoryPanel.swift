@@ -16,6 +16,7 @@ import TextFormat
 import CompositeTextNode
 import ChatInterfaceState
 import TelegramNotices
+import RGSimpleSettings // MARK: Regram
 
 private func generateCloseIcon() -> UIImage {
     return generateImage(CGSize(width: 12.0, height: 12.0), contextGenerator: { size, context in
@@ -1022,6 +1023,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
             
             let textRenderInsets = UIEdgeInsets(top: 2.0, left: 2.0, bottom: 2.0, right: 2.0)
             let textContainerWidth = availableSize.width - lineFrame.maxX - textInsets.left - textInsets.right
+            let handleSpoilers = !RGSimpleSettings.shared.automaticallyRevealSpoilers // MARK: Regram
             let textSize = self.text.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextWithEntitiesComponent(
@@ -1032,7 +1034,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
                     text: .plain(textString),
                     insets: textRenderInsets,
                     spoilerColor: environment.theme.chat.inputPanel.primaryTextColor,
-                    handleSpoilers: true,
+                    handleSpoilers: handleSpoilers,
                     displaysAsynchronously: false
                 )),
                 environment: {},
@@ -1053,7 +1055,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
                     text: .plain(tintTextString),
                     insets: textRenderInsets,
                     spoilerColor: .black,
-                    handleSpoilers: true,
+                    handleSpoilers: handleSpoilers,
                     displaysAsynchronously: false
                 )),
                 environment: {},

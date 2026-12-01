@@ -32,25 +32,44 @@ import StreamingTextReveal
 import WalletContext
 
 private final class CachedChatMessageText {
+    let sourceText: String
+    let sourceEntities: [MessageTextEntity]?
+    let panguEnabled: Bool
     let text: String
     let inputEntities: [MessageTextEntity]?
     let entities: [MessageTextEntity]?
+    let panguSourceText: String?
+    let panguInsertedUtf16Offsets: [Int]
     
-    init(text: String, inputEntities: [MessageTextEntity]?, entities: [MessageTextEntity]?) {
+    init(
+        sourceText: String,
+        sourceEntities: [MessageTextEntity]?,
+        panguEnabled: Bool,
+        text: String,
+        inputEntities: [MessageTextEntity]?,
+        entities: [MessageTextEntity]?,
+        panguSourceText: String?,
+        panguInsertedUtf16Offsets: [Int]
+    ) {
+        self.sourceText = sourceText
+        self.sourceEntities = sourceEntities
+        self.panguEnabled = panguEnabled
         self.text = text
         self.inputEntities = inputEntities
         self.entities = entities
+        self.panguSourceText = panguSourceText
+        self.panguInsertedUtf16Offsets = panguInsertedUtf16Offsets
     }
     
-    func matches(text: String, inputEntities: [MessageTextEntity]?) -> Bool {
-        if self.text != text {
+    func matches(sourceText: String, sourceEntities: [MessageTextEntity]?, panguEnabled: Bool) -> Bool {
+        if self.panguEnabled != panguEnabled || self.sourceText != sourceText {
             return false
         }
-        if let current = self.inputEntities, let inputEntities = inputEntities {
-            if current != inputEntities {
+        if let current = self.sourceEntities, let sourceEntities = sourceEntities {
+            if current != sourceEntities {
                 return false
             }
-        } else if (self.inputEntities != nil) != (inputEntities != nil) {
+        } else if (self.sourceEntities != nil) != (sourceEntities != nil) {
             return false
         }
         return true
@@ -518,47 +537,38 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     messageEntities = entities.filter(\.isShownFromSuspiciousPeer)
                 }
                 
-                // MARK: Regram — 接收展示保留到原文的 UTF-16 映射。
+                // MARK: Regram — 缓存盘古之白变换和实体，避免每次布局重复扫描全文。
+                let originalSourceText = rawText
+                let originalSourceEntities = messageEntities
+                let panguEnabled = RGSimpleSettings.shared.enablePanguOnReceiving
                 let rgFeaturePanguSourceText: String?
                 let rgFeaturePanguInsertedUtf16Offsets: [Int]
-                if RGSimpleSettings.shared.enablePanguOnReceiving {
-                    let transform = RGFeaturePangu.transform(rawText, protectedUtf16Ranges: rgFeaturePanguProtectedRanges(rawText: rawText, messageEntities: messageEntities))
-                    if !transform.insertedUtf16Offsets.isEmpty {
-                        rgFeaturePanguSourceText = rawText
-                        rgFeaturePanguInsertedUtf16Offsets = transform.insertedUtf16Offsets
-                        rawText = transform.text
-                        messageEntities = rgFeaturePanguTransformEntities(messageEntities, insertedUtf16Offsets: transform.insertedUtf16Offsets)
+                var entities: [MessageTextEntity]?
+                var updatedCachedChatMessageText: CachedChatMessageText?
+
+                if let cached = currentCachedChatMessageText, cached.matches(sourceText: originalSourceText, sourceEntities: originalSourceEntities, panguEnabled: panguEnabled) {
+                    rawText = cached.text
+                    messageEntities = cached.inputEntities
+                    entities = cached.entities
+                    rgFeaturePanguSourceText = cached.panguSourceText
+                    rgFeaturePanguInsertedUtf16Offsets = cached.panguInsertedUtf16Offsets
+                } else {
+                    if panguEnabled {
+                        let transform = RGFeaturePangu.transform(rawText, protectedUtf16Ranges: rgFeaturePanguProtectedRanges(rawText: rawText, messageEntities: messageEntities))
+                        if !transform.insertedUtf16Offsets.isEmpty {
+                            rgFeaturePanguSourceText = rawText
+                            rgFeaturePanguInsertedUtf16Offsets = transform.insertedUtf16Offsets
+                            rawText = transform.text
+                            messageEntities = rgFeaturePanguTransformEntities(messageEntities, insertedUtf16Offsets: transform.insertedUtf16Offsets)
+                        } else {
+                            rgFeaturePanguSourceText = nil
+                            rgFeaturePanguInsertedUtf16Offsets = []
+                        }
                     } else {
                         rgFeaturePanguSourceText = nil
                         rgFeaturePanguInsertedUtf16Offsets = []
                     }
-                } else {
-                    rgFeaturePanguSourceText = nil
-                    rgFeaturePanguInsertedUtf16Offsets = []
-                }
 
-                var formattedDateUpdatePeriod: Int32?
-                if let messageEntities {
-                    for entity in messageEntities {
-                        if case let .FormattedDate(format, timestamp) = entity.type, case .relative = format {
-                            let currentTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-                            let value = abs(currentTimestamp - timestamp)
-                            if value < 120 {
-                                formattedDateUpdatePeriod = 1
-                            } else if value <= 60 * 60 {
-                                formattedDateUpdatePeriod = 60
-                            } else {
-                                formattedDateUpdatePeriod = 30 * 60
-                            }
-                        }
-                    }
-                }
-                
-                var entities: [MessageTextEntity]?
-                var updatedCachedChatMessageText: CachedChatMessageText?
-                if let cached = currentCachedChatMessageText, cached.matches(text: rawText, inputEntities: messageEntities) {
-                    entities = cached.entities
-                } else {
                     entities = messageEntities
                     
                     if entities == nil && (mediaDuration != nil || isSeekableWebMedia) {
@@ -600,7 +610,33 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         entities = entities?.filter { $0.type != .BotCommand }
                     }
                     
-                    updatedCachedChatMessageText = CachedChatMessageText(text: rawText, inputEntities: messageEntities, entities: entities)
+                    updatedCachedChatMessageText = CachedChatMessageText(
+                        sourceText: originalSourceText,
+                        sourceEntities: originalSourceEntities,
+                        panguEnabled: panguEnabled,
+                        text: rawText,
+                        inputEntities: messageEntities,
+                        entities: entities,
+                        panguSourceText: rgFeaturePanguSourceText,
+                        panguInsertedUtf16Offsets: rgFeaturePanguInsertedUtf16Offsets
+                    )
+                }
+
+                var formattedDateUpdatePeriod: Int32?
+                if let messageEntities {
+                    for entity in messageEntities {
+                        if case let .FormattedDate(format, timestamp) = entity.type, case .relative = format {
+                            let currentTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+                            let value = abs(currentTimestamp - timestamp)
+                            if value < 120 {
+                                formattedDateUpdatePeriod = 1
+                            } else if value <= 60 * 60 {
+                                formattedDateUpdatePeriod = 60
+                            } else {
+                                formattedDateUpdatePeriod = 30 * 60
+                            }
+                        }
+                    }
                 }
                 
                 
@@ -1044,9 +1080,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                     if strongSelf.textSelectionNode == nil {
                                         strongSelf.updateIsExtractedToContextPreview(true)
                                         if let initialQuote = info.quote, item.message.id == initialQuote.messageId {
-                                            let nsString = item.message.text as NSString
-                                            let subRange = nsString.range(of: initialQuote.text)
-                                            if subRange.location != NSNotFound {
+                                            // MARK: Regram — map initial reply quote through Pangu display offsets.
+                                            let displayString = strongSelf.textNode.textNode.cachedLayout?.attributedString?.string ?? item.message.text
+                                            if let subRange = strongSelf.rgFeatureDisplayQuoteRange(string: displayString, quote: initialQuote.text, offset: initialQuote.offset), subRange.location != NSNotFound {
                                                 strongSelf.beginTextSelection(range: subRange, displayMenu: true)
                                             }
                                         }
@@ -1486,7 +1522,26 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
         let rectsSet: [[CGRect]]
         if let text = text, let messages = messages, !text.isEmpty, messages.contains(item.message.index) {
-            rectsSet = self.textNode.textNode.textRangesRects(text: text)
+            // MARK: Regram — map search highlights from un-spaced source text when Pangu inserted display spaces.
+            if let sourceText = self.rgFeaturePanguSourceText, !self.rgFeaturePanguInsertedUtf16Offsets.isEmpty, let cachedLayout = self.textNode.textNode.cachedLayout {
+                var mappedRects: [[CGRect]] = []
+                let nsSource = sourceText as NSString
+                var searchLocation = 0
+                while searchLocation < nsSource.length {
+                    let found = nsSource.range(of: text, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: searchLocation, length: nsSource.length - searchLocation))
+                    if found.location == NSNotFound || found.length == 0 {
+                        break
+                    }
+                    let mapped = RGFeaturePangu.transformRange(found.location ..< NSMaxRange(found), insertedUtf16Offsets: self.rgFeaturePanguInsertedUtf16Offsets)
+                    if let rects = cachedLayout.rangeRects(in: NSRange(location: mapped.lowerBound, length: mapped.count))?.rects, !rects.isEmpty {
+                        mappedRects.append(rects)
+                    }
+                    searchLocation = NSMaxRange(found)
+                }
+                rectsSet = mappedRects.isEmpty ? self.textNode.textNode.textRangesRects(text: text) : mappedRects
+            } else {
+                rectsSet = self.textNode.textNode.textRangesRects(text: text)
+            }
         } else {
             rectsSet = []
         }
@@ -1764,6 +1819,12 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                         let mappedRange = selection?.range ?? NSRange(location: 0, length: 0)
                         item.controllerInteraction.performTextSelectionAction(item.message, true, NSAttributedString(string: selection?.text ?? ""), nil, .quote(range: mappedRange.lowerBound ..< mappedRange.upperBound))
+                    } else if case .rgAddToMessageFilter = action,
+                              let sourceText = strongSelf.rgFeaturePanguSourceText,
+                              !strongSelf.rgFeaturePanguInsertedUtf16Offsets.isEmpty,
+                              let selectionRange = strongSelf.textSelectionNode?.getSelection(),
+                              let resolved = RGMessageQuoteSelection.resolve(selectionRange, in: sourceText, insertedUtf16Offsets: strongSelf.rgFeaturePanguInsertedUtf16Offsets, expectedSelectionText: text.string) {
+                        item.controllerInteraction.performTextSelectionAction(item.message, true, NSAttributedString(string: resolved.text), nil, action)
                     } else {
                         item.controllerInteraction.performTextSelectionAction(item.message, true, text, nil, action)
                     }
