@@ -68,11 +68,10 @@ private final class RGGrantedEntitlements {
     /// Extracts the entitlements plist from the `LC_CODE_SIGNATURE` payload of this process's own
     /// executable. Memoised: it cannot change while the process runs.
     ///
-    /// Locates the blob by its magic rather than walking the Mach-O load commands and the signature
-    /// SuperBlob index. The magic is a 4-byte constant at a blob header, the header carries its own
-    /// length, and the payload has to parse as a plist naming an `application-identifier` — three
-    /// independent checks, which is enough to reject a coincidental byte match without needing to
-    /// handle thin/fat headers, slice offsets and index layouts.
+    /// Walks Mach-O (thin or fat) headers to `LC_CODE_SIGNATURE` and reads the SuperBlob's
+    /// `CSSLOT_ENTITLEMENTS` entry directly so launch only touches a few KB of the executable
+    /// instead of faulting the entire binary into memory. Falls back to scanning only if the
+    /// structured layout is unavailable.
     private func loadIfNeeded() {
         if self.didLoad {
             return
@@ -83,29 +82,132 @@ private final class RGGrantedEntitlements {
               let data = try? Data(contentsOf: url, options: [.mappedIfSafe]) else {
             return
         }
-        // CSMAGIC_EMBEDDED_ENTITLEMENTS, big-endian on disk.
+        if let plist = Self.parseMachOEntitlements(in: data) {
+            self.values = plist
+            return
+        }
+        // CSMAGIC_EMBEDDED_ENTITLEMENTS, big-endian on disk (fallback).
         let magic = Data([0xfa, 0xde, 0x71, 0x71])
         var cursor = data.startIndex
         while let found = data.range(of: magic, in: cursor ..< data.endIndex) {
             cursor = found.upperBound
-            let header = found.lowerBound
-            guard data.index(header, offsetBy: 8, limitedBy: data.endIndex) != nil else {
-                continue
+            if let plist = Self.parseEntitlementsBlob(in: data, at: found.lowerBound, limit: data.endIndex) {
+                self.values = plist
+                return
             }
-            let length = data[data.index(header, offsetBy: 4) ..< data.index(header, offsetBy: 8)]
-                .reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-            guard length > 8, length < 1 << 20,
-                  let blobEnd = data.index(header, offsetBy: Int(length), limitedBy: data.endIndex) else {
-                continue
-            }
-            let payload = data[data.index(header, offsetBy: 8) ..< blobEnd]
-            guard let plist = (try? PropertyListSerialization.propertyList(from: payload, options: [], format: nil)) as? [String: Any],
-                  plist["application-identifier"] != nil else {
-                continue
-            }
-            self.values = plist
-            return
         }
+    }
+
+    private static func readBE32(_ data: Data, at offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= data.count else { return nil }
+        let base = data.startIndex + offset
+        return (UInt32(data[base]) << 24)
+            | (UInt32(data[base + 1]) << 16)
+            | (UInt32(data[base + 2]) << 8)
+            | UInt32(data[base + 3])
+    }
+
+    private static func readBE64(_ data: Data, at offset: Int) -> UInt64? {
+        guard let hi = readBE32(data, at: offset), let lo = readBE32(data, at: offset + 4) else { return nil }
+        return (UInt64(hi) << 32) | UInt64(lo)
+    }
+
+    private static func readLE32(_ data: Data, at offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= data.count else { return nil }
+        let base = data.startIndex + offset
+        return UInt32(data[base])
+            | (UInt32(data[base + 1]) << 8)
+            | (UInt32(data[base + 2]) << 16)
+            | (UInt32(data[base + 3]) << 24)
+    }
+
+    private static func parseEntitlementsBlob(in data: Data, at start: Data.Index, limit: Data.Index) -> [String: Any]? {
+        let offset = data.distance(from: data.startIndex, to: start)
+        guard readBE32(data, at: offset) == 0xfade7171,
+              let length = readBE32(data, at: offset + 4),
+              length > 8, length < (1 << 20),
+              let payloadStart = data.index(start, offsetBy: 8, limitedBy: limit),
+              let blobEnd = data.index(start, offsetBy: Int(length), limitedBy: limit) else {
+            return nil
+        }
+        let payload = data[payloadStart ..< blobEnd]
+        guard let plist = (try? PropertyListSerialization.propertyList(from: payload, options: [], format: nil)) as? [String: Any],
+              plist["application-identifier"] != nil else {
+            return nil
+        }
+        return plist
+    }
+
+    private static func parseMachOEntitlements(in data: Data) -> [String: Any]? {
+        guard let topMagic = readBE32(data, at: 0) else { return nil }
+        var slices: [(offset: Int, size: Int)] = []
+        if topMagic == 0xcafebabe { // FAT_MAGIC (32-bit)
+            guard let count = readBE32(data, at: 4), count > 0, count <= 64 else { return nil }
+            for i in 0 ..< Int(count) {
+                let archOffset = 8 + i * 20
+                guard let offset = readBE32(data, at: archOffset + 8),
+                      let size = readBE32(data, at: archOffset + 12) else { continue }
+                slices.append((Int(offset), Int(size)))
+            }
+        } else if topMagic == 0xcafebabf { // FAT_MAGIC_64
+            guard let count = readBE32(data, at: 4), count > 0, count <= 64 else { return nil }
+            for i in 0 ..< Int(count) {
+                let archOffset = 8 + i * 32
+                guard let offset = readBE64(data, at: archOffset + 8),
+                      let size = readBE64(data, at: archOffset + 16),
+                      offset <= UInt64(Int.max), size <= UInt64(Int.max) else { continue }
+                slices.append((Int(offset), Int(size)))
+            }
+        } else {
+            slices.append((0, data.count))
+        }
+
+        for slice in slices {
+            let sliceEnd = slice.offset + slice.size
+            guard slice.offset >= 0, slice.size >= 28, sliceEnd <= data.count,
+                  let mhMagic = readLE32(data, at: slice.offset) else { continue }
+            let headerSize: Int
+            if mhMagic == 0xfeedfacf { // MH_MAGIC_64
+                headerSize = 32
+            } else if mhMagic == 0xfeedface { // MH_MAGIC
+                headerSize = 28
+            } else {
+                continue
+            }
+            guard let ncmds = readLE32(data, at: slice.offset + 16), ncmds <= 4096 else { continue }
+            var cmdOffset = slice.offset + headerSize
+            for _ in 0 ..< Int(ncmds) {
+                guard let cmd = readLE32(data, at: cmdOffset),
+                      let cmdSize = readLE32(data, at: cmdOffset + 4),
+                      cmdSize >= 8, cmdOffset + Int(cmdSize) <= sliceEnd else { break }
+                if cmd == 0x1d && cmdSize >= 16 { // LC_CODE_SIGNATURE
+                    guard let dataOff = readLE32(data, at: cmdOffset + 8),
+                          let dataSize = readLE32(data, at: cmdOffset + 12) else { break }
+                    let sigStart = slice.offset + Int(dataOff)
+                    let sigEnd = sigStart + Int(dataSize)
+                    guard sigStart >= slice.offset, sigEnd <= sliceEnd,
+                          readBE32(data, at: sigStart) == 0xfade0cc0, // CSMAGIC_EMBEDDED_SIGNATURE
+                          let blobCount = readBE32(data, at: sigStart + 8), blobCount <= 64 else { break }
+                    let sigLimitIndex = data.index(data.startIndex, offsetBy: sigEnd)
+                    for index in 0 ..< Int(blobCount) {
+                        let entryOffset = sigStart + 12 + index * 8
+                        guard let slotType = readBE32(data, at: entryOffset),
+                              let relOffset = readBE32(data, at: entryOffset + 4) else { break }
+                        if slotType == 5 { // CSSLOT_ENTITLEMENTS
+                            let blobOffset = sigStart + Int(relOffset)
+                            guard blobOffset >= sigStart, blobOffset < sigEnd else { continue }
+                            let blobStartIndex = data.index(data.startIndex, offsetBy: blobOffset)
+                            if let plist = parseEntitlementsBlob(in: data, at: blobStartIndex, limit: sigLimitIndex) {
+                                return plist
+                            }
+                        }
+                    }
+                    break
+                }
+                cmdOffset += Int(cmdSize)
+            }
+        }
+        return nil
     }
 
     func grants(_ key: String) -> Bool {

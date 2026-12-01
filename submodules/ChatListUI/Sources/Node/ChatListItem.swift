@@ -2017,27 +2017,18 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let previousItem = self.item
         self.item = item
 
-        // MARK: Regram — 节点级订阅同时覆盖已有列表、搜索结果和节点复用。
+        // MARK: Regram — share one process-wide observer across rows and skip initial bind so scrolling never triggers double layout.
         if self.rgFeatureAvatarSettingsDisposable == nil {
-            self.rgFeatureAvatarSettingsDisposable = (combineLatest(
-                rgFeatureBoolSignal("features.hideStories", defaultValue: false),
-                rgFeatureBoolSignal("features.disableChatAvatarStories", defaultValue: false),
-                rgFeatureStringSignal("features.communityAvatarTapAction", defaultValue: RGFeatureCommunityAvatarTapAction.community.rawValue),
-                rgFeatureBoolSignal("features.hideSavedAndArchivedMessagesInList", defaultValue: false)
-            )
-            |> deliverOnMainQueue).start(next: { [weak self] _ in
-                // 异步到下一轮，避免初始订阅重入和 UserDefaults setter 的独占访问。
-                Queue.mainQueue().justDispatch { [weak self] in
-                    guard let self, let item = self.item else {
-                        return
-                    }
-                    self.setupItem(item: item, synchronousLoads: false)
-                    if let params = self.layoutParams {
-                        let (_, apply) = self.asyncLayout()(item, params.6, params.1, params.2, params.3, params.4, params.5)
-                        let _ = apply(false, false)
-                    }
+            self.rgFeatureAvatarSettingsDisposable = RGChatListAvatarSettingsNotifier.shared.add { [weak self] in
+                guard let self, let item = self.item else {
+                    return
                 }
-            })
+                self.setupItem(item: item, synchronousLoads: false)
+                if let params = self.layoutParams {
+                    let (_, apply) = self.asyncLayout()(item, params.6, params.1, params.2, params.3, params.4, params.5)
+                    let _ = apply(false, false)
+                }
+            }
         }
         
         var storyState: ChatListItemContent.StoryState?
@@ -6476,5 +6467,68 @@ private class StarView: UIView {
     override func layoutSubviews() {
         self.outline.frame = self.bounds
         self.foreground.frame = self.bounds
+    }
+}
+
+// MARK: Regram — single process-wide observer for ChatListItemNode avatar/story feature toggles.
+private final class RGChatListAvatarSettingsNotifier {
+    private struct Snapshot: Equatable {
+        let hideStories: Bool
+        let disableChatAvatarStories: Bool
+        let communityAvatarTapAction: String
+        let hideSavedAndArchivedMessagesInList: Bool
+
+        static func current() -> Snapshot {
+            return Snapshot(
+                hideStories: RGFeaturePreferences.bool("features.hideStories", default: false),
+                disableChatAvatarStories: RGFeaturePreferences.bool("features.disableChatAvatarStories", default: false),
+                communityAvatarTapAction: RGFeaturePreferences.string("features.communityAvatarTapAction", default: RGFeatureCommunityAvatarTapAction.community.rawValue),
+                hideSavedAndArchivedMessagesInList: RGFeaturePreferences.bool("features.hideSavedAndArchivedMessagesInList", default: false)
+            )
+        }
+    }
+
+    static let shared = RGChatListAvatarSettingsNotifier()
+
+    private let lock = NSLock()
+    private var nextId: UInt64 = 0
+    private var listeners: [UInt64: () -> Void] = [:]
+    private var lastSnapshot: Snapshot = .current()
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        self.observer = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            let updated = Snapshot.current()
+            self.lock.lock()
+            guard updated != self.lastSnapshot else {
+                self.lock.unlock()
+                return
+            }
+            self.lastSnapshot = updated
+            let callbacks = Array(self.listeners.values)
+            self.lock.unlock()
+            if !callbacks.isEmpty {
+                Queue.mainQueue().async {
+                    for callback in callbacks {
+                        callback()
+                    }
+                }
+            }
+        }
+    }
+
+    func add(_ callback: @escaping () -> Void) -> Disposable {
+        self.lock.lock()
+        self.nextId &+= 1
+        let id = self.nextId
+        self.listeners[id] = callback
+        self.lock.unlock()
+        return ActionDisposable { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.listeners.removeValue(forKey: id)
+            self.lock.unlock()
+        }
     }
 }

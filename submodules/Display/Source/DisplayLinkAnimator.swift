@@ -172,16 +172,18 @@ public final class SharedDisplayLinkDriver {
                     switch maxFramesPerSecond {
                     case let .fps(fps):
                         if fps > 60 {
-                            frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+                            // MARK: Regram — sustain ProMotion high refresh rates instead of falling back to 30Hz.
+                            frameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
                         } else {
                             frameRateRange = .default
                         }
                     case .max:
-                        frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+                        // MARK: Regram — sustain ProMotion high refresh rates instead of falling back to 30Hz.
+                        frameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
                     }
                     
                     if isIpad {
-                        frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+                        frameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
                     }
                     
                     if displayLink.preferredFrameRateRange != frameRateRange {
@@ -222,16 +224,16 @@ public final class SharedDisplayLinkDriver {
                         itemDuration = secondsPerFrame
                         request.lastDuration += duration
                         if request.lastDuration >= secondsPerFrame * 0.95 {
-                            //print("item \(link) accepting cycle: \(request.lastDuration - duration) + \(duration) = \(request.lastDuration) >= \(secondsPerFrame)")
+                            // MARK: Regram — retain fractional remainder so 60Hz callbacks on 80Hz displays do not halve to 40Hz.
+                            request.lastDuration = max(0.0, min(request.lastDuration - secondsPerFrame, secondsPerFrame))
                         } else {
                             //print("item \(link) skipping cycle: \(request.lastDuration - duration) + \(duration) < \(secondsPerFrame)")
                             continue loop
                         }
                     case .max:
-                        break
+                        request.lastDuration = 0.0
                     }
                     
-                    request.lastDuration = 0.0
                     link.update(itemDuration)
                 }
             } else {
@@ -298,7 +300,8 @@ public final class DisplayLinkAnimator {
         
         self.startTime = CACurrentMediaTime()
         
-        self.displayLink = SharedDisplayLinkDriver.shared.add { [weak self] _ in
+        // MARK: Regram — time-based animator should drive full ProMotion refresh rate.
+        self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max) { [weak self] _ in
             self?.tick()
         }
         self.displayLink?.isPaused = false
@@ -333,6 +336,7 @@ public final class DisplayLinkAnimator {
 
 public final class ConstantDisplayLinkAnimator {
     private var displayLink: SharedDisplayLinkDriver.Link?
+    private let framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond // MARK: Regram
     private let update: () -> Void
     private var completed = false
     
@@ -353,7 +357,7 @@ public final class ConstantDisplayLinkAnimator {
         didSet {
             if self.isPaused != oldValue {
                 if !self.isPaused && self.displayLink == nil {
-                    let displayLink = SharedDisplayLinkDriver.shared.add { [weak self] _ in
+                    let displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond) { [weak self] _ in
                         self?.tick()
                     }
                     self.displayLink = displayLink
@@ -365,7 +369,8 @@ public final class ConstantDisplayLinkAnimator {
         }
     }
     
-    public init(update: @escaping () -> Void) {
+    public init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond = .fps(60), update: @escaping () -> Void) {
+        self.framesPerSecond = framesPerSecond
         self.update = update
     }
     

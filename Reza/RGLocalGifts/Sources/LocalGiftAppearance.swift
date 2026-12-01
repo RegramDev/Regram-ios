@@ -38,8 +38,11 @@ public func rgSaveLocalGiftAppearance(context: AccountContext, nameColor: PeerCo
 }
 
 /// Prime only local inline media before projecting a gift status or collectible name color.
-public func rgLocalAppearanceState(context: AccountContext) -> Signal<RGLocalGiftsState, NoError> {
-    rgLocalGiftsState(context: context) |> mapToSignal { state -> Signal<RGLocalGiftsState, NoError> in
+public func rgLocalAppearanceState(context: AccountContext, peerId: EnginePeer.Id? = nil) -> Signal<RGLocalGiftsState, NoError> {
+    if let peerId, peerId != context.account.peerId {
+        return .single(RGLocalGiftsState())
+    }
+    return rgLocalGiftsState(context: context) |> mapToSignal { state -> Signal<RGLocalGiftsState, NoError> in
         guard state.enabled else { return .single(state) }
         let files: [TelegramMediaFile] = state.purchases.flatMap { purchase -> [TelegramMediaFile] in
             guard case let .unique(gift) = rgLocalGift(context: context, purchase: purchase) else { return [] }
@@ -50,6 +53,7 @@ public func rgLocalAppearanceState(context: AccountContext) -> Signal<RGLocalGif
                 }
             }
         }
+        guard !files.isEmpty else { return .single(state) }
         return Signal<RGLocalGiftsState, NoError> { subscriber in
             context.engine.stickers.cacheLocalGiftInlineStickers(files: files).start(completed: {
                 subscriber.putNext(state)

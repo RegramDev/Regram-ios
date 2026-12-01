@@ -337,7 +337,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     rgLocalGiftProfileState(context: component.context, peerId: component.peerId, profileGifts: component.giftsContext, canSelect: false),
                     combineLatest(
                         component.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: component.peerId)),
-                        rgLocalAppearanceState(context: component.context)
+                        rgLocalAppearanceState(context: component.context, peerId: component.peerId)
                     )
                     |> map { peer, local -> Int64? in
                         let displayedPeer = peer.map { rgLocalAppearancePeer(context: component.context, peer: $0, localState: local) }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Display
 import RGSimpleSettings
 import RGTypography
 
@@ -52,8 +53,8 @@ public struct RGSettingsTextEditor: UIViewRepresentable {
         view.isUserInteractionEnabled = isEnabled
         let systemFont = UIFont.preferredFont(forTextStyle: .body, compatibleWith: view.traitCollection)
         let font: UIFont
-        if let customFont = RGTypography.font(configuration: RGSimpleSettings.shared.fontConfiguration, area: .interface, size: 17.0) {
-            font = UIFontMetrics(forTextStyle: .body).scaledFont(for: customFont, compatibleWith: view.traitCollection)
+        if RGSimpleSettings.shared.fontConfigurationSnapshot.usesInterface {
+            font = UIFontMetrics(forTextStyle: .body).scaledFont(for: Font.regular(17.0), compatibleWith: view.traitCollection)
         } else {
             font = systemFont
         }

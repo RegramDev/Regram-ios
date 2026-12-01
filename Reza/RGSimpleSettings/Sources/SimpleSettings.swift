@@ -8,13 +8,39 @@ public class RGSimpleSettings {
     
     public static let shared = RGSimpleSettings()
     
+    private let bottomBarCacheLock = NSLock()
+    private var cachedBottomBarSettings: RGBottomBarSettings?
+
+    public func invalidateBottomBarSettingsCache() {
+        self.bottomBarCacheLock.lock()
+        self.cachedBottomBarSettings = nil
+        self.bottomBarCacheLock.unlock()
+    }
+
     public var bottomBarSettings: RGBottomBarSettings {
-        get { RGBottomBarSettings.load() }
+        get {
+            self.bottomBarCacheLock.lock()
+            if let cached = self.cachedBottomBarSettings {
+                self.bottomBarCacheLock.unlock()
+                return cached
+            }
+            self.bottomBarCacheLock.unlock()
+            let loaded = RGBottomBarSettings.load()
+            self.bottomBarCacheLock.lock()
+            self.cachedBottomBarSettings = loaded
+            self.bottomBarCacheLock.unlock()
+            return loaded
+        }
         set {
-            newValue.save()
+            let stored = newValue.storedValues
+            let normalized = RGBottomBarSettings(storedValues: stored)
+            UserDefaults.standard.set(stored, forKey: RGBottomBarSettings.storageKey)
+            self.bottomBarCacheLock.lock()
+            self.cachedBottomBarSettings = normalized
+            self.bottomBarCacheLock.unlock()
             // Keep legacy backup keys readable by older Regram builds.
-            self.hideTabBar = !newValue.isBottomBarVisible
-            self.showTabNames = newValue.showLabels
+            self.hideTabBar = !normalized.isBottomBarVisible
+            self.showTabNames = normalized.showLabels
             DispatchQueue.main.async { NotificationCenter.default.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         }
     }
@@ -129,40 +155,32 @@ public class RGSimpleSettings {
     }
     
     private func preCacheValues() {
-        // let dispatchGroup = DispatchGroup()
-
-        let tasks = [
-//            { let _ = self.allChatsFolderPositionOverride },
-            { let _ = self.tabBarWidthPercent },
-            { let _ = self.allChatsHidden },
-            { let _ = self.hideTabBar },
-            { let _ = self.compactChatList },
-            { let _ = self.chatListLines },
-            { let _ = self.compactFolderNames },
-            { let _ = self.disableSwipeToRecordStory },
-            { let _ = self.rememberLastFolder },
-            { let _ = self.quickTranslateButton },
-            { let _ = self.stickerSize },
-            { let _ = self.stickerTimestamp },
-            { let _ = self.recentStickerLimit },
-            { let _ = self.hideReactions },
-            { let _ = self.disableGalleryCamera },
-            { let _ = self.disableSendAsButton },
-            { let _ = self.disableSnapDeletionEffect },
-            { let _ = self.startTelescopeWithRearCam },
-            { let _ = self.hideRecordingButton },
-            { let _ = self.inputToolbar },
-            { let _ = self.dismissedRGSuggestions },
-            { let _ = self.customAppBadge }
-        ]
-
-        tasks.forEach { task in
-            DispatchQueue.global(qos: .background).async(/*group: dispatchGroup*/) {
-                task()
-            }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            _ = self.bottomBarSettings
+            _ = self.fontConfigurationSnapshot
+            _ = self.tabBarWidthPercent
+            _ = self.allChatsHidden
+            _ = self.hideTabBar
+            _ = self.compactChatList
+            _ = self.chatListLines
+            _ = self.compactFolderNames
+            _ = self.disableSwipeToRecordStory
+            _ = self.rememberLastFolder
+            _ = self.quickTranslateButton
+            _ = self.stickerSize
+            _ = self.stickerTimestamp
+            _ = self.recentStickerLimit
+            _ = self.hideReactions
+            _ = self.disableGalleryCamera
+            _ = self.disableSendAsButton
+            _ = self.disableSnapDeletionEffect
+            _ = self.startTelescopeWithRearCam
+            _ = self.hideRecordingButton
+            _ = self.inputToolbar
+            _ = self.dismissedRGSuggestions
+            _ = self.customAppBadge
         }
-
-        // dispatchGroup.notify(queue: DispatchQueue.main) {}
     }
     
     public func synchronizeShared() {
@@ -595,49 +613,118 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.hidePhoneInSettings.rawValue)
     public var hidePhoneInSettings: Bool
     
+    private let fontCacheLock = NSLock()
+    private var cachedFontSnapshot: RGFontConfigurationSnapshot?
+    private var fontSnapshotRevision: UInt64 = 1
+
+    private func invalidateFontConfigurationCache() {
+        self.fontCacheLock.lock()
+        self.fontSnapshotRevision &+= 1
+        self.cachedFontSnapshot = nil
+        self.fontCacheLock.unlock()
+    }
+
+    public var fontConfigurationSnapshot: RGFontConfigurationSnapshot {
+        self.fontCacheLock.lock()
+        if let cached = self.cachedFontSnapshot {
+            self.fontCacheLock.unlock()
+            return cached
+        }
+        let revision = self.fontSnapshotRevision
+        self.fontCacheLock.unlock()
+        let configuration = RGFontConfiguration(family: fontFamily, messages: fontApplyToMessages, interface: fontApplyToInterface, chineseFamily: fontChineseFamily, importedLatin: fontImportedLatin, importedChinese: fontImportedChinese, assetsRevision: fontAssetsRevision)
+        let snapshot = RGFontConfigurationSnapshot(configuration: configuration, revision: revision)
+        self.fontCacheLock.lock()
+        if self.fontSnapshotRevision == revision {
+            self.cachedFontSnapshot = snapshot
+        }
+        self.fontCacheLock.unlock()
+        return snapshot
+    }
+
     public var fontConfiguration: RGFontConfiguration {
-        return RGFontConfiguration(family: fontFamily, messages: fontApplyToMessages, interface: fontApplyToInterface, chineseFamily: fontChineseFamily, importedLatin: fontImportedLatin, importedChinese: fontImportedChinese, assetsRevision: fontAssetsRevision)
+        return self.fontConfigurationSnapshot.configuration
     }
 
     @UserDefault(key: Keys.fontImportedLatin.rawValue)
     public var fontImportedLatin: String {
-        didSet { if fontImportedLatin != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontImportedLatin != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontImportedChinese.rawValue)
     public var fontImportedChinese: String {
-        didSet { if fontImportedChinese != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontImportedChinese != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontAssetsRevision.rawValue)
     public var fontAssetsRevision: Int {
-        didSet { if fontAssetsRevision != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontAssetsRevision != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontFamily.rawValue)
     public var fontFamily: String {
-        didSet { if fontFamily != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontFamily != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontChineseFamily.rawValue)
     public var fontChineseFamily: String {
-        didSet { if fontChineseFamily != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontChineseFamily != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontApplyToMessages.rawValue)
     public var fontApplyToMessages: Bool {
-        didSet { if fontApplyToMessages != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontApplyToMessages != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.fontApplyToInterface.rawValue)
     public var fontApplyToInterface: Bool {
-        didSet { if fontApplyToInterface != oldValue { NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil) } }
+        didSet {
+            if fontApplyToInterface != oldValue {
+                self.invalidateFontConfigurationCache()
+                NotificationCenter.default.post(name: RGFontConfiguration.settingsChanged, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.showTabNames.rawValue)
     public var showTabNames: Bool {
         didSet {
-            if showTabNames != oldValue { NotificationCenter.default.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
+            if showTabNames != oldValue {
+                if UserDefaults.standard.dictionary(forKey: RGBottomBarSettings.storageKey) == nil {
+                    self.invalidateBottomBarSettingsCache()
+                }
+                NotificationCenter.default.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil)
+            }
         }
     }
     
@@ -912,6 +999,9 @@ public class RGSimpleSettings {
             UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Keys.fontAssetsRevision.rawValue) + 1, forKey: Keys.fontAssetsRevision.rawValue)
         }
         for wrapper in wrappers { wrapper.invalidatePreferenceCache() }
+        self.invalidateFontConfigurationCache()
+        self.invalidateBottomBarSettingsCache()
+        RGFeaturePreferences.shared.invalidateCache(notify: false)
         if !changedKeys.isDisjoint(with: ["messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders"]) {
             self.notifyContentFiltersChanged(postNotification: false)
         }
@@ -948,6 +1038,7 @@ public class RGSimpleSettings {
         if touches("features.showFoldersInShareSheet") { center.post(name: Self.shareSettingsDidChange, object: nil) }
         if touches("fixLinkPreviews", "linkPreviewXHost", "linkPreviewInstagramHost") { center.post(name: RGLinkPreviewRules.didChangeNotification, object: nil) }
         if touches("customDoHEnabled", "customDoHEndpoint", "ipVersionPolicy", "disableBackupAddresses", "localDNSForProxyHost") { center.post(name: RGNetworkPolicy.didChange, object: nil) }
+        if !keys.isEmpty { center.post(name: RGFeaturePreferences.didChange, object: RGFeaturePreferences.shared) }
     }
 
     private func backupStorage(key: String, wrappers: [RGPreferenceCache]) -> UserDefaults {
@@ -1232,7 +1323,13 @@ public class RGSimpleSettings {
     public var hideRecordingButton: Bool
     
     @UserDefault(key: Keys.hideTabBar.rawValue)
-    public var hideTabBar: Bool
+    public var hideTabBar: Bool {
+        didSet {
+            if hideTabBar != oldValue && UserDefaults.standard.dictionary(forKey: RGBottomBarSettings.storageKey) == nil {
+                self.invalidateBottomBarSettingsCache()
+            }
+        }
+    }
 
     @UserDefault(key: Keys.showProfileId.rawValue)
     public var showProfileId: Bool
@@ -1371,7 +1468,7 @@ public class RGSimpleSettings {
         if let cached = self.cachedGroupHiddenSenders {
             groupHidden = cached
         } else {
-            let decoded = RGGroupMemberSelection.decode(self.groupHiddenSendersJSON)
+            let decoded = RGGroupMemberSelection(stored: self.groupHiddenSendersRaw)
             self.cachedGroupHiddenSenders = decoded
             groupHidden = decoded
         }
@@ -1379,7 +1476,7 @@ public class RGSimpleSettings {
         if let cached = self.cachedMessageFilterDisabledPeerIds {
             disabled = cached
         } else {
-            let decoded = Set(self.messageFilterDisabledPeersRaw.compactMap { Int64($0) })
+            let decoded = Set(self.messageFilterDisabledPeerIdsRaw.compactMap { Int64($0) })
             self.cachedMessageFilterDisabledPeerIds = decoded
             disabled = decoded
         }
@@ -1514,10 +1611,7 @@ public class RGSimpleSettings {
     }
 
     public func isMessageFilterEnabled(forPeer peerId: Int64) -> Bool {
-        if self.messageFilterDisabledPeerIdsRaw.isEmpty {
-            return true
-        }
-        return !self.messageFilterDisabledPeerIdsRaw.contains(String(peerId))
+        return !self.messageFilterDisabledPeerIds.contains(peerId)
     }
 
     public func setMessageFilterEnabled(_ enabled: Bool, forPeer peerId: Int64) {
@@ -1531,10 +1625,7 @@ public class RGSimpleSettings {
     }
 
     public func isPeerBlocked(_ peerId: Int64) -> Bool {
-        if self.blockedPeerIdsRaw.isEmpty {
-            return false
-        }
-        return self.blockedPeerIdsRaw.contains(String(peerId))
+        return self.blockedPeerIds.contains(peerId)
     }
 
     public func setPeerBlocked(_ peerId: Int64, blocked: Bool) {
@@ -1819,7 +1910,12 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.tabBarWidthPercent.rawValue)
     public var tabBarWidthPercent: Int32 {
         didSet {
-            if tabBarWidthPercent != oldValue { NotificationCenter.default.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
+            if tabBarWidthPercent != oldValue {
+                if UserDefaults.standard.dictionary(forKey: RGBottomBarSettings.storageKey) == nil {
+                    self.invalidateBottomBarSettingsCache()
+                }
+                NotificationCenter.default.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil)
+            }
         }
     }
 }

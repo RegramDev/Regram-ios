@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- MARK: Regram -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>

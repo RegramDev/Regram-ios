@@ -74,14 +74,16 @@ private func adjustFrameRate(animation: CAAnimation) {
     if #available(iOS 15.0, *) {
         let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
         if maxFps > 61.0 {
-            var preferredFps: Float = maxFps
+            // MARK: Regram — preserve caller/system high-refresh floor and keep ProMotion animations at 80–120Hz.
+            if animation.preferredFrameRateRange.minimum >= 80.0 {
+                return
+            }
             if let animation = animation as? CABasicAnimation {
                 if animation.keyPath == "opacity" {
-                    preferredFps = 60.0
                     return
                 }
             }
-            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: preferredFps, preferred: maxFps)
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
         }
     }
 }

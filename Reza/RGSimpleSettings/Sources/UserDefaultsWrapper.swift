@@ -140,54 +140,35 @@ public class UserDefaultsBackedDictionary<Key: Hashable, Value>: RGPreferenceCac
     public var preferenceStorage: UserDefaults { self.userDefaults }
     public func invalidatePreferenceCache() { self.rwlock.writeLock(); self.container = nil; self.rwlock.unlock() }
 
-    public var keys: [Key] {
-        #if DEBUG
-        RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "KEYS")
-        #endif
-        let result: [Key]
+    private func readContainer<R>(_ body: ([Key: Value]) -> R) -> R {
         if threadSafe {
+            rwlock.readLock()
+            if let existing = container {
+                let result = body(existing)
+                rwlock.unlock()
+                return result
+            }
+            rwlock.unlock()
             rwlock.writeLock()
+            if container == nil {
+                container = userDefaultsContainer
+            }
+            let result = body(container!)
+            rwlock.unlock()
+            return result
         }
         if container == nil {
             container = userDefaultsContainer
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "EXTRACTED: \(container!)")
-            #endif
-        } else {
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "FROM CACHE: \(container!)")
-            #endif
         }
-        result = Array(container!.keys)
-        if threadSafe {
-            rwlock.unlock()
-        }
-        return result
+        return body(container!)
+    }
+
+    public var keys: [Key] {
+        return readContainer { Array($0.keys) }
     }
 
     public var values: [Value] {
-        #if DEBUG
-        RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "VALUES")
-        #endif
-        let result: [Value]
-        if threadSafe {
-            rwlock.writeLock()
-        }
-        if container == nil {
-            container = userDefaultsContainer
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "EXTRACTED: \(container!)")
-            #endif
-        } else {
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "FROM CACHE: \(container!)")
-            #endif
-        }
-        result = Array(container!.values)
-        if threadSafe {
-            rwlock.unlock()
-        }
-        return result
+        return readContainer { Array($0.values) }
     }
     
     public init(userDefaultsKey: String, userDefaults: UserDefaults = .standard, threadSafe: Bool) {
@@ -231,53 +212,11 @@ public class UserDefaultsBackedDictionary<Key: Hashable, Value>: RGPreferenceCac
     }
 
     public func contains(_ key: Key) -> Bool {
-        #if DEBUG
-        RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "CONTAINS")
-        #endif
-        let result: Bool
-        if threadSafe {
-            rwlock.writeLock()
-        }
-        if container == nil {
-            container = userDefaultsContainer
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "EXTRACTED: \(container!)")
-            #endif
-        } else {
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "FROM CACHE: \(container!)")
-            #endif
-        }
-        result = container!.index(forKey: key) != nil
-        if threadSafe {
-            rwlock.unlock()
-        }
-        return result
+        return readContainer { $0.index(forKey: key) != nil }
     }
 
     public func value(forKey key: Key) -> Value? {
-        #if DEBUG
-        RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "VALUE")
-        #endif
-        let result: Value?
-        if threadSafe {
-            rwlock.writeLock()
-        }
-        if container == nil {
-            container = userDefaultsContainer
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "EXTRACTED: \(container!)")
-            #endif
-        } else {
-            #if DEBUG
-            RGtrace("UD.\(userDefaultsKey)\(threadSafe ? "-ts" : "")", what: "FROM CACHE: \(container!)")
-            #endif
-        }
-        result = container![key]
-        if threadSafe {
-            rwlock.unlock()
-        }
-        return result
+        return readContainer { $0[key] }
     }
 
     public func mutateValue(forKey key: Key, mutation: (Value) -> Value) {

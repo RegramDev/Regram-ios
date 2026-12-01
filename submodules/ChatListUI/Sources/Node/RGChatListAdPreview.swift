@@ -34,6 +34,12 @@ final class RGChatListAdPreview {
     deinit { session.release(scope: scope) }
 
     func apply(to update: ChatListNodeViewUpdate) -> Signal<ChatListNodeViewUpdate, NoError> {
+        let account = context.account.peerId
+        let adEnabled = session.isEnabled
+        if !adEnabled && RGContentFilterState(accountPeerId: account).isEmpty {
+            if !recent.isEmpty { recent.removeAll(keepingCapacity: false) }
+            return .single(update)
+        }
         let items = update.list.items + update.list.additionalItems.map(\.item)
         let visible = Set(items.compactMap { item -> EnginePeer.Id? in
             if case let .chatList(peerId) = item.id { return peerId }; return nil
@@ -54,8 +60,11 @@ final class RGChatListAdPreview {
         } |> rgChatListPreviewUpdates()
     }
 
-    private func sourceMessages(_ update: ChatListNodeViewUpdate) -> [Message] {
-        let items = (update.list.items + update.list.additionalItems.map(\.item)).sorted { $0.index > $1.index }
+    private func sortedItems(_ update: ChatListNodeViewUpdate) -> [EngineChatList.Item] {
+        return (update.list.items + update.list.additionalItems.map(\.item)).sorted { $0.index > $1.index }
+    }
+
+    private func sourceMessages(_ update: ChatListNodeViewUpdate, sortedItems items: [EngineChatList.Item]) -> [Message] {
         var sources: [Message] = [], seen = Set<MessageId>()
         func append(_ message: EngineMessage) {
             if seen.insert(message.id).inserted { sources.append(message._asMessage()) }
@@ -74,11 +83,7 @@ final class RGChatListAdPreview {
 
     /// Advance only past confirmed hidden candidates; unknown/model-unavailable rows are
     /// never certified as normal and never start a busy retry loop.
-    private func nextMissing(_ update: ChatListNodeViewUpdate) -> [EnginePeer.Id: [EngineMessage]] {
-        let account = context.account.peerId
-        let hidden = session.hiddenMessageIds(in: sourceMessages(update), accountPeerId: account, scope: scope)
-        let items = (update.list.items + update.list.additionalItems.map(\.item)).sorted { $0.index > $1.index }
-        let keywords = RGContentFilterState(accountPeerId: account)
+    private func nextMissing(_ items: [EngineChatList.Item], adEnabled: Bool, hidden: Set<MessageId>, keywords: RGContentFilterState) -> [EnginePeer.Id: [EngineMessage]] {
         func visible(_ message: EngineMessage) -> Bool {
             !hidden.contains(message.id) && (keywords.isEmpty || !keywords.shouldHide(message: message))
         }
@@ -94,8 +99,8 @@ final class RGChatListAdPreview {
         var missing: [EnginePeer.Id: [EngineMessage]] = [:]
         for item in items {
             guard case let .chatList(peerId) = item.id, !item.messages.isEmpty, recent[peerId] == nil else { continue }
-            // A captionless album top may require the caption carried by another local message.
-            if item.messages.allSatisfy({ hidden.contains($0.id) }) || item.messages.contains(where: { $0.groupingKey != nil }) {
+            // A captionless album top may require the caption carried by another local message when ad filtering is active.
+            if item.messages.allSatisfy({ hidden.contains($0.id) }) || (adEnabled && item.messages.contains(where: { $0.groupingKey != nil })) {
                 if missing.count < min(16, max(0, 128 - recent.count)) { missing[peerId] = item.messages }
             }
         }
@@ -139,8 +144,20 @@ final class RGChatListAdPreview {
 
         func advance() {
             guard !stopped else { return }
-            let missing = owner.nextMissing(update)
-            emit(owner.project(update))
+            let account = owner.context.account.peerId
+            let adEnabled = owner.session.isEnabled
+            let keywords = RGContentFilterState(accountPeerId: account)
+            if !adEnabled && keywords.isEmpty {
+                emit(update)
+                stopped = true
+                complete()
+                return
+            }
+            let sorted = owner.sortedItems(update)
+            var messages = owner.sourceMessages(update, sortedItems: sorted)
+            let hidden = adEnabled ? owner.session.hiddenMessageIds(in: messages, accountPeerId: account, scope: owner.scope) : []
+            let missing = owner.nextMissing(sorted, adEnabled: adEnabled, hidden: hidden, keywords: keywords)
+            emit(owner.project(update, account: account, hidden: hidden, keywords: keywords))
             if !fetching, !missing.isEmpty {
                 fetching = true
                 history.set((owner.context.engine.messages.locallyStoredRecentMessages(peerIds: Array(missing.keys), limit: 50)
@@ -155,29 +172,31 @@ final class RGChatListAdPreview {
                     self.advance()
                 }))
             }
-            let messages = owner.sourceMessages(update)
-            let ids = messages.map(\.id)
-            let versions = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0.stableVersion) })
-            if requestedIds != ids || requestedVersions != versions {
-                requestedIds = ids; requestedVersions = versions
-                generation += 1
-                let current = generation
-                preparing = true
-                let previous = request
-                request = owner.session.prepareProgressively(messages, accountPeerId: owner.context.account.peerId, scope: owner.scope, progress: { [weak self] _ in
-                    guard let self else { return }
-                    self.owner.queue.async { [weak self] in
-                        guard let self, current == self.generation else { return }
-                        self.progressed()
-                    }
-                }, completion: { [weak self] in
-                    guard let self else { return }
-                    self.owner.queue.async { [weak self] in
-                        guard let self, !self.stopped, current == self.generation else { return }
-                        self.preparing = false; self.advance()
-                    }
-                })
-                previous?.cancel()
+            if adEnabled {
+                messages = owner.sourceMessages(update, sortedItems: sorted)
+                let ids = messages.map(\.id)
+                let versions = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0.stableVersion) })
+                if !messages.isEmpty, (requestedIds != ids || requestedVersions != versions) {
+                    requestedIds = ids; requestedVersions = versions
+                    generation += 1
+                    let current = generation
+                    preparing = true
+                    let previous = request
+                    request = owner.session.prepareProgressively(messages, accountPeerId: account, scope: owner.scope, progress: { [weak self] _ in
+                        guard let self else { return }
+                        self.owner.queue.async { [weak self] in
+                            guard let self, current == self.generation else { return }
+                            self.progressed()
+                        }
+                    }, completion: { [weak self] in
+                        guard let self else { return }
+                        self.owner.queue.async { [weak self] in
+                            guard let self, !self.stopped, current == self.generation else { return }
+                            self.preparing = false; self.advance()
+                        }
+                    })
+                    previous?.cancel()
+                }
             }
             if !preparing && !fetching {
                 stopped = true
@@ -191,10 +210,7 @@ final class RGChatListAdPreview {
         }
     }
 
-    private func project(_ update: ChatListNodeViewUpdate) -> ChatListNodeViewUpdate {
-        let account = context.account.peerId
-        let hidden = session.hiddenMessageIds(in: sourceMessages(update), accountPeerId: account, scope: scope)
-        let keywords = RGContentFilterState(accountPeerId: account)
+    private func project(_ update: ChatListNodeViewUpdate, account: EnginePeer.Id, hidden: Set<MessageId>, keywords: RGContentFilterState) -> ChatListNodeViewUpdate {
         func visible(_ message: EngineMessage) -> Bool {
             !hidden.contains(message.id) && (keywords.isEmpty || !keywords.shouldHide(message: message))
         }

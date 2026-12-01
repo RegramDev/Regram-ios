@@ -74,7 +74,21 @@ public enum RGChineseFontFamily: String, CaseIterable {
     }
 }
 
-public enum RGFontArea { case interface, messages, system }
+public enum RGFontArea: UInt8 { case interface = 0, messages = 1, system = 2 }
+
+public struct RGFontConfigurationSnapshot: Equatable {
+    public let configuration: RGFontConfiguration
+    public let usesInterface: Bool
+    public let usesMessages: Bool
+    public let revision: UInt64
+
+    public init(configuration: RGFontConfiguration, revision: UInt64) {
+        self.configuration = configuration
+        self.usesInterface = configuration.usesCustomFonts(for: .interface)
+        self.usesMessages = configuration.usesCustomFonts(for: .messages)
+        self.revision = revision
+    }
+}
 
 public struct RGFontConfiguration: Equatable {
     public static let settingsChanged = Notification.Name("Regram.FontSettingsChanged")

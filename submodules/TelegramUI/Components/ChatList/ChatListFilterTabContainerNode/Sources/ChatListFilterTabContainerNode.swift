@@ -612,18 +612,24 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
                     
                     strongSelf.reorderingItem = id
                     itemNode.frame = itemFrame
-                    strongSelf.reorderingAutoScrollAnimator = ConstantDisplayLinkAnimator(update: {
+                    // MARK: Regram — drive filter-tab reorder auto-scroll at ProMotion .max with delta-time scaling.
+                    var lastScrollTimestamp = CACurrentMediaTime()
+                    strongSelf.reorderingAutoScrollAnimator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: {
                         guard let strongSelf = self, let currentLocation = strongSelf.reorderingGesture?.currentLocation else {
                             return
                         }
+                        let now = CACurrentMediaTime()
+                        let dt = min(1.0 / 20.0, max(1.0 / 240.0, now - lastScrollTimestamp))
+                        lastScrollTimestamp = now
+                        let step: CGFloat = 3.0 * CGFloat(dt * 60.0)
                         let edgeWidth: CGFloat = 20.0
                         if currentLocation.x <= edgeWidth {
                             var contentOffset = strongSelf.scrollNode.view.contentOffset
-                            contentOffset.x = max(0.0, contentOffset.x - 3.0)
+                            contentOffset.x = max(0.0, contentOffset.x - step)
                             strongSelf.scrollNode.view.setContentOffset(contentOffset, animated: false)
                         } else if currentLocation.x >= strongSelf.bounds.width - edgeWidth {
                             var contentOffset = strongSelf.scrollNode.view.contentOffset
-                            contentOffset.x = max(0.0, min(strongSelf.scrollNode.view.contentSize.width - strongSelf.scrollNode.bounds.width, contentOffset.x + 3.0))
+                            contentOffset.x = max(0.0, min(strongSelf.scrollNode.view.contentSize.width - strongSelf.scrollNode.bounds.width, contentOffset.x + step))
                             strongSelf.scrollNode.view.setContentOffset(contentOffset, animated: false)
                         }
                     })

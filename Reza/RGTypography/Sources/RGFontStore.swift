@@ -46,6 +46,9 @@ public enum RGFontStoreError: Error {
     @Published public private(set) var downloading: String?
     @Published public private(set) var progress: Double = 0
     @Published public private(set) var revision = 0
+    @Published public private(set) var downloadedPrefixes: Set<String> = []
+    @Published public private(set) var downloadedStorageBytes: Int64 = 0
+    @Published public private(set) var importedStorageBytes: Int64 = 0
     private var operation: Task<Void, Never>?
     private var progressObservation: NSKeyValueObservation?
     private var activeTask: URLSessionDownloadTask?
@@ -55,21 +58,24 @@ public enum RGFontStoreError: Error {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("RegramFonts", isDirectory: true)
     }
-    nonisolated private static let catalog: [RGCloudFont] = {
+    nonisolated private static let catalog: [RGCloudFont] = loadedCatalog?.files ?? []
+    nonisolated public static let additionalFamilies: [RGDownloadableFontFamily] = loadedCatalog?.families ?? []
+    nonisolated private static let loadedCatalog: RGCloudCatalog? = {
         guard let url = getAppBundle().url(forResource: "RGFontCatalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(RGCloudCatalog.self, from: data) else { return [] }
-        return value.files
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(RGCloudCatalog.self, from: data)
     }()
-    nonisolated public static let additionalFamilies: [RGDownloadableFontFamily] = {
-        guard let url = getAppBundle().url(forResource: "RGFontCatalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(RGCloudCatalog.self, from: data) else { return [] }
-        return value.families ?? []
+    nonisolated private static let catalogByPrefix: [String: [RGCloudFont]] = {
+        Dictionary(grouping: catalog) { String($0.file.prefix { $0 != "-" }) }
+    }()
+    nonisolated private static let catalogByFilename: [String: RGCloudFont] = {
+        Dictionary(catalog.map { ($0.file, $0) }, uniquingKeysWith: { first, _ in first })
     }()
     nonisolated private static func entries(prefix: String) -> [RGCloudFont] {
-        return self.catalog.filter { $0.file.hasPrefix(prefix + "-") }
+        return self.catalogByPrefix[prefix] ?? []
     }
     nonisolated public static func cachedURL(filename: String) -> URL? {
-        guard let entry = self.catalog.first(where: { $0.file == filename }) else { return nil }
+        guard let entry = self.catalogByFilename[filename] else { return nil }
         let prefix = String(filename.prefix { $0 != "-" })
         let url = self.root.appendingPathComponent("Cloud/\(prefix)/\(entry.file)")
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size == entry.bytes else { return nil }
@@ -84,14 +90,25 @@ public enum RGFontStoreError: Error {
     }
     public func isDownloaded(prefix: String?) -> Bool {
         guard let prefix else { return true }
-        let entries = Self.entries(prefix: prefix)
-        return !entries.isEmpty && entries.allSatisfy { Self.cachedURL(filename: $0.file) != nil }
+        return self.downloadedPrefixes.contains(prefix)
+    }
+    private func refreshCachedStorage() {
+        var prefixes: Set<String> = []
+        for (prefix, entries) in Self.catalogByPrefix where !entries.isEmpty {
+            if entries.allSatisfy({ Self.cachedURL(filename: $0.file) != nil }) {
+                prefixes.insert(prefix)
+            }
+        }
+        self.downloadedPrefixes = prefixes
+        self.downloadedStorageBytes = Self.computeStorageBytes(downloads: true)
+        self.importedStorageBytes = Self.computeStorageBytes(downloads: false)
     }
     private init() {
         if let data = try? Data(contentsOf: Self.root.appendingPathComponent("imported.json")),
            let values = try? JSONDecoder().decode([RGImportedFont].self, from: data) {
             self.imported = values.filter { Self.importedURL(id: $0.id) != nil }
         }
+        self.refreshCachedStorage()
     }
     public func cancel() {
         self.operationId = UUID()
@@ -102,6 +119,7 @@ public enum RGFontStoreError: Error {
         self.downloading = nil
     }
     private func publishRevision() {
+        self.refreshCachedStorage()
         self.revision += 1
         RGSimpleSettings.shared.fontAssetsRevision += 1
     }
@@ -278,6 +296,10 @@ public enum RGFontStoreError: Error {
     }
 
     public func storageBytes(downloads: Bool) -> Int64 {
+        return downloads ? self.downloadedStorageBytes : self.importedStorageBytes
+    }
+
+    nonisolated private static func computeStorageBytes(downloads: Bool) -> Int64 {
         let directory = Self.root.appendingPathComponent(downloads ? "Cloud" : "Imported")
         guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
         var total: Int64 = 0
