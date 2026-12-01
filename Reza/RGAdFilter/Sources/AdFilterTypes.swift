@@ -101,15 +101,15 @@ public enum RGAdFilterError: Error, Equatable {
     case invalidInput, invalidModel, unsupportedTokenizer, inputTooLong, invalidPrediction, budgetExceeded
 }
 
-private func rgAdBoundaryList(_ text: String) -> [Int] {
+func rgAdBoundaryList(_ text: String) -> [Int] {
     var result: [Int] = [0]
     result.reserveCapacity(text.count + 1)
     var offset = 0
-    for character in text { offset += String(character).utf16.count; result.append(offset) }
+    for character in text { offset += character.utf16.count; result.append(offset) }
     return result
 }
 
-private func rgAdSearchBoundary(_ value: Int, in boundaries: [Int], floor: Bool) -> Int {
+func rgAdSearchBoundary(_ value: Int, in boundaries: [Int], floor: Bool) -> Int {
     var lo = 0, hi = boundaries.count - 1
     while lo < hi {
         if floor {

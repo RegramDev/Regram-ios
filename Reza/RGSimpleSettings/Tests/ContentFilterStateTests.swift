@@ -34,6 +34,9 @@ final class RGSimpleSettings {
     var contentFilterGeneration = 0
     var revealedPeerIds: Set<Int64> = []
     func temporarilyVisiblePeerIds(accountId: Int64) -> Set<Int64> { self.revealedPeerIds }
+    func contentFilterSnapshot(accountId: Int64) -> (generation: Int, rules: [RGMessageFilterRule], blockedPeerIds: Set<Int64>, groupHiddenSenders: RGGroupMemberSelection, filterDisabledPeerIds: Set<Int64>, temporarilyVisiblePeerIds: Set<Int64>) {
+        (self.contentFilterGeneration, self.messageFilterRules, self.blockedPeerIds, self.groupHiddenSenders, self.messageFilterDisabledPeerIds, self.revealedPeerIds)
+    }
 }
 
 @main enum ContentFilterStateTests {

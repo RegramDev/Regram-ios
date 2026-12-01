@@ -262,7 +262,17 @@ private final class RGAdLibraryController: RGAdTableController {
         let remove = UIContextualAction(style: .destructive, title: data.strings.Common_Delete) { [weak self] _, _, done in
             guard let self else { done(false); return }
             self.session.perform(changes: true, { try $0.remove(sample) }) { [weak self] result in
-                switch result { case .success: done(true); case let .failure(error): done(false); self?.showError(error) }; self?.reload()
+                switch result {
+                case .success:
+                    if let self, let index = self.samples.firstIndex(where: { $0.id == sample.id }) {
+                        self.samples.remove(at: index)
+                    }
+                    done(true)
+                case let .failure(error):
+                    done(false)
+                    self?.showError(error)
+                }
+                self?.reload()
             }
         }
         let config = UISwipeActionsConfiguration(actions: [remove]); config.performsFirstActionWithFullSwipe = false; return config
@@ -311,18 +321,30 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
     init(context: AccountContext, message: Message) {
         super.init(context: context); setup()
         let input = rgAdInput(message)
-        session.perform({ store -> RGAdSample in
-            var draft = try rgAdSampleDraft(message, store: store)
-            if draft.reviewedAt == nil, draft.detection == nil, let suggestion = try? RGAdPolicy.project(input, samples: store.load(), sourceGroup: draft.sourceGroup, semantic: RGAdSemanticClassifier.shared.predict(input), sampleId: draft.id) {
-                draft.spans = suggestion.removedRanges.map { RGAdSpan($0, .ad) }
-                for id in suggestion.removedButtonIds { draft.buttonLabels[id] = .ad }
-                if suggestion.disposition == .hide { draft.mediaLabel = .ad }
-            }
-            return draft
+        session.perform({ store -> (RGAdSample, [RGAdSample]) in
+            let draft = try rgAdSampleDraft(message, store: store)
+            let reviewed = (draft.reviewedAt == nil && draft.detection == nil) ? ((try? store.load(reviewedOnly: true)) ?? []) : []
+            return (draft, reviewed)
         }) { [weak self] result in
             guard let self else { return }
             switch result {
-            case let .success(sample): self.sample = sample; self.initial = sample; self.refresh()
+            case let .success((draft, reviewed)):
+                guard draft.reviewedAt == nil, draft.detection == nil else {
+                    self.sample = draft; self.initial = draft; self.refresh(); return
+                }
+                // Run Core ML inference off the session control queue so live filtering is never blocked.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    var suggested = draft
+                    if let suggestion = try? RGAdPolicy.project(input, samples: reviewed, sourceGroup: draft.sourceGroup, semantic: RGAdSemanticClassifier.shared.predict(input), sampleId: draft.id) {
+                        suggested.spans = suggestion.removedRanges.map { RGAdSpan($0, .ad) }
+                        for id in suggestion.removedButtonIds { suggested.buttonLabels[id] = .ad }
+                        if suggestion.disposition == .hide { suggested.mediaLabel = .ad }
+                    }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.sample = suggested; self.initial = suggested; self.refresh()
+                    }
+                }
             case let .failure(error): self.showError(error)
             }
         }
@@ -350,7 +372,11 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
     private func updateText() {
         let selected = textView.selectedRange, offset = textView.contentOffset
         let text = NSMutableAttributedString(string: sample?.input.text ?? "", attributes: [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: data.theme.list.itemPrimaryTextColor])
-        for span in sample?.spans ?? [] { text.addAttribute(.backgroundColor, value: (span.label == .ad ? UIColor.systemRed : UIColor.systemOrange).withAlphaComponent(0.22), range: span.range.nsRange) }
+        for span in sample?.spans ?? [] {
+            let range = span.range.nsRange
+            guard range.location >= 0, NSMaxRange(range) <= text.length else { continue }
+            text.addAttribute(.backgroundColor, value: (span.label == .ad ? UIColor.systemRed : UIColor.systemOrange).withAlphaComponent(0.22), range: range)
+        }
         textView.attributedText = text; textView.backgroundColor = data.theme.list.itemBlocksBackgroundColor; textView.tintColor = data.theme.list.itemAccentColor
         if NSMaxRange(selected) <= text.length { textView.selectedRange = selected }
         textView.setContentOffset(offset, animated: false)
@@ -408,7 +434,11 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
             let alert = UIAlertController(title: "AdSamples.SelectFirst".i18n(lang), message: nil, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: data.strings.Common_OK, style: .default)); show(alert); return
         }
-        do { try sample?.mark(range, as: value); refresh() } catch { showError(error) }
+        do {
+            try sample?.mark(range, as: value)
+            navigationItem.rightBarButtonItem?.isEnabled = sample != nil && !busy
+            updateText()
+        } catch { showError(error) }
     }
     @available(iOS 16.0, *)
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {

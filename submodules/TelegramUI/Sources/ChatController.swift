@@ -7930,6 +7930,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 // which is what the "1 of N" label and the pinned-list screen refer to.
                 var pinnedMessages = pinnedMessages
                 var topMessage = topMessage
+                // MARK: Regram — evaluate keyword/sender rules against original messages before AI trimming
+                // so pinned filtering stays consistent with history filtering and does not thrash verdict cache.
+                let rgContentFilter = RGContentFilterState(accountPeerId: context.account.peerId)
+                if !rgContentFilter.isEmpty {
+                    pinnedMessages.messages = pinnedMessages.messages.filter { entry in
+                        return !rgContentFilter.shouldHide(message: EngineMessage(entry.message))
+                    }
+                    if let topMessageValue = topMessage, rgContentFilter.shouldHide(message: EngineMessage(topMessageValue.message)) {
+                        topMessage = nil
+                    }
+                }
                 // MARK: Regram — the same local model and original-preserving projection cover
                 // pinned captions/buttons. Keep this scope separate from the scrolling window.
                 let rgAdFilter = rgPinnedAdFilter
@@ -7946,15 +7957,6 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 if let value = topMessage {
                     if rgHiddenPinnedAds.contains(value.message.id) { topMessage = nil }
                     else { topMessage?.message = rgAdFilter.display(value.message, accountPeerId: context.account.peerId, scope: rgPinnedAdWork.scope) }
-                }
-                let rgContentFilter = RGContentFilterState(accountPeerId: context.account.peerId)
-                if !rgContentFilter.isEmpty {
-                    pinnedMessages.messages = pinnedMessages.messages.filter { entry in
-                        return !rgContentFilter.shouldHide(message: EngineMessage(entry.message))
-                    }
-                    if let topMessageValue = topMessage, rgContentFilter.shouldHide(message: EngineMessage(topMessageValue.message)) {
-                        topMessage = nil
-                    }
                 }
 
                 let topMessageId: MessageId

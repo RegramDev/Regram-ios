@@ -28,7 +28,7 @@ public enum InstantPageButtonRowAlignment { case left }
 public struct InstantPageCaption: Equatable { let text: RichText; let credit: RichText }
 public struct InstantPageTableCell: Equatable { let text: RichText? }
 public struct InstantPageTableRow: Equatable { let cells: [InstantPageTableCell] }
-public struct InstantPageRelatedArticle: Equatable {}
+public struct InstantPageRelatedArticle: Equatable { let title: String? = nil; let description: String? = nil }
 public struct InstantPage: Equatable { let blocks: [InstantPageBlock] }
 public protocol Media {}
 public protocol MessageAttribute {}
@@ -78,6 +78,9 @@ public enum Namespaces { public enum Message { static let Cloud: Int32 = 0 }; pu
 final class RGSimpleSettings {
  static let shared = RGSimpleSettings(); var messageFilterRules: [RGMessageFilterRule] = []; var blockedPeerIds: Set<Int64> = []; var groupHiddenSenders = RGGroupMemberSelection(); var messageFilterDisabledPeerIds: Set<Int64> = []; var contentFilterGeneration = 0; var saveEditHistory = true
  func temporarilyVisiblePeerIds(accountId: Int64) -> Set<Int64> { [] }
+ func contentFilterSnapshot(accountId: Int64) -> (generation: Int, rules: [RGMessageFilterRule], blockedPeerIds: Set<Int64>, groupHiddenSenders: RGGroupMemberSelection, filterDisabledPeerIds: Set<Int64>, temporarilyVisiblePeerIds: Set<Int64>) {
+  (contentFilterGeneration, messageFilterRules, blockedPeerIds, groupHiddenSenders, messageFilterDisabledPeerIds, [])
+ }
 }
 struct Row { let message: Message? }
 extension String { func i18n(_ lang: String) -> String { self } }

@@ -58,6 +58,7 @@ enum RGAdDisclosure {
         let destinations = url.matches(in: input.text, range: NSRange(location: 0, length: source.length)).map { RGAdRange($0.range.location, NSMaxRange($0.range)) }
         let boundaries = rgAdBoundaries(input.text)
         let lines = RGAdFilter.paragraphRanges(input.text)
+        guard lines.count <= 1024 else { return [] }
         let blocks = RGAdFilter.contextRanges(input.text)
         let sentences = RGAdFilter.semanticRanges(input.text, entities: input.entities)
         func text(_ range: RGAdRange) -> String { source.substring(with: range.nsRange) }
@@ -68,6 +69,13 @@ enum RGAdDisclosure {
                 && hashtag.firstMatch(in: value, range: NSRange(location: 0, length: value.utf16.count)) != nil
                 && disclosure.firstMatch(in: value, range: NSRange(location: 0, length: value.utf16.count)) == nil
         }
+        // Precompute the first substantive body line once in O(lines) so the backward scan stays linear.
+        let firstBodyLineOffset: Int? = lines.first { line in
+            let value = text(line)
+            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !onlyTagsAndDecoration(value)
+                && !RGAdFilter.isSeparator(value)
+        }?.upper
         var result: [RGAdRange] = []
         for match in matches {
             let marker = RGAdRange(match.range.location, NSMaxRange(match.range))
@@ -101,10 +109,7 @@ enum RGAdDisclosure {
                 for previous in lines[..<index].reversed() {
                     // Leading topic tags belong to the same card. They are not a boundary that
                     // can strand the product name above a trailing #ad disclosure.
-                    let endsEarlierBody = normalTags(previous) && lines.contains { earlier in
-                        earlier.upper <= previous.lower && !empty(earlier)
-                            && !onlyTagsAndDecoration(text(earlier)) && !RGAdFilter.isSeparator(text(earlier))
-                    }
+                    let endsEarlierBody = normalTags(previous) && (firstBodyLineOffset.map { $0 <= previous.lower } ?? false)
                     if RGAdFilter.isSeparator(text(previous)) || endsEarlierBody { lower = previous.upper; break }
                 }
             }

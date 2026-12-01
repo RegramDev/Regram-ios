@@ -64,11 +64,12 @@ public enum RGAdFilter {
                 switch entity.kind {
                 case .code:
                     // Coupon/identifier formatting alone does not make a complete commercial
-                    // card normal content. Actual code and partial paragraph cuts stay protected.
+                    // card or author-disclosed section normal content. Actual code stays protected.
                     let wholeCard = entireMessageIsAd && range == RGAdRange(0, source.length)
                         && (isInlineCodeLabel(entity, source: source) || (disclosedRanges.contains(range) && RGAdDisclosure.isTextLabel(entity, source: source))
                             || (!disclosedRanges.isEmpty && RGAdDisclosure.isProseBlock(entity, source: source)))
-                    return !wholeCard && !confirmedRanges.contains(where: { $0.contains(range) })
+                    let disclosedInlineCode = disclosedRanges.contains(range) && isInlineCodeLabel(entity, source: source)
+                    return !wholeCard && !disclosedInlineCode && !confirmedRanges.contains(where: { $0.contains(range) })
                 case .quote:
                     // Price lists can be quoted inside a complete promotional card
                     // or an author-disclosed section. Other quotations stay protected.
@@ -89,9 +90,16 @@ public enum RGAdFilter {
             guard suffix.count >= 3 else { continue }
             let suffixRange = (line as NSString).range(of: suffix, options: .backwards)
             let lower = paragraph.lower + suffixRange.location
+            let hasLeadingContent = lower > paragraph.lower && !source.substring(with: RGAdRange(paragraph.lower, lower).nsRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             var next = index + 1
             while next < paragraphs.count && source.substring(with: paragraphs[next].nsRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { next += 1 }
-            let separatorBlock = RGAdRange(lower, next < paragraphs.count ? paragraphs[next].lower : paragraph.upper)
+            let upper: Int
+            if hasLeadingContent {
+                upper = lower + suffixRange.length
+            } else {
+                upper = next < paragraphs.count ? paragraphs[next].lower : paragraph.upper
+            }
+            let separatorBlock = RGAdRange(lower, upper)
             if next < paragraphs.count && ranges.contains(where: { $0.contains(paragraphs[next]) }) {
                 // Formatting on a decorative divider is harmless; links/quotes remain protected.
                 let protected = input.entities.contains { entity in
@@ -110,7 +118,16 @@ public enum RGAdFilter {
         let blocks = ranges
         for (previous, next) in zip(blocks, blocks.dropFirst()) where previous.upper < next.lower {
             let gap = RGAdRange(previous.upper, next.lower)
-            if !source.substring(with: gap.nsRange).unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }),
+            let gapText = source.substring(with: gap.nsRange)
+            // Keep a line break when a mid-line removal (such as an inline divider suffix) is
+            // followed by a removed line and surviving later content, so two paragraphs are not glued.
+            let preservesParagraphBreak = previous.lower > 0
+                && next.upper < source.length
+                && source.character(at: previous.lower - 1) != 10
+                && source.character(at: previous.lower - 1) != 13
+                && gapText.contains(where: \.isNewline)
+            if !preservesParagraphBreak,
+               !gapText.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }),
                !input.entities.contains(where: { ![.format, .customEmoji].contains($0.kind) && $0.range.intersects(gap) }) { ranges.append(gap) }
         }
         ranges = merge(ranges)
@@ -250,7 +267,7 @@ public enum RGAdFilter {
         var lower = 0
         var offset = 0
         for character in text {
-            offset += String(character).utf16.count
+            offset += character.utf16.count
             if character.isNewline { result.append(RGAdRange(lower, offset)); lower = offset }
         }
         if lower < offset { result.append(RGAdRange(lower, offset)) }
@@ -276,7 +293,7 @@ public enum RGAdFilter {
         var result: [RGAdRange] = [], lower = 0, offset = 0
         let atomic = entities.filter { [.link, .mention, .customEmoji].contains($0.kind) }.map(\.range)
         for character in text {
-            offset += String(character).utf16.count
+            offset += character.utf16.count
             // Query strings can contain question marks, semicolons and exclamation
             // marks. Splitting inside a link makes both sentence cuts fail atomic
             // entity validation and strands the surrounding promotional text.

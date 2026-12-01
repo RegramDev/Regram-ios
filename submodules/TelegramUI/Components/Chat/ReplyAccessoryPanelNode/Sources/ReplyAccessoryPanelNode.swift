@@ -143,7 +143,7 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 }
 
                 var message = messageView.message
-                if let original = message, original.id.peerId == chatPeerId {
+                if let original = message {
                     strongSelf.rgAdWork.prepare([original], accountPeerId: context.account.peerId)
                     message = rgAdSession.display(original, accountPeerId: context.account.peerId, scope: strongSelf.rgAdWork.scope)
                 }

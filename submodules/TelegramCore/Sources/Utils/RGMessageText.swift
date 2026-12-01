@@ -39,7 +39,11 @@ public extension InstantPage {
                     })
                 case let .blockQuote(items, c, _): return joined([blocks(items), text(c)])
                 case let .pullQuote(t, c): return joined([text(t), text(c)])
-                case let .image(_, c, _, _, spoiler), let .video(_, c, _, _, spoiler):
+                case let .image(_, c, url, _, spoiler):
+                    if hideSpoilers && spoiler { return "•••" }
+                    let link = (url.map { !$0.isEmpty } ?? false) ? url! : ""
+                    return joined([caption(c), link])
+                case let .video(_, c, _, _, spoiler):
                     return hideSpoilers && spoiler ? "•••" : caption(c)
                 case let .audio(_, c), let .document(_, c), let .webEmbed(_, _, _, c, _, _, _), let .map(_, _, _, _, c): return caption(c)
                 case let .postEmbed(_, _, _, author, _, items, c): return joined([author, blocks(items), caption(c)])
@@ -49,7 +53,9 @@ public extension InstantPage {
                 case let .table(title, rows, _, _, _):
                     return joined([text(title)] + rows.map { row in row.cells.map { $0.text.map(text) ?? "" }.joined(separator: "\t") })
                 case let .details(title, items, _): return joined([text(title), blocks(items)])
-                case let .relatedArticles(title, _): return text(title)
+                case let .relatedArticles(title, articles):
+                    let articleTexts = articles.map { joined([$0.title ?? "", $0.description ?? ""]) }
+                    return joined([text(title)] + articleTexts)
                 case .unsupported, .divider, .anchor, .channelBanner: return ""
                 }
             })

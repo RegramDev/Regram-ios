@@ -22,6 +22,7 @@ public final class RGAdSemanticCache {
     private let now: () -> Double
     private var values = RGAdBoundedCache<String, Entry>(countLimit: 1024, costLimit: 512 * 1024)
     private var dirty = false
+    private var evictedFromMemory = false
     private static let lifetime: Double = 7 * 24 * 3600
     public var count: Int { values.count }
     public var estimatedMemoryCost: Int { values.totalCost }
@@ -51,7 +52,7 @@ public final class RGAdSemanticCache {
               json["version"] as? Int == 1, let model = json["modelSHA256"] as? String, model.count == 64,
               let vocabulary = json["vocabularySHA256"] as? String, vocabulary.count == 64 else { return nil }
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "development"
-        return digest(Data("semantic-2:\(build):\(ProcessInfo.processInfo.operatingSystemVersionString):".utf8) + data)
+        return digest(Data("semantic-3:\(build):\(ProcessInfo.processInfo.operatingSystemVersionString):".utf8) + data)
     }
 
     public func key(for input: RGAdInput) -> String? {
@@ -78,11 +79,18 @@ public final class RGAdSemanticCache {
         return result.predictions.allSatisfy { rgAdValid($0.range, boundaries: boundaries) }
             && result.promotionalQuotes.allSatisfy { rgAdValid($0, boundaries: boundaries) }
     }
+    private func restoreIfEvicted() {
+        guard evictedFromMemory else { return }
+        evictedFromMemory = false
+        load()
+    }
     public func result(for key: String?, input: RGAdInput) -> RGAdSemanticResult? {
+        restoreIfEvicted()
         guard let key, let entry = values[key], current(entry), valid(entry.result, for: input) else { return nil }
         return entry.result
     }
     public func insert(_ result: RGAdSemanticResult, for key: String?, input: RGAdInput) {
+        restoreIfEvicted()
         guard let key, key.count == 64, valid(result, for: input) else { return }
         if let previous = values[key], current(previous), previous.result == result { return }
         let entry = Entry(key: key, result: result, createdAt: now())
@@ -133,5 +141,5 @@ public final class RGAdSemanticCache {
         }
     }
 
-    public func removeAllFromMemory() { values.removeAll(); dirty = false }
+    public func removeAllFromMemory() { values.removeAll(); dirty = false; evictedFromMemory = true }
 }

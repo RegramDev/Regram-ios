@@ -156,14 +156,14 @@ public struct RGContentFilterState {
     /// arrays first: those are `@UserDefault` wrappers, so each test was a `UserDefaults` read on
     /// every rebuild, where the decoded values are already cached behind one lock.
     public init(accountPeerId: EnginePeer.Id) {
-        let settings = RGSimpleSettings.shared
-        self.generation = settings.contentFilterGeneration
-        self.rules = settings.messageFilterRules
-        self.hiddenSenderIds = settings.blockedPeerIds
-        self.groupHiddenSenders = settings.groupHiddenSenders // MARK: Regram
-        self.filterDisabledPeerIds = settings.messageFilterDisabledPeerIds
+        let snapshot = RGSimpleSettings.shared.contentFilterSnapshot(accountId: accountPeerId.toInt64())
+        self.generation = snapshot.generation
+        self.rules = snapshot.rules
+        self.hiddenSenderIds = snapshot.blockedPeerIds
+        self.groupHiddenSenders = snapshot.groupHiddenSenders // MARK: Regram
+        self.filterDisabledPeerIds = snapshot.filterDisabledPeerIds
         self.accountPeerId = accountPeerId
-        self.temporarilyVisiblePeerIds = settings.temporarilyVisiblePeerIds(accountId: accountPeerId.toInt64())
+        self.temporarilyVisiblePeerIds = snapshot.temporarilyVisiblePeerIds
     }
 
     public var isEmpty: Bool {
