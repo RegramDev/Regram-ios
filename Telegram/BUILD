@@ -1983,8 +1983,8 @@ ios_application(
         ":RequiredDeviceCapabilitiesPlist",
         ":UrlTypesInfoPlist",
     ],
-    # MARK: Regram — actool declares the four cat appiconsets and their native appearance variants.
-    primary_app_icon = "RGCatOrange",
+    # MARK: Regram — actool declares the cat and legacy appiconsets and their native appearance variants.
+    primary_app_icon = "RGCatFluffyMint",
     app_icons = ["//Reza/RGBranding:AppIcons"],
     resources = [
         ":LaunchScreen",

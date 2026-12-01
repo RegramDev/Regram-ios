@@ -127,6 +127,10 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
         self.textNode = ImmediateTextNode()
         self.textNode.isUserInteractionEnabled = false
         self.textNode.displaysAsynchronously = false
+        // MARK: Regram — allow two-line titles so descriptive cat icon names never clip on one line.
+        self.textNode.maximumNumberOfLines = 2
+        self.textNode.truncationType = .end
+        self.textNode.textAlignment = .center
         
         self.activateAreaNode = AccessibilityAreaNode()
         self.activateAreaNode.accessibilityTraits = [.button]
@@ -140,11 +144,11 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
         self.addSubnode(self.activateAreaNode)
     }
     
-    func setup(theme: PresentationTheme, icon: UIImage, title: NSAttributedString, locked: Bool, color: UIColor, bordered: Bool, selected: Bool, action: @escaping () -> Void) {
+    func setup(theme: PresentationTheme, icon: UIImage, title: NSAttributedString, locked: Bool, color: UIColor, bordered: Bool, selected: Bool, borderImage: UIImage? = nil, action: @escaping () -> Void) {
         self.locked = locked
         self.iconNode.image = icon
         self.textNode.attributedText = title
-        self.overlayNode.image = generateBorderImage(theme: theme, bordered: bordered, selected: selected)
+        self.overlayNode.image = borderImage ?? generateBorderImage(theme: theme, bordered: bordered, selected: selected)
         self.lockNode.isHidden = !locked
         self.action = {
             action()
@@ -185,7 +189,7 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
         self.iconNode.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((bounds.width - iconSize.width) / 2.0), y: 13.0), size: iconSize)
         self.overlayNode.frame = self.iconNode.frame
         
-        let textSize = self.textNode.updateLayout(CGSize(width: bounds.size.width + 8.0, height: bounds.size.height))
+        let textSize = self.textNode.updateLayout(CGSize(width: bounds.size.width + 6.0, height: max(0.0, bounds.size.height - 82.0)))
         let textFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((bounds.width - textSize.width) / 2.0), y: 81.0), size: textSize)
         self.textNode.frame = textFrame
         
@@ -196,9 +200,6 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
     }
 }
 
-
-private let textFont = Font.regular(12.0)
-private let selectedTextFont = Font.medium(12.0)
 
 class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
     private let backgroundNode: ASDisplayNode
@@ -218,6 +219,8 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
     }
     
     private var lockImage: UIImage?
+    private var selectedBorderImage: UIImage?
+    private var unselectedBorderImage: UIImage?
     
     init() {
         self.backgroundNode = ASDisplayNode()
@@ -261,11 +264,15 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
             let insets: UIEdgeInsets
             let separatorHeight = UIScreenPixel
             
-            let nodeSize = CGSize(width: 74.0, height: 102.0)
+            let nodeSize = CGSize(width: 74.0, height: 116.0)
             let sideInset: CGFloat = 8.0
-            let availableWidth = params.width - sideInset * 2.0 - params.leftInset - params.rightInset
-            let columnCount = 4 // MARK: Regram — preserve our current four-column icon picker.
+            let availableWidth = max(nodeSize.width, params.width - sideInset * 2.0 - params.leftInset - params.rightInset)
+            let minSpacing: CGFloat = 4.0
+            // MARK: Regram — preserve 4-column picker on regular widths while dropping to 3 columns on narrow compact widths to avoid overlap.
+            let columnCount = max(3, min(4, Int(floor((availableWidth + minSpacing) / (nodeSize.width + minSpacing)))))
             let height: CGFloat = nodeSize.height * ceil(CGFloat(item.icons.count) / CGFloat(columnCount)) + 12.0
+            let textFont = Font.regular(12.0)
+            let selectedTextFont = Font.medium(12.0)
             
             contentSize = CGSize(width: params.width, height: height)
             insets = itemListNeighborsGroupedInsets(neighbors, params)
@@ -280,6 +287,8 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                     strongSelf.layoutParams = params
                     
                     if previousItem?.theme !== item.theme {
+                        strongSelf.selectedBorderImage = generateBorderImage(theme: item.theme, bordered: false, selected: true)
+                        strongSelf.unselectedBorderImage = generateBorderImage(theme: item.theme, bordered: false, selected: false)
                         strongSelf.lockImage = generateImage(CGSize(width: badgeSize.width + badgeStrokeSize, height: badgeSize.height + badgeStrokeSize), contextGenerator: { size, context in
                             context.clear(CGRect(origin: .zero, size: size))
                             
@@ -355,8 +364,10 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                     
                     // MARK: Regram — use the current presentation language for the icon titles.
                     let iconLanguage = RGLocalizationManager.shared.preferredLocale(primary: item.strings.primaryComponent.languageCode, secondary: item.strings.secondaryComponent?.languageCode)
-                    let spacing: CGFloat = floorToScreenPixels((availableWidth - nodeSize.width * CGFloat(columnCount)) / CGFloat(columnCount - 1))
+                    let spacing: CGFloat = columnCount > 1 ? max(minSpacing, floorToScreenPixels((availableWidth - nodeSize.width * CGFloat(columnCount)) / CGFloat(columnCount - 1))) : 0.0
                     let verticalSpacing: CGFloat = 0.0
+                    let selectedBorder = strongSelf.selectedBorderImage ?? generateBorderImage(theme: item.theme, bordered: false, selected: true)
+                    let unselectedBorder = strongSelf.unselectedBorderImage ?? generateBorderImage(theme: item.theme, bordered: false, selected: false)
                     
                     // MARK: Regram — center each row, including a partially filled last row.
                     func rowInset(_ start: Int) -> CGFloat {
@@ -393,7 +404,7 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                             let name = RGAppIconNames.titleKey(icon.name).i18n(iconLanguage)
                             let bordered = false
                         
-                            imageNode.setup(theme: item.theme, icon: image, title: NSAttributedString(string: name, font: selected ? selectedTextFont : textFont, textColor: selected  ? item.theme.list.itemAccentColor : item.theme.list.itemPrimaryTextColor, paragraphAlignment: .center), locked: !item.isPremium && icon.isPremium, color: item.theme.list.itemPrimaryTextColor, bordered: bordered, selected: selected, action: {
+                            imageNode.setup(theme: item.theme, icon: image, title: NSAttributedString(string: name, font: selected ? selectedTextFont : textFont, textColor: selected  ? item.theme.list.itemAccentColor : item.theme.list.itemPrimaryTextColor, paragraphAlignment: .center), locked: !item.isPremium && icon.isPremium, color: item.theme.list.itemPrimaryTextColor, bordered: bordered, selected: selected, borderImage: selected ? selectedBorder : unselectedBorder, action: {
                                 item.updated(icon)
                             })
                         }
@@ -401,6 +412,12 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                         imageNode.frame = nodeFrame
                         
                         i += 1
+                    }
+                    if strongSelf.nodes.count > i {
+                        for staleNode in strongSelf.nodes[i...] {
+                            staleNode.removeFromSupernode()
+                        }
+                        strongSelf.nodes.removeSubrange(i...)
                     }
                 }
             })

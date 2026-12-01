@@ -114,8 +114,8 @@ private final class Fixture {
             precondition(RGAppIconNames.canonicalName(name) == name && !RGAppIconNames.isRetiredSystemName(name))
             precondition(RGAppIconNames.previewName(name) == name + "Preview")
         }
-        precondition(RGAppIconNames.primaryName == "RGCatOrange" && Array(RGAppIconNames.allNames.prefix(4)) == ["RGCatOrange", "RGCatCalico", "RGCatSiamese", "RGCatTuxedo"] && RGAppIconNames.allNames.count == 15)
-        precondition(RGAppIconNames.canonicalName("RGClassic") == "RGClassic" && RGAppIconNames.previewName(nil) == "RGCatOrangePreview")
+        precondition(RGAppIconNames.primaryName == "RGCatFluffyMint" && Array(RGAppIconNames.allNames.prefix(4)) == ["RGCatFluffyMint", "RGCatFluffySky", "RGCatFluffyNight", "RGCatSitOrange"] && RGAppIconNames.allNames.count == 28)
+        precondition(RGAppIconNames.canonicalName("RGCatOrange") == "RGCatOrange" && RGAppIconNames.canonicalName("RGClassic") == "RGClassic" && RGAppIconNames.previewName(nil) == "RGCatFluffyMintPreview")
         precondition(defaults.string(forKey: "unrelated-setting") == "keep")
         print("Icon persistence passed: cold starts, stale getters, primary reset, failure/timeout/late callbacks, retired icon migration, acknowledged-selection protection and badge fallback.")
     }

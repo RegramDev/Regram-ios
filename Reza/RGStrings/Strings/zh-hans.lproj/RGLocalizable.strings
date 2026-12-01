@@ -1225,6 +1225,19 @@
 "AppBadge.Preview" = "预览";
 "AppBadge.Choose" = "选择样式";
 
+"AppIcon.Name.fluffyGingerMint" = "大围脖橘白（浅绿）";
+"AppIcon.Name.fluffyGingerSky" = "大围脖橘白（浅蓝）";
+"AppIcon.Name.fluffyGingerNight" = "大围脖橘白（夜蓝）";
+"AppIcon.Name.sitOrange" = "橘猫（坐姿）";
+"AppIcon.Name.sitSilver" = "银渐层（坐姿）";
+"AppIcon.Name.sitBlack" = "黑猫（坐姿）";
+"AppIcon.Name.sitCalico" = "三花猫（坐姿）";
+"AppIcon.Name.sitMidnight" = "夜蓝白猫";
+"AppIcon.Name.loafCalico" = "三花猫（趴姿）";
+"AppIcon.Name.loafSiamese" = "暹罗猫（趴姿）";
+"AppIcon.Name.loafWhite" = "异瞳白猫";
+"AppIcon.Name.loafOrange" = "橘猫（趴姿）";
+"AppIcon.Name.loafBlack" = "黑猫（趴姿）";
 "AppIcon.Name.orangeTabby" = "橘猫";
 "AppIcon.Name.calico" = "三花猫";
 "AppIcon.Name.siamese" = "暹罗猫";

@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import AppBundle // MARK: Regram
 import AsyncDisplayKit
 import TelegramCore
 import SSignalKit
@@ -83,8 +84,8 @@ public final class AuthorizationSequenceSplashController: ViewController {
         self.startButton.accessibilityIdentifier = "Auth.Welcome.StartButton"
 
         super.init(navigationBarPresentationData: nil)
-        // MARK: Regram — use the same artwork as the Regram Pro entry.
-        self.controller.rezaArtwork = UIImage(bundleImageName: "RezaPro")
+        // MARK: Regram — use the same artwork as the Reza Pro entry with explicit theme appearance.
+        self.controller.rezaArtwork = UIImage(named: "RezaPro", in: getAppBundle(), compatibleWith: UITraitCollection(userInterfaceStyle: theme.overallDarkAppearance ? .dark : .light)) ?? UIImage(bundleImageName: "RezaPro")
         
         self._hasGlassStyle = true
         

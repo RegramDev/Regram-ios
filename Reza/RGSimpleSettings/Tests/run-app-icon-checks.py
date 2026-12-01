@@ -39,11 +39,11 @@ struct TextAlertAction {enum Kind {case defaultAction};init(type:Kind,title:Stri
 func textAlertController(context:Context,title:String,text:String,actions:[TextAlertAction])->String {text}
 final class UI {
  let application=RawApplication();let coordinator:RGAppIconSwitchCoordinator;let context:Context
- var selected="RGCatOrange";var alerts=0
+ var selected="RGCatFluffyMint";var alerts=0
  init(){let raw=application;coordinator=RGAppIconSwitchCoordinator(current:{raw.alternateIconName},apply:{raw.requests.append(($0,$1))},changed:{},schedule:{_,_ in})
  context=Context(sharedContext:Shared(applicationBindings:Bindings(coordinator,makeGetter(iconSwitcher:coordinator,application:raw))))}
- func choose(_ name:String?) {let icon=Icon(name:name ?? "RGCatOrange",isDefault:name==nil);let context=self.context
- let refreshAppIcon={self.selected=context.sharedContext.applicationBindings.getAlternateIconName() ?? "RGCatOrange"}
+ func choose(_ name:String?) {let icon=Icon(name:name ?? "RGCatFluffyMint",isDefault:name==nil);let context=self.context
+ let refreshAppIcon={self.selected=context.sharedContext.applicationBindings.getAlternateIconName() ?? "RGCatFluffyMint"}
  let presentControllerImpl:((String,Any?)->Void)?={_,_ in self.alerts+=1}
  _ = presentControllerImpl // Keep the alert adapter available to detect any reintroduced popup.
 '''+apply+'''
@@ -59,7 +59,7 @@ final class UI {
  ui.choose(nil);ui.application.finish(1,false)
  precondition(ui.alerts==0 && ui.selected=="RGCatCalico","A rejected change must quietly retain the current selection")
  ui.choose(nil);ui.application.finish(2,true)
- precondition(ui.alerts==0 && ui.selected=="RGCatOrange","Restoring the primary icon must also complete quietly")
+ precondition(ui.alerts==0 && ui.selected=="RGCatFluffyMint","Restoring the primary icon must also complete quietly")
  print("Production icon getter and Appearance completion: delayed UIKit state selects the acknowledged icon; success and failure show no application alert; failed changes retain the prior selection.")
 }}
 '''

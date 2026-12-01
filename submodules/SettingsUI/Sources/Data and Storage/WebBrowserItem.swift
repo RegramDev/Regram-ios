@@ -148,7 +148,7 @@ private final class WebBrowserItemNode: ListViewItemNode {
             let imageApply = makeIconLayout(arguments)
             
             var updatedIconSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
-            if currentItem == nil {
+            if currentItem == nil || currentItem?.presentationData.theme.overallDarkAppearance != item.presentationData.theme.overallDarkAppearance { // MARK: Regram
                 switch item.application {
                 case .none:
                     if item.identifier == "default" {
@@ -158,7 +158,7 @@ private final class WebBrowserItemNode: ListViewItemNode {
                         let icons = item.context.sharedContext.applicationBindings.getAvailableAlternateIcons()
                         let current = item.context.sharedContext.applicationBindings.getAlternateIconName()
                         let currentIcon = icons.first(where: { $0.name == current })?.imageName ?? icons.first(where: { $0.isDefault })?.imageName ?? RGAppIconNames.previewName(nil) // MARK: Regram
-                        if let image = UIImage(named: currentIcon, in: getAppBundle(), compatibleWith: nil) {
+                        if let image = UIImage(named: currentIcon, in: getAppBundle(), compatibleWith: UITraitCollection(userInterfaceStyle: item.presentationData.theme.overallDarkAppearance ? .dark : .light)) { // MARK: Regram
                             updatedIconSignal = openInAppIcon(engine: item.context.engine, appIcon: .image(image: image))
                         }
                     }
