@@ -12,7 +12,17 @@ func rgSettingsSearchableItems(context: AccountContext) -> [SettingsSearchableIt
     })]
     items.append(contentsOf: RGSettingsCatalog.entries.map { entry in
         let text = RGSettingsCatalog.searchableText(for: entry, language: language)
-        return SettingsSearchableItem(id: "reza/" + entry.id, title: entry.titleKey.i18n(language), icon: .reza, breadcrumbs: [title, entry.pageTitleKey.i18n(language)], matchesQuery: { query in
+        let rawTitle = entry.titleKey.i18n(language)
+        let itemTitle: String
+        switch entry.titleKey {
+        case "Settings.Folders.AllChatsHidden":
+            itemTitle = rawTitle.replacingOccurrences(of: "%@", with: strings.ChatList_Tabs_AllChats)
+        case "Settings.SendAsButton":
+            itemTitle = rawTitle.replacingOccurrences(of: "%@", with: strings.Conversation_SendMesageAs)
+        default:
+            itemTitle = rawTitle.replacingOccurrences(of: "%@", with: "")
+        }
+        return SettingsSearchableItem(id: "reza/" + entry.id, title: itemTitle, icon: .reza, breadcrumbs: [title, entry.pageTitleKey.i18n(language)], matchesQuery: { query in
             RGSettingsSearchQuery(query, language: language).matches(text)
         }, present: { context, _, present in
             if let controller = context.sharedContext.makeRGSettingsController(context: context, page: entry.destination.page, item: entry.destination.item) {

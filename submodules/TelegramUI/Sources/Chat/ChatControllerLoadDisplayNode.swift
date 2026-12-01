@@ -3558,7 +3558,7 @@ extension ChatControllerImpl {
                     
                     // MARK: Regram - optionally confirm before unpinning all messages.
                     if RGSimpleSettings.shared.confirmUnpin {
-                        strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: nil, text: rgFeatureI18n("features.UnpinAllMessagesAlert", strongSelf.presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Chat_PanelUnpinAllMessages, action: {
+                        strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: nil, text: rgFeatureI18n("features.UnpinAllMessagesAlert", strongSelf.presentationData.strings.rgLanguageCode), actions: [TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Chat_PanelUnpinAllMessages, action: {
                             guard let strongSelf = self else {
                                 return
                             }

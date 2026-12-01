@@ -15,6 +15,7 @@ import RGStrings
         let mayStart: Bool
     }
     private var pending: Snapshot?
+    private var pendingEnd = false
     private var worker: Task<Void, Never>?
     private var generation = UUID()
     private var lastBuild: Int64?
@@ -27,18 +28,32 @@ import RGStrings
         guard #available(iOS 16.1, *) else { return }
         guard let snapshot else {
             reset()
-            let old = Activity<RGUpdateActivityAttributes>.activities
-            Task { for activity in old { await finish(activity) } }
+            pendingEnd = true
+            startWorkerIfNeeded()
             return
         }
         let percent = Int(Double(snapshot.downloaded) / Double(max(1, snapshot.release.size)) * 100)
         if snapshot.phase == "downloading", snapshot.release.build == lastBuild, snapshot.phase == lastPhase,
            abs(percent - lastPercent) < 2, Date().timeIntervalSince(lastUpdate) < 1 { return }
         pending = snapshot
+        startWorkerIfNeeded()
+    }
+
+    @available(iOS 16.1, *)
+    private func startWorkerIfNeeded() {
         guard worker == nil else { return }
         let token = generation
         worker = Task {
-            while let snapshot = pending, token == generation {
+            while token == generation {
+                if pendingEnd {
+                    pendingEnd = false
+                    for activity in Activity<RGUpdateActivityAttributes>.activities {
+                        guard token == generation, !Task.isCancelled else { break }
+                        await finish(activity)
+                    }
+                    continue
+                }
+                guard let snapshot = pending else { break }
                 pending = nil
                 await apply(snapshot, generation: token)
             }
@@ -58,16 +73,20 @@ import RGStrings
         let labels = snapshot.language
         let state = RGUpdateActivityAttributes.ContentState(phase: snapshot.phase, label: snapshot.labelKey.i18n(labels), action: "AppUpdate.ActivityOpen".i18n(labels), staleLabel: "AppUpdate.ActivityStale".i18n(labels), downloaded: snapshot.downloaded, total: release.size)
         var activity = activities.first { $0.attributes.build == release.build && $0.attributes.updateURL == updateURL && $0.activityState != .ended && $0.activityState != .dismissed }
+        var createdNow = false
         if activity == nil, snapshot.mayStart, UIApplication.shared.applicationState == .active, rejectedBuild != release.build {
             let attributes = RGUpdateActivityAttributes(build: release.build, version: release.version, title: "AppUpdate.Title".i18n(labels), updateURL: updateURL)
             do {
                 if #available(iOS 16.2, *) { activity = try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: staleDate(snapshot)), pushType: nil) }
                 else { activity = try Activity.request(attributes: attributes, contentState: state, pushType: nil) }
+                createdNow = true
             } catch { rejectedBuild = release.build; return }
         }
         guard let activity else { return }
-        if #available(iOS 16.2, *) { await activity.update(ActivityContent(state: state, staleDate: staleDate(snapshot))) }
-        else { await activity.update(using: state) }
+        if !createdNow {
+            if #available(iOS 16.2, *) { await activity.update(ActivityContent(state: state, staleDate: staleDate(snapshot))) }
+            else { await activity.update(using: state) }
+        }
         guard token == generation, !Task.isCancelled else { return }
         lastBuild = release.build; lastPhase = snapshot.phase; lastPercent = Int(state.fraction * 100); lastUpdate = Date()
     }
@@ -77,7 +96,7 @@ import RGStrings
     }
 
     private func reset() {
-        generation = UUID(); pending = nil; worker?.cancel(); worker = nil
+        generation = UUID(); pending = nil; pendingEnd = false; worker?.cancel(); worker = nil
         lastBuild = nil; lastPhase = ""; lastPercent = -1
         rejectedBuild = nil
     }

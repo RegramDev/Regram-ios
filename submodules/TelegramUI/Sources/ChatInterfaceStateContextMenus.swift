@@ -1181,7 +1181,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                }
                return file.isVoice || file.isInstantVideo
            }) {
-            actions.append(.action(ContextMenuActionItem(text: i18n(isTranscribing ? "RG.STTCancelTranscription" : "RG.STTRetranscribe", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+            actions.append(.action(ContextMenuActionItem(text: i18n(isTranscribing ? "RG.STTCancelTranscription" : "RG.STTRetranscribe", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: isTranscribing ? "Chat/Context Menu/StopPoll" : "Chat/Context Menu/Translate"), color: theme.actionSheet.primaryTextColor)
             }, action: { [weak context, weak controllerInteraction = controllerInteraction] _, completion in
                 completion(.dismissWithoutContent)
@@ -1805,7 +1805,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
 
         // MARK: Regram — earlier versions of this message kept on this device (RGEditHistoryController).
         if messages.count == 1, message.rgEditHistory != nil {
-            rgCollect(.editHistory, .action(ContextMenuActionItem(text: "EditHistory.Title".i18n(chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+            rgCollect(.editHistory, .action(ContextMenuActionItem(text: "EditHistory.Title".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Time"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
                 f(.default)
@@ -1831,7 +1831,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         // imported in one step, merged exactly like the filter screen's own Import. It stands in
         // for the keyword action below, which would otherwise offer the file's caption.
         if let rgFilterExport = rgMessageFilterExportFile(in: messages) {
-            rgCollect(.addFilter, .action(ContextMenuActionItem(text: "MessageFilter.AddToFilter".i18n(chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+            rgCollect(.addFilter, .action(ContextMenuActionItem(text: "MessageFilter.AddToFilter".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Tip"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
                 f(.default)
@@ -2316,11 +2316,11 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         // MARK: Regram — save the original static/animated sticker as PNG/GIF.
         if !isCopyProtected && !message.containsSecretMedia,
            let sticker = message.media.compactMap({ $0 as? TelegramMediaFile }).first(where: { $0.isSticker }) {
-            rgCollect(.saveStickerToCameraRoll, .action(ContextMenuActionItem(text: "ContextMenu.saveStickerToCameraRoll".i18n(chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+            rgCollect(.saveStickerToCameraRoll, .action(ContextMenuActionItem(text: "ContextMenu.saveStickerToCameraRoll".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
                 f(.default)
-                let lang = chatPresentationInterfaceState.strings.baseLanguageCode
+                let lang = chatPresentationInterfaceState.strings.rgLanguageCode
                 controllerInteraction.displayUndo(.info(title: nil, text: "StickerSave.Saving".i18n(lang), timeout: nil, customUndoText: nil))
                 let _ = (rgSaveStickerToPhotos(context: context, fileReference: .message(message: MessageReference(message), media: sticker), userLocation: .peer(message.id.peerId))
                 |> deliverOnMainQueue).startStandalone(next: { success in
@@ -2367,7 +2367,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 // MARK: Regram
                 rgCollectLast(.forward)
                 if message.id.peerId != context.account.peerId {
-                    let action: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+                    let action: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
                     }, action: { _, f in
                         interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "forwardMessagesToCloud")
@@ -2378,7 +2378,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 // MARK: Regram — 无引用转发. This upstream item already *is* "forward, hiding the
                 // sender", so it is named as such rather than duplicated: it goes through the normal
                 // forward flow (chat picker, multi-select, poll/todo restrictions) with names off.
-                let action: ContextMenuItem = .action(ContextMenuActionItem(text: "Repeat.ForwardNoQuote".i18n(chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+                let action: ContextMenuItem = .action(ContextMenuActionItem(text: "Repeat.ForwardNoQuote".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
                 }, action: { _, f in
                     interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "forwardMessagesWithNoNames")
@@ -2624,7 +2624,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             var didAddSeparator = false
             // MARK: Regram
             if let authorId = message.author?.id {
-                let action: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SelectFromUser", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
+                let action: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SelectFromUser", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/SelectAll"), color: theme.contextMenu.primaryColor)
                 }, action: { _, f in
                     let progressSignal = Signal<Never, NoError> { subscriber in

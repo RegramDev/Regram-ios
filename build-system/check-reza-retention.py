@@ -19,24 +19,26 @@ public struct PeerId: Hashable { let namespace: Int32; let value: Int64; func to
 public struct MessageId: Hashable { public typealias Namespace = Int32; let peerId: PeerId; let namespace: Int32; let id: Int32 }
 public protocol MessageAttribute: PostboxCoding { var automaticTimestampBasedAttribute: (UInt16, Int32)? { get } }
 public extension MessageAttribute { var automaticTimestampBasedAttribute: (UInt16, Int32)? { nil } }
+public struct MessageFlags: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let Incoming = MessageFlags(rawValue: 1) }
+public class Peer { let id: PeerId; init(id: PeerId) { self.id = id } }
+public final class TelegramUser: Peer { let botInfo: Int?; init(id: PeerId, bot: Bool = false) { self.botInfo = bot ? 1 : nil; super.init(id: id) } }
 public struct Message {
- let id: MessageId; let timestamp: Int32; let attributes: [MessageAttribute]; let media: [String]
- var flags: Int { 0 }; var tags: Int { 0 }; var globalTags: Int { 0 }; var localTags: Int { 0 }
- var globallyUniqueId: Int64? { nil }; var groupingKey: Int64? { nil }; var threadId: Int64? { nil }; var forwardInfo: Int? { nil }; var author: Author? { nil }; var text: String { "retained text" }
- init(id: MessageId, timestamp: Int32, attributes: [MessageAttribute], media: [String]) { self.id = id; self.timestamp = timestamp; self.attributes = attributes; self.media = media }
- init(id: MessageId, customStableId: Int?, globallyUniqueId: Int64?, groupingKey: Int64?, threadId: Int64?, timestamp: Int32, flags: StoreMessageFlags, tags: Int, globalTags: Int, localTags: Int, forwardInfo: StoreMessageForwardInfo?, authorId: PeerId?, text: String, attributes: [MessageAttribute], media: [String]) { self.init(id: id, timestamp: timestamp, attributes: attributes, media: media) }
+ let id: MessageId; let timestamp: Int32; let attributes: [MessageAttribute]; let media: [String]; let author: Peer?; let flags: MessageFlags
+ var tags: Int { 0 }; var globalTags: Int { 0 }; var localTags: Int { 0 }
+ var globallyUniqueId: Int64? { nil }; var groupingKey: Int64? { nil }; var threadId: Int64? { nil }; var forwardInfo: Int? { nil }; var text: String { "retained text" }
+ init(id: MessageId, timestamp: Int32, attributes: [MessageAttribute], media: [String], author: Peer? = nil, flags: MessageFlags = .Incoming) { self.id = id; self.timestamp = timestamp; self.attributes = attributes; self.media = media; self.author = author; self.flags = flags }
+ init(id: MessageId, customStableId: Int?, globallyUniqueId: Int64?, groupingKey: Int64?, threadId: Int64?, timestamp: Int32, flags: StoreMessageFlags, tags: Int, globalTags: Int, localTags: Int, forwardInfo: StoreMessageForwardInfo?, authorId: PeerId?, text: String, attributes: [MessageAttribute], media: [String]) { self.init(id: id, timestamp: timestamp, attributes: attributes, media: media, flags: flags.value) }
 }
-public struct Author { let id: PeerId }
 public struct EngineMessage { let attributes: [MessageAttribute] }
 public typealias StoreMessage = Message
-public struct StoreMessageFlags { init(_ value: Int) {} }
+public struct StoreMessageFlags { let value: MessageFlags; init(_ value: MessageFlags) { self.value = value } }
 public struct StoreMessageForwardInfo { init(_ value: Int) {} }
 public enum PostboxUpdateMessage { case skip, update(StoreMessage) }
 final class RGSimpleSettings {
- static let shared = RGSimpleSettings(); var antiRevoke = false; var protectedPeers: Set<Int64> = []; var antiAutoDelete = false; var antiSelfDestruct = false
+ static let shared = RGSimpleSettings(); var antiRevoke = false; var antiRevokeIgnoreBots = false; var protectedPeers: Set<Int64> = []; var antiAutoDelete = false; var antiSelfDestruct = false
  func isAntiRevokeEnabled(forPeer id: Int64) -> Bool { antiRevoke || protectedPeers.contains(id) }
 }
-enum Namespaces { enum Peer { static let SecretChat: Int32 = 3 } }
+enum Namespaces { enum Peer { static let CloudUser: Int32 = 0; static let SecretChat: Int32 = 3 } }
 protocol Disposable { func dispose() }
 final class MetaDisposable: Disposable { func dispose() {} }
 public struct TimestampBasedMessageAttributesEntry { let messageId: MessageId; let tag: UInt16; let index: Int }
@@ -44,8 +46,9 @@ enum TimestampBasedMessageAttributesOperation { case add(TimestampBasedMessageAt
 final class TimestampTable { var entries: [TimestampBasedMessageAttributesEntry] = []; func head(tag: UInt16) -> TimestampBasedMessageAttributesEntry? { entries.filter { $0.tag == tag }.min { $0.index < $1.index } } }
 final class PostboxImpl { let timestampBasedMessageAttributesTable = TimestampTable() }
 final class Transaction {
- var messages: [MessageId: Message] = [:]; var consumed: [MessageId] = []; var processed: [MessageId] = []; var queriedBounds: (Int32, Int32)?
+ var messages: [MessageId: Message] = [:]; var peers: [PeerId: Peer] = [:]; var consumed: [MessageId] = []; var processed: [MessageId] = []; var queriedBounds: (Int32, Int32)?
  func getMessage(_ id: MessageId) -> Message? { messages[id] }
+ func getPeer(_ id: PeerId) -> Peer? { peers[id] }
  func updateMessage(_ id: MessageId, update: (Message) -> PostboxUpdateMessage) {
   guard let old = messages[id] else { return }
   if case let .update(value) = update(old) { messages[id] = value }
@@ -58,7 +61,7 @@ final class Transaction {
 }
 '''
 production = ''
-for file in ['SyncCore/SyncCore_AutoremoveTimeoutMessageAttribute.swift', 'SyncCore/SyncCore_RGRevokedMessageAttribute.swift', 'Utils/RGMessageRetention.swift']:
+for file in ['SyncCore/SyncCore_AutoremoveTimeoutMessageAttribute.swift', 'SyncCore/SyncCore_RGRevokedMessageAttribute.swift', 'Utils/RGAntiRevoke.swift', 'Utils/RGMessageRetention.swift']:
     content = read('submodules/TelegramCore/Sources/' + file)
     if file.endswith('SyncCore_AutoremoveTimeoutMessageAttribute.swift'):
         content = content.split('public extension Message {')[0]

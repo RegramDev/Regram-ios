@@ -54,8 +54,8 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
         }
     }
     @Published public private(set) var stage: Stage = .idle { didSet { updateLiveActivity() } }
-    @Published public private(set) var progress = 0.0 { didSet { updateLiveActivity() } }
-    @Published public private(set) var downloadedBytes: Int64 = 0 { didSet { updateLiveActivity() } }
+    @Published public private(set) var progress = 0.0
+    @Published public private(set) var downloadedBytes: Int64 = 0
     @Published public private(set) var hasDownloadedUpdate = false
     @Published public private(set) var failure: RGUpdateError?
     @Published public private(set) var release: RGUpdateRelease?
@@ -138,6 +138,8 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
     private let directory: URL
     private let cache: RGUpdateCache
     private var credentialIsBusy = false
+    private var hasLoadedCredentials = false
+    private var credentialRestoreTask: Task<Void, Never>?
     private var didRestoreCache = false
     private var installationWatchdog: Task<Void, Never>?
     private var packageReadStarted = false
@@ -153,8 +155,8 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
         self.automaticallyPrepare = automaticCheck && defaults.bool(forKey: "Regram.AppUpdate.Prepare")
         self.automaticallyExitAfterInstalling = defaults.bool(forKey: "Regram.AppUpdate.ExitAfterInstalling")
         self.preferredNode = defaults.string(forKey: "Regram.AppUpdate.LCSignNode") ?? ""
-        self.certificateName = RGUpdateIdentity.load()?.displayName ?? ""
-        self.savedProfileCount = (try? JSONDecoder().decode([Data].self, from: RGUpdateKeychain.read("profiles") ?? Data("[]".utf8)).count) ?? 0
+        self.certificateName = ""
+        self.savedProfileCount = 0
         self.directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("RegramUpdateOperations", isDirectory: true)
         self.cache = RGUpdateCache(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("RegramUpdates", isDirectory: true))
         // The installed build itself confirms success. Opening itms-services never does.
@@ -163,7 +165,11 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
         }
         // Only unfinished operation directories are transient. Verified IPA
         // downloads and signed packages live in Application Support.
-        try? FileManager.default.removeItem(at: directory)
+        let transientDirectory = self.directory
+        Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: transientDirectory)
+        }
+        restoreCertificate(force: true)
     }
 
     public func start() {
@@ -174,7 +180,10 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
             }
         }
         protectedDataObserver = NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in self.activate() }
+            Task { @MainActor in
+                if !self.hasLoadedCredentials { self.restoreCertificate(force: true) }
+                self.activate()
+            }
         }
         activate()
     }
@@ -196,11 +205,20 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
             didRestoreCache = true
             let id = UUID(); operationId = id; stage = .restoring
             let method = installationMethod
-            let fingerprint = method == .certificate ? signingFingerprint() : nil
             let version = installedVersion, build = installedBuild, cache = self.cache
+            let bundleId = Bundle.main.bundleIdentifier ?? ""
             operation = Task {
                 do {
-                    let state = try await Task.detached(priority: .utility) { try cache.load(installedVersion: version, installedBuild: build, signer: fingerprint) }.value
+                    let state = try await Task.detached(priority: .utility) {
+                        let fingerprint: String?
+                        if method == .certificate, let identity = RGUpdateIdentity.load(),
+                           let profiles = try? JSONDecoder().decode([Data].self, from: RGUpdateKeychain.read("profiles") ?? Data("[]".utf8)) {
+                            fingerprint = RGUpdateCache.signerFingerprint(certificate: identity.p12, profiles: profiles, bundleId: bundleId, installedBuild: build)
+                        } else {
+                            fingerprint = nil
+                        }
+                        return try cache.load(installedVersion: version, installedBuild: build, signer: fingerprint)
+                    }.value
                     guard operationId == id else { return }
                     if let state {
                         release = state.release; preparedIPA = method == .trollStore ? state.downloaded : state.prepared; hasDownloadedUpdate = state.downloaded != nil
@@ -231,6 +249,7 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
             Task { @MainActor in
                 guard self.operationId == id, self.stage == .downloading else { return }
                 self.progress = value; self.downloadedBytes = bytes
+                self.updateLiveActivity()
             }
         }
         try Task.checkCancellation()
@@ -280,12 +299,30 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
         return RGUpdateCache.signerFingerprint(certificate: identity.p12, profiles: profiles, bundleId: Bundle.main.bundleIdentifier ?? "", installedBuild: installedBuild)
     }
 
-    private func restoreCertificate() {
+    private func restoreCertificate(force: Bool = false) {
         // A launch before the first unlock must not permanently mark a saved
-        // certificate as missing. Read again when protected data is available.
-        guard !credentialIsBusy, let identity = RGUpdateIdentity.load() else { return }
-        certificateName = identity.displayName
-        savedProfileCount = (try? JSONDecoder().decode([Data].self, from: RGUpdateKeychain.read("profiles") ?? Data("[]".utf8)).count) ?? 0
+        // certificate as missing. Read off the main thread once protected data is available.
+        guard !credentialIsBusy else { return }
+        if !force && hasLoadedCredentials { return }
+        guard credentialRestoreTask == nil else { return }
+        let protectedAvailable = UIApplication.shared.isProtectedDataAvailable
+        credentialRestoreTask = Task {
+            let loaded: (name: String, profileCount: Int)? = await Task.detached(priority: .utility) {
+                guard let identity = RGUpdateIdentity.load() else { return nil }
+                let count = (try? JSONDecoder().decode([Data].self, from: RGUpdateKeychain.read("profiles") ?? Data("[]".utf8)).count) ?? 0
+                return (identity.displayName, count)
+            }.value
+            self.credentialRestoreTask = nil
+            guard !self.credentialIsBusy else { return }
+            if let loaded {
+                self.certificateName = loaded.name
+                self.savedProfileCount = loaded.profileCount
+                self.hasLoadedCredentials = true
+                _ = self.resumePreparationIfActive()
+            } else if protectedAvailable {
+                self.hasLoadedCredentials = true
+            }
+        }
     }
 
     private func checkAutomatically() {
@@ -330,6 +367,7 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
             throw error
         }
         certificateName = name
+        hasLoadedCredentials = true
         invalidateInstallation()
     }
 
@@ -358,6 +396,7 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
         for key in ["identity", "certificate-name", "profiles"] { try RGUpdateKeychain.write(nil, account: key) }
         certificateName = ""
         savedProfileCount = 0
+        hasLoadedCredentials = true
         invalidateInstallation()
     }
 

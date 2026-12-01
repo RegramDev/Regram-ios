@@ -5,6 +5,8 @@ public protocol AllowedUserDefaultTypes {}
 public protocol RGPreferenceCache {
     var preferenceKey: String { get }
     var preferenceStorage: UserDefaults { get }
+    var isSharedPreference: Bool { get }
+    func rebindSharedStorage(_ storage: UserDefaults)
     func invalidatePreferenceCache()
 }
 
@@ -25,16 +27,31 @@ extension Array: AllowedUserDefaultTypes where Element: AllowedUserDefaultTypes 
 @propertyWrapper
 public class UserDefault<T>: RGPreferenceCache /*where T: AllowedUserDefaultTypes*/ {
     public let key: String
-    public let userDefaults: UserDefaults
+    private var _userDefaults: UserDefaults
+    public var userDefaults: UserDefaults {
+        self.cacheLock.lock()
+        defer { self.cacheLock.unlock() }
+        return self._userDefaults
+    }
     private var cachedValue: T?
     private let cacheLock = NSRecursiveLock()
+    public let isSharedPreference: Bool
     public var preferenceKey: String { self.key }
     public var preferenceStorage: UserDefaults { self.userDefaults }
+    public func rebindSharedStorage(_ storage: UserDefaults) {
+        self.cacheLock.lock()
+        if self._userDefaults !== storage {
+            self._userDefaults = storage
+            self.cachedValue = nil
+        }
+        self.cacheLock.unlock()
+    }
     public func invalidatePreferenceCache() { self.cacheLock.lock(); self.cachedValue = nil; self.cacheLock.unlock() }
     
-    public init(key: String, userDefaults: UserDefaults = .standard) {
+    public init(key: String, userDefaults: UserDefaults = .standard, isShared: Bool = false) {
         self.key = key
-        self.userDefaults = userDefaults
+        self._userDefaults = userDefaults
+        self.isSharedPreference = isShared || (userDefaults !== UserDefaults.standard)
     }
     
     public var wrappedValue: T {
@@ -66,37 +83,37 @@ public class UserDefault<T>: RGPreferenceCache /*where T: AllowedUserDefaultType
             #if DEBUG
             RGtrace("UD.\(key)", what: "CACHE UPDATED \(cachedValue!)")
             #endif
-            userDefaults.set(newValue, forKey: key)
+            _userDefaults.set(newValue, forKey: key)
         }
     }
     
     fileprivate func readFromUserDefaults() -> T {
         switch T.self {
         case is Bool.Type:
-            return (userDefaults.bool(forKey: key) as! T)
+            return (_userDefaults.bool(forKey: key) as! T)
         case is String.Type:
-            return (userDefaults.string(forKey: key) as! T)
+            return (_userDefaults.string(forKey: key) as! T)
         case is Int64.Type:
-            return (Int64(exactly: userDefaults.integer(forKey: key)) as! T)
+            return (Int64(exactly: _userDefaults.integer(forKey: key)) as! T)
         case is Int32.Type:
-            return (Int32(exactly: userDefaults.integer(forKey: key)) as! T)
+            return (Int32(exactly: _userDefaults.integer(forKey: key)) as! T)
         case is Int.Type:
-            return (userDefaults.integer(forKey: key) as! T)
+            return (_userDefaults.integer(forKey: key) as! T)
         case is Double.Type:
-            return (userDefaults.double(forKey: key) as! T)
+            return (_userDefaults.double(forKey: key) as! T)
         case is Float.Type:
-            return (userDefaults.float(forKey: key) as! T)
+            return (_userDefaults.float(forKey: key) as! T)
         case is Data.Type:
-            return (userDefaults.data(forKey: key) as! T)
+            return (_userDefaults.data(forKey: key) as! T)
         case is URL.Type:
-            return (userDefaults.url(forKey: key) as! T)
+            return (_userDefaults.url(forKey: key) as! T)
         case is Array<String>.Type:
-            return (userDefaults.stringArray(forKey: key) as! T)
+            return (_userDefaults.stringArray(forKey: key) as! T)
         case is Array<Any>.Type:
-            return (userDefaults.array(forKey: key) as! T)
+            return (_userDefaults.array(forKey: key) as! T)
         default:
             fatalError("Unsupported UserDefault type \(T.self)")
-            // cachedValue = (userDefaults.object(forKey: key) as! T)
+            // cachedValue = (_userDefaults.object(forKey: key) as! T)
         }
     }
 }
@@ -138,6 +155,8 @@ public class UserDefaultsBackedDictionary<Key: Hashable, Value>: RGPreferenceCac
     private let threadSafe: Bool
     public var preferenceKey: String { self.userDefaultsKey }
     public var preferenceStorage: UserDefaults { self.userDefaults }
+    public var isSharedPreference: Bool { self.userDefaults !== UserDefaults.standard }
+    public func rebindSharedStorage(_ storage: UserDefaults) {}
     public func invalidatePreferenceCache() { self.rwlock.writeLock(); self.container = nil; self.rwlock.unlock() }
 
     private func readContainer<R>(_ body: ([Key: Value]) -> R) -> R {

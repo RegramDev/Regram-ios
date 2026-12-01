@@ -16,14 +16,16 @@ public class SliderPercentageItem: ListViewItem, ItemListItem {
     let value: Int32
     let systemStyle: ItemListSystemStyle
     public let sectionId: ItemListSectionId
+    public let tag: ItemListItemTag?
     let updated: (Int32) -> Void
     
-    public init(theme: PresentationTheme, strings: PresentationStrings, value: Int32, sectionId: ItemListSectionId, systemStyle: ItemListSystemStyle = .glass, updated: @escaping (Int32) -> Void) {
+    public init(theme: PresentationTheme, strings: PresentationStrings, value: Int32, sectionId: ItemListSectionId, systemStyle: ItemListSystemStyle = .glass, updated: @escaping (Int32) -> Void, tag: ItemListItemTag? = nil) {
         self.theme = theme
         self.strings = strings
         self.value = value
         self.sectionId = sectionId
         self.systemStyle = systemStyle
+        self.tag = tag
         self.updated = updated
     }
     
@@ -69,8 +71,9 @@ private func rescaleSliderValueToPercentageValue(_ value: CGFloat) -> CGFloat {
     return max(0.0, min(1.0, value))
 }
 
-class SliderPercentageItemNode: ListViewItemNode {
+class SliderPercentageItemNode: ListViewItemNode, ItemListItemNode {
     private let backgroundNode: ASDisplayNode
+    private let highlightNode: ASDisplayNode
     private let topStripeNode: ASDisplayNode
     private let bottomStripeNode: ASDisplayNode
     private let maskNode: ASImageNode
@@ -91,10 +94,17 @@ class SliderPercentageItemNode: ListViewItemNode {
     // MARK: Regram
     private let activateArea: AccessibilityAreaNode
     
+    public var tag: ItemListItemTag? {
+        return self.item?.tag
+    }
+
     init() {
         self.backgroundNode = ASDisplayNode()
         self.backgroundNode.isLayerBacked = true
-        
+
+        self.highlightNode = ASDisplayNode()
+        self.highlightNode.isLayerBacked = true
+
         self.topStripeNode = ASDisplayNode()
         self.topStripeNode.isLayerBacked = true
         
@@ -165,6 +175,20 @@ class SliderPercentageItemNode: ListViewItemNode {
         self.sliderView = sliderView
     }
     
+    public func displayHighlight() {
+        if self.backgroundNode.supernode != nil {
+            self.insertSubnode(self.highlightNode, aboveSubnode: self.backgroundNode)
+        } else {
+            self.insertSubnode(self.highlightNode, at: 0)
+        }
+
+        Queue.mainQueue().after(1.2, { [weak self] in
+            self?.highlightNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak self] _ in
+                self?.highlightNode.removeFromSupernode()
+            })
+        })
+    }
+
     func asyncLayout() -> (_ item: SliderPercentageItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
         let currentItem = self.item
         
@@ -190,6 +214,7 @@ class SliderPercentageItemNode: ListViewItemNode {
                     strongSelf.layoutParams = params
                     
                     strongSelf.backgroundNode.backgroundColor = item.theme.list.itemBlocksBackgroundColor
+                    strongSelf.highlightNode.backgroundColor = item.theme.list.itemSearchHighlightColor
                     strongSelf.topStripeNode.backgroundColor = item.theme.list.itemBlocksSeparatorColor
                     strongSelf.bottomStripeNode.backgroundColor = item.theme.list.itemBlocksSeparatorColor
                     
@@ -233,6 +258,7 @@ class SliderPercentageItemNode: ListViewItemNode {
                     strongSelf.maskNode.image = hasCorners ? PresentationResourcesItemList.cornersImage(item.theme, top: hasTopCorners, bottom: hasBottomCorners, glass: item.systemStyle == .glass) : nil
                     
                     strongSelf.backgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: contentSize.height + min(insets.top, separatorHeight) + min(insets.bottom, separatorHeight)))
+                    strongSelf.highlightNode.frame = strongSelf.backgroundNode.frame
                     strongSelf.maskNode.frame = strongSelf.backgroundNode.frame.insetBy(dx: params.leftInset, dy: 0.0)
                     strongSelf.topStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: layoutSize.width, height: separatorHeight))
                     strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: bottomStripeInset, y: contentSize.height + bottomStripeOffset), size: CGSize(width: layoutSize.width - bottomStripeInset, height: separatorHeight))
@@ -247,10 +273,8 @@ class SliderPercentageItemNode: ListViewItemNode {
                     strongSelf.centerTextNode.attributedText = NSAttributedString(string: centralText, font: Font.regular(16.0), textColor: item.theme.list.itemPrimaryTextColor)
                     strongSelf.centerMeasureTextNode.attributedText = NSAttributedString(string: centralMeasureText, font: Font.regular(16.0), textColor: item.theme.list.itemPrimaryTextColor)
                     
-                    strongSelf.leftTextNode.isAccessibilityElement = true
-                    strongSelf.leftTextNode.accessibilityLabel = "Minimum: \(Int32(rescaleSliderValueToPercentageValue(strongSelf.sliderView?.minimumValue ?? 0.0) * 100.0))%"
-                    strongSelf.rightTextNode.isAccessibilityElement = true
-                    strongSelf.rightTextNode.accessibilityLabel = "Maximum: \(Int32(rescaleSliderValueToPercentageValue(strongSelf.sliderView?.maximumValue ?? 1.0) * 100.0))%"
+                    strongSelf.leftTextNode.isAccessibilityElement = false
+                    strongSelf.rightTextNode.isAccessibilityElement = false
                     
                     let leftTextSize = strongSelf.leftTextNode.updateLayout(CGSize(width: 100.0, height: 100.0))
                     let rightTextSize = strongSelf.rightTextNode.updateLayout(CGSize(width: 100.0, height: 100.0))
@@ -260,7 +284,7 @@ class SliderPercentageItemNode: ListViewItemNode {
                     let sideInset: CGFloat = 18.0
                     
                     strongSelf.leftTextNode.frame = CGRect(origin: CGPoint(x: params.leftInset + sideInset, y: 15.0), size: leftTextSize)
-                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.leftInset - sideInset - rightTextSize.width, y: 15.0), size: rightTextSize)
+                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.rightInset - sideInset - rightTextSize.width, y: 15.0), size: rightTextSize)
                     
                     var centerFrame = CGRect(origin: CGPoint(x: floor((params.width - centerMeasureTextSize.width) / 2.0), y: 11.0), size: centerTextSize)
                     if !strongSelf.batteryBackgroundNode.isHidden {
@@ -320,8 +344,8 @@ class SliderPercentageItemNode: ListViewItemNode {
                     if let sliderView = strongSelf.sliderView {
                         if themeUpdated {
                             sliderView.backgroundColor = item.theme.list.itemBlocksBackgroundColor
-                            sliderView.backColor = item.theme.list.itemSecondaryTextColor
-                            sliderView.trackColor = item.theme.list.itemAccentColor.withAlphaComponent(0.45)
+                            sliderView.backColor = item.theme.list.itemSwitchColors.frameColor
+                            sliderView.trackColor = item.theme.list.itemAccentColor
                             sliderView.knobImage = PresentationResourcesItemList.knobImage(item.theme)
                         }
                         
@@ -332,7 +356,7 @@ class SliderPercentageItemNode: ListViewItemNode {
                         sliderView.frame = CGRect(origin: CGPoint(x: params.leftInset + 18.0, y: 36.0), size: CGSize(width: params.width - params.leftInset - params.rightInset - 18.0 * 2.0, height: 44.0))
                     }
                     
-                    strongSelf.activateArea.accessibilityLabel = "Slider"
+                    strongSelf.activateArea.accessibilityLabel = "0%–100%"
                     strongSelf.activateArea.accessibilityValue = centralMeasureText
                     strongSelf.activateArea.accessibilityTraits = .adjustable
                     strongSelf.activateArea.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: CGSize(width: params.width - params.leftInset - params.rightInset, height: layout.contentSize.height))

@@ -306,12 +306,26 @@ func processSecretChatIncomingDecryptedOperations(encryptionProvider: Encryption
                                         // The switch on a secret chat's profile may be stored under the other user's
                                         // regular id, so either one keeps the messages.
                                         let rgRegularPeerId = (transaction.getPeer(peerId) as? TelegramSecretChat)?.regularPeerId
-                                        if !RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerId.toInt64()) && !(rgRegularPeerId.flatMap { RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: $0.toInt64()) } ?? false) {
+                                        if RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerId.toInt64()) || (rgRegularPeerId.flatMap { RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: $0.toInt64()) } ?? false) {
+                                            for id in filteredMessageIds {
+                                                rgMarkMessageRevoked(transaction: transaction, id: id)
+                                            }
+                                        } else {
                                             _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: filteredMessageIds)
                                         }
                                     }
                                 case .clearHistory:
-                                    _internal_clearHistory(transaction: transaction, mediaBox: mediaBox, peerId: peerId, threadId: nil, namespaces: .all)
+                                    // MARK: Regram — Anti-revoke (secret chats)
+                                    let rgRegularPeerId = (transaction.getPeer(peerId) as? TelegramSecretChat)?.regularPeerId
+                                    if RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerId.toInt64()) || (rgRegularPeerId.flatMap { RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: $0.toInt64()) } ?? false) {
+                                        for namespace in [Namespaces.Message.SecretIncoming, Namespaces.Message.Local] {
+                                            for id in transaction.rgMessageIdsInRange(peerId: peerId, namespace: namespace, minId: 1, maxId: Int32.max) {
+                                                rgMarkMessageRevoked(transaction: transaction, id: id)
+                                            }
+                                        }
+                                    } else {
+                                        _internal_clearHistory(transaction: transaction, mediaBox: mediaBox, peerId: peerId, threadId: nil, namespaces: .all)
+                                    }
                                 case let .markMessagesContentAsConsumed(globallyUniqueIds):
                                     var messageIds: [MessageId] = []
                                     for id in globallyUniqueIds {

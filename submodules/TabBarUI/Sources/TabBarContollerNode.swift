@@ -475,7 +475,7 @@ final class TabBarControllerNode: ASDisplayNode {
             (tabBarComponentView.superview == nil ? viewTransition : tabBarFrameTransition).updateFrame(view: tabBarComponentView, frame: tabBarFrame)
             viewTransition.updateAlpha(layer: tabBarComponentView.layer, alpha: tabBarAlpha)
             tabBarComponentView.isUserInteractionEnabled = tabBarAlpha > 0.0 // MARK: Regram
-            tabBarComponentView.accessibilityElementsHidden = params.isTabBarHidden
+            tabBarComponentView.accessibilityElementsHidden = tabBarAlpha == 0.0 // MARK: Regram
         }
         
         tabBarFrameTransition.updateFrame(node: self.disabledOverlayNode, frame: tabBarFrame)

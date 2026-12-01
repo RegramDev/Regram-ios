@@ -43,7 +43,8 @@ enum RGCommonGroupSearchPolicy {
     static func nextGroups(_ statuses: [RGCommonGroupSearchStatus], orders: [RGCommonMessageOrder], visibleLimit: Int, selectedGroup: Int64?, concurrencyLimit: Int = concurrency) -> [Int64] {
         let groups = statuses.filter { selectedGroup == nil || $0.peerId == selectedGroup }
         let capacity = max(0, min(concurrency, concurrencyLimit) - statuses.filter(\.loading).count)
-        let sorted = orders.sorted(by: >)
+        let isDescending = zip(orders, orders.dropFirst()).allSatisfy(>=)
+        let sorted = isDescending ? orders : orders.sorted(by: >)
         let limit = max(1, visibleLimit)
         let cutoff = sorted.count >= limit ? sorted[limit - 1] : nil
         return groups.filter { group in

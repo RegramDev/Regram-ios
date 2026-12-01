@@ -45,7 +45,7 @@ private final class RGQrLoginControllerNode: ASDisplayNode {
 
     init(presentationData: PresentationData) {
         self.presentationData = presentationData
-        self.language = presentationData.strings.baseLanguageCode
+        self.language = presentationData.strings.rgLanguageCode
 
         self.titleNode = ImmediateTextNode()
         self.titleNode.maximumNumberOfLines = 2
@@ -316,7 +316,7 @@ final class RGQrLoginController: ViewController {
         case .updating: key = "QrLogin.InitializationTimedOut"
         case .online: key = "QrLogin.RequestTimedOut"
         }
-        return key.i18n(self.presentationData.strings.baseLanguageCode)
+        return key.i18n(self.presentationData.strings.rgLanguageCode)
     }
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -387,10 +387,10 @@ final class RGQrLoginController: ViewController {
             self.qrImageDisposable.set(nil)
             switch error {
             case .generic:
-                self.controllerNode.update(state: .loading(caption: "QrLogin.Retrying".i18n(self.presentationData.strings.baseLanguageCode)))
+                self.controllerNode.update(state: .loading(caption: "QrLogin.Retrying".i18n(self.presentationData.strings.rgLanguageCode)))
                 self.scheduleRefresh(after: 3.0)
             case .limitExceeded:
-                self.controllerNode.update(state: .failed(caption: "QrLogin.TooManyAttempts".i18n(self.presentationData.strings.baseLanguageCode)))
+                self.controllerNode.update(state: .failed(caption: "QrLogin.TooManyAttempts".i18n(self.presentationData.strings.rgLanguageCode)))
                 self.scheduleRefresh(after: 30.0)
             case .timedOut:
                 if !self.hasDisplayedToken && !self.hasRestartedInitialSession {
@@ -401,10 +401,10 @@ final class RGQrLoginController: ViewController {
                 }
             case let .rpc(reason):
                 if let delay = RGQrLoginRetry.delay(forRPC: reason) {
-                    self.controllerNode.update(state: .loading(caption: "QrLogin.Retrying".i18n(self.presentationData.strings.baseLanguageCode)))
+                    self.controllerNode.update(state: .loading(caption: "QrLogin.Retrying".i18n(self.presentationData.strings.rgLanguageCode)))
                     self.scheduleRefresh(after: delay)
                 } else {
-                    self.controllerNode.update(state: .failed(caption: "QrLogin.RequestError".i18n(self.presentationData.strings.baseLanguageCode, args: reason)))
+                    self.controllerNode.update(state: .failed(caption: "QrLogin.RequestError".i18n(self.presentationData.strings.rgLanguageCode, args: reason)))
                 }
             }
         }))
@@ -420,7 +420,7 @@ final class RGQrLoginController: ViewController {
         let version = self.requestVersion
         let oldAccount = self.account
         oldAccount.shouldBeServiceTaskMaster.set(.single(.never))
-        self.controllerNode.update(state: .loading(caption: "QrLogin.Reconnecting".i18n(self.presentationData.strings.baseLanguageCode)))
+        self.controllerNode.update(state: .loading(caption: "QrLogin.Reconnecting".i18n(self.presentationData.strings.rgLanguageCode)))
         let restart = TelegramEngineUnauthorized(account: oldAccount).auth.restartAuthTransferAccount(accountManager: self.sharedContext.accountManager)
         |> deliverOnMainQueue
         let accountUpdated = self.accountUpdated
@@ -497,7 +497,7 @@ final class RGQrLoginController: ViewController {
             if let image {
                 self.controllerNode.update(state: .code(UIImage(cgImage: image, scale: UIScreen.main.scale, orientation: .up)))
             } else {
-                self.controllerNode.update(state: .failed(caption: "QrLogin.RenderFailed".i18n(self.presentationData.strings.baseLanguageCode)))
+                self.controllerNode.update(state: .failed(caption: "QrLogin.RenderFailed".i18n(self.presentationData.strings.rgLanguageCode)))
                 self.scheduleRefresh(after: 5.0)
             }
         }))

@@ -838,8 +838,12 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                 for id in removedIds {
                     hadUpdates = true
                     if let index = self.activeAccountsValue?.accounts.firstIndex(where: { $0.0 == id }) {
+                        let removedPeerId = self.activeAccountsValue?.accounts[index].1.account.peerId // MARK: Regram
                         self.activeAccountsValue?.accounts.remove(at: index)
                         self.managedAccountDisposables.set(nil, forKey: id)
+                        if let removedPeerId, !(self.activeAccountsValue?.accounts.contains(where: { $0.1.account.peerId == removedPeerId }) ?? false) {
+                            rgUnregisterLocalPremiumAccountPeerId(removedPeerId) // MARK: Regram
+                        }
                     }
                 }
                 var primary: AccountContext?
@@ -5516,7 +5520,7 @@ extension SharedAccountContextImpl {
     
     public func makeRGUpdateIOSController() -> ViewController {
         let presentationData = self.currentPresentationData.with { $0 }
-        let controller = textAlertController(sharedContext: self, title: nil, text: "Common.UpdateOS".i18n(presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {
+        let controller = textAlertController(sharedContext: self, title: nil, text: "Common.UpdateOS".i18n(presentationData.strings.rgLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {
         })])
         return controller
     }

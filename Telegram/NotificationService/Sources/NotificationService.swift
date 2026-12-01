@@ -25,7 +25,9 @@ import CoreServices
 import ImageIO
 import UniformTypeIdentifiers
 
-private let groupUserDefaults: UserDefaults? = UserDefaults(suiteName: rgAppGroupIdentifier())
+private func rgCurrentGroupUserDefaults() -> UserDefaults? {
+    return rgSharedUserDefaults()
+}
 
 // MARK: Regram
 /// Whether a notification this extension wants to show *nothing* for has to be delivered as a
@@ -42,10 +44,10 @@ private let groupUserDefaults: UserDefaults? = UserDefaults(suiteName: rgAppGrou
 /// MARK: Regram — keep the existing path when the experiment is off.
 private let RG_SILENCE_EMPTY_NOTIFICATIONS = !rgSignatureGrants(RGEntitlement.userNotificationsFiltering)
 private let RG_RECOVERY_SILENCE_EMPTY_NOTIFICATIONS = !RGNotificationRecovery.filteringEligible(signatureDeclared: rgSignatureGrants(RGEntitlement.userNotificationsFiltering))
-private let PINNED_MESSAGE_ACTION: String = groupUserDefaults?.string(forKey: "pinnedMessageNotifications") ?? "default"
-private let PINNED_MESSAGE_ACTION_EXCEPTIONS: [String: String] = (groupUserDefaults?.dictionary(forKey: "pinnedMessageNotificationsExceptions") as? [String: String]) ?? [:]
-private let MENTION_AND_REPLY_ACTION: String = groupUserDefaults?.string(forKey: "mentionsAndRepliesNotifications") ?? "default"
-private let MENTION_AND_REPLY_ACTION_EXCEPTIONS: [String: String] = (groupUserDefaults?.dictionary(forKey: "mentionsAndRepliesNotificationsExceptions") as? [String: String]) ?? [:]
+private var PINNED_MESSAGE_ACTION: String { rgCurrentGroupUserDefaults()?.string(forKey: "pinnedMessageNotifications") ?? "default" }
+private var PINNED_MESSAGE_ACTION_EXCEPTIONS: [String: String] { (rgCurrentGroupUserDefaults()?.dictionary(forKey: "pinnedMessageNotificationsExceptions") as? [String: String]) ?? [:] }
+private var MENTION_AND_REPLY_ACTION: String { rgCurrentGroupUserDefaults()?.string(forKey: "mentionsAndRepliesNotifications") ?? "default" }
+private var MENTION_AND_REPLY_ACTION_EXCEPTIONS: [String: String] { (rgCurrentGroupUserDefaults()?.dictionary(forKey: "mentionsAndRepliesNotificationsExceptions") as? [String: String]) ?? [:] }
 
 // MARK: Regram — notification settings must refresh when iOS reuses the extension process.
 private struct RGNotificationPreferenceSnapshot {
@@ -110,9 +112,12 @@ private func rgBoundedNotificationFetch(_ source: Signal<MediaResourceDataFetchR
                     valid = RGNotificationResourceBudget.permitsChunk(offset: offset, count: data.count, lowerBound: Int(range.lowerBound), upperBound: Int(range.upperBound), maximumBytes: maximum)
                 }
                 if valid {
-                    let total = received.modify { $0 + Int64(data.count) }
+                    let chunkBytes = Int64(range.upperBound - range.lowerBound)
+                    let total = received.modify { $0 + chunkBytes }
                     valid = total <= maximum
                 }
+            case .reset:
+                let _ = received.swap(0)
             case let .resourceSizeUpdated(size):
                 valid = size >= 0 && size <= maximum
             default:
@@ -1062,7 +1067,9 @@ private final class NotificationServiceHandler {
 
         // MARK: Regram — resolve the same App Group as the main app.
         let appGroupName = rgAppGroupIdentifier()
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+        guard (try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))) != nil else {
+            return nil
+        }
         let maybeAppGroupUrl = rgDataContainerURL()
 
         guard let appGroupUrl = maybeAppGroupUrl else {
@@ -1823,7 +1830,7 @@ private final class NotificationServiceHandler {
                             completed()
                         case let .poll(peerId, initialContent, messageId, reportDelivery, enableInlineEmoji):
                             // MARK: Regram — read once for each push, independently of the recovery experiment.
-                            let filterPreferences = recoveryPreferences ?? RGNotificationPreferenceSnapshot(defaults: groupUserDefaults)
+                            let filterPreferences = recoveryPreferences ?? RGNotificationPreferenceSnapshot(defaults: rgCurrentGroupUserDefaults())
                             let memberPreferences = filterPreferences.memberPreferences
                             // MARK: Regram — preserve the decrypted alert while
                             // waiting for network enrichment or attachment downloads.
@@ -3061,7 +3068,10 @@ final class NotificationService: UNNotificationServiceExtension {
     // MARK: Regram
     func removeEmptyNotificationsOnce() {
         // MARK: Regram — cleanup also covers failed filtering and unmarked system fallbacks.
-        if self.recoveryEnabled {
+        self.completionLock.lock()
+        let recoveryEnabled = self.recoveryEnabled
+        self.completionLock.unlock()
+        if recoveryEnabled {
             RGNotificationRecovery.removeDeliveredPlaceholders()
         } else if RG_SILENCE_EMPTY_NOTIFICATIONS {
             UNUserNotificationCenter.current().getDeliveredNotifications { notifications in
@@ -3072,12 +3082,23 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     func removeEmptyNotifications() {
-        guard let requestId = self.currentRequestIdentifier else { return }
-        self.removeEmptyNotifications(requestId: requestId)
+        self.completionLock.lock()
+        let requestId = self.currentRequestIdentifier
+        let recoveryEnabled = self.recoveryEnabled
+        self.completionLock.unlock()
+        guard let requestId else { return }
+        self.removeEmptyNotifications(requestId: requestId, recoveryEnabled: recoveryEnabled)
     }
 
     private func removeEmptyNotifications(requestId: String, recoveryEnabled: Bool? = nil) {
-        let enabled = recoveryEnabled ?? self.recoveryEnabled
+        let enabled: Bool
+        if let recoveryEnabled {
+            enabled = recoveryEnabled
+        } else {
+            self.completionLock.lock()
+            enabled = self.recoveryEnabled
+            self.completionLock.unlock()
+        }
         guard enabled || RG_SILENCE_EMPTY_NOTIFICATIONS else { return }
         NotificationService.removeEmptyNotification(requestId: requestId, attempt: 0, recoveryEnabled: enabled)
     }
@@ -3150,14 +3171,19 @@ final class NotificationService: UNNotificationServiceExtension {
         // MARK: Regram — an OS request identifier may be reused; each receive
         // needs its own generation for callbacks and deadline ownership.
         self.rgComplete(reason: "superseded")
+        // MARK: Regram — refresh shared preference wrappers across reused extension invocations.
+        RGSimpleSettings.shared.reloadSharedPreferences()
         let recoveryEnabled = RGNotificationExperiment.isEnabled
-        self.receivedAt = CFAbsoluteTimeGetCurrent()
+        let receivedAt = CFAbsoluteTimeGetCurrent()
         let episode = UUID().uuidString
         let deadline = DispatchWorkItem { [weak self] in
             self?.rgComplete(episode: episode, reason: "processing deadline")
         }
+        let sharedDefaults = rgCurrentGroupUserDefaults()
+        let snapshot = RGNotificationPreferenceSnapshot(defaults: sharedDefaults)
         self.completionLock.lock()
         self.episode = episode
+        self.receivedAt = receivedAt
         self.initialContent = request.content
         let _ = self.content.swap(nil)
         self.currentRequestIdentifier = request.identifier
@@ -3166,12 +3192,12 @@ final class NotificationService: UNNotificationServiceExtension {
         // MARK: Regram — read the shared preferences for every request, not only in the recovery
         // experiment: iOS reuses this process, so process-wide caches would keep pre-change settings
         // (pinned/mention policies are process-wide constants otherwise).
-        self.recoveryPreferences = RGNotificationPreferenceSnapshot(defaults: groupUserDefaults)
+        self.recoveryPreferences = snapshot
         self.rgDeadlineWorkItem = deadline
+        self.impl = nil
         self.completionLock.unlock()
 
         self.removeEmptyNotificationsOnce() // MARK: Regram — before database/network startup.
-        self.impl = nil
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + RGNotificationPolicy.processingDeadline, execute: deadline)
         self.rgStartHandler(request: request, episode: episode, attempt: 1, recoveryEnabled: recoveryEnabled)
     }
@@ -3203,9 +3229,13 @@ final class NotificationService: UNNotificationServiceExtension {
             }))
             return
         }
+        self.completionLock.lock()
         let receivedAt = self.receivedAt
         let recoveryPreferences = self.recoveryPreferences
-        self.impl = QueueLocalObject(queue: queue, generate: { [weak self] in
+        let isStillPending = self.episode == episode && self.contentHandler != nil
+        self.completionLock.unlock()
+        guard isStillPending else { return }
+        let newImpl = QueueLocalObject(queue: queue, generate: { [weak self] in
             guard self?.rgIsPendingRequest(episode) == true else { return BoxedNotificationServiceHandler(value: nil) }
             let handler = NotificationServiceHandler(
                 queue: queue,
@@ -3230,7 +3260,9 @@ final class NotificationService: UNNotificationServiceExtension {
                     queue.after(RGNotificationPolicy.retryDelay(attempt: attempt)) { [weak self] in
                         DispatchQueue.main.async { [weak self] in
                             guard let self, self.rgIsPendingRequest(episode) else { return }
-                            self.impl = nil
+                            self.completionLock.lock()
+                            if self.episode == episode { self.impl = nil }
+                            self.completionLock.unlock()
                             self.rgStartHandler(request: request, episode: episode, attempt: attempt + 1, recoveryEnabled: recoveryEnabled)
                         }
                     }
@@ -3240,6 +3272,11 @@ final class NotificationService: UNNotificationServiceExtension {
             }
             return BoxedNotificationServiceHandler(value: handler)
         })
+        self.completionLock.lock()
+        if self.episode == episode && self.contentHandler != nil {
+            self.impl = newImpl
+        }
+        self.completionLock.unlock()
     }
 
     // MARK: Regram — delivers `generated`, then sweeps it out of Notification Center if `generate()`
@@ -3292,7 +3329,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
     override func serviceExtensionTimeWillExpire() {
         self.rgAccountStartupDisposable.set(nil)
+        self.completionLock.lock()
         self.impl = nil
+        self.completionLock.unlock()
         self.rgComplete(reason: "system expiry")
     }
 }

@@ -2,11 +2,39 @@ import Foundation
 import RGAppGroupIdentifier
 import RGLogging
 
-let APP_GROUP_USER_DEFAULTS = rgSharedUserDefaults()
+private final class RGSharedUserDefaultsBox {
+    static let shared = RGSharedUserDefaultsBox()
+    private let lock = NSLock()
+    private var resolvedDefaults: UserDefaults?
+    private var resolvedGroupId: String?
+
+    func current() -> UserDefaults? {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        if let existing = self.resolvedDefaults, self.resolvedGroupId != nil {
+            return existing
+        }
+        let groupId = rgResolvedAppGroupIdentifier()
+        if let existing = self.resolvedDefaults, groupId == nil {
+            return existing
+        }
+        if let defaults = rgSharedUserDefaults() {
+            defaults.register(defaults: RGSimpleSettings.groupDefaultValues)
+            self.resolvedDefaults = defaults
+            self.resolvedGroupId = groupId
+            return defaults
+        }
+        return self.resolvedDefaults
+    }
+}
+
+var APP_GROUP_USER_DEFAULTS: UserDefaults? { RGSharedUserDefaultsBox.shared.current() }
 
 public class RGSimpleSettings {
     
     public static let shared = RGSimpleSettings()
+    private let preferenceMutationLock = NSLock()
+    private var sharedPreferenceWrappers: [RGPreferenceCache] = []
     
     private let bottomBarCacheLock = NSLock()
     private var cachedBottomBarSettings: RGBottomBarSettings?
@@ -47,6 +75,7 @@ public class RGSimpleSettings {
 
     private init() {
         setDefaultValues()
+        self.sharedPreferenceWrappers = Mirror(reflecting: self).children.compactMap { $0.value as? RGPreferenceCache }.filter(\.isSharedPreference)
         migrate()
         preCacheValues()
     }
@@ -84,6 +113,16 @@ public class RGSimpleSettings {
             }
         } else {
             RGLogger.shared.log("RGSimpleSettings", "Unable to migrate showRepostToStory. Shared UserDefaults are not available.")
+        }
+
+        let saveEditHistoryMigrationKey = "migrated_\(Keys.saveEditHistory.rawValue)"
+        if let groupUserDefaults = APP_GROUP_USER_DEFAULTS {
+            if !groupUserDefaults.bool(forKey: saveEditHistoryMigrationKey) {
+                if let legacy = UserDefaults.standard.object(forKey: Keys.saveEditHistory.rawValue) as? Bool {
+                    self.saveEditHistory = legacy
+                }
+                groupUserDefaults.set(true, forKey: saveEditHistoryMigrationKey)
+            }
         }
 
         // MARK: Regram — message filter v2. Plain keywords become all-chat substring rules.
@@ -187,6 +226,29 @@ public class RGSimpleSettings {
         if let groupUserDefaults = APP_GROUP_USER_DEFAULTS {
             groupUserDefaults.synchronize()
         }
+    }
+
+    // MARK: Regram — refresh shared-suite wrapper caches across reused app-extension invocations.
+    public func reloadSharedPreferences() {
+        let shared = APP_GROUP_USER_DEFAULTS
+        shared?.synchronize()
+        for wrapper in self.sharedPreferenceWrappers {
+            if let shared {
+                wrapper.rebindSharedStorage(shared)
+            }
+            wrapper.invalidatePreferenceCache()
+        }
+        self.contentFilterCacheLock.lock()
+        self.cachedMessageFilterRules = nil
+        self.cachedBlockedPeerIds = nil
+        self.cachedGroupHiddenSenders = nil
+        self.cachedGroupNotificationSenders = nil
+        self.cachedMessageFilterDisabledPeerIds = nil
+        self.contentFilterGenerationValue += 1
+        self.contentFilterCacheLock.unlock()
+        self.antiRevokeCacheLock.lock()
+        self.cachedAntiRevokePeerIds = nil
+        self.antiRevokeCacheLock.unlock()
     }
     
     public enum Keys: String, CaseIterable {
@@ -608,6 +670,7 @@ public class RGSimpleSettings {
         // MARK: Regram — pangu spacing.
         Keys.panguSpacing.rawValue: false,
         Keys.filterNotifications.rawValue: false,
+        Keys.saveEditHistory.rawValue: true,
     ]
     
     @UserDefault(key: Keys.hidePhoneInSettings.rawValue)
@@ -797,14 +860,14 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.hideStories.rawValue)
     public var hideStories: Bool
 
-    @UserDefault(key: Keys.disableAllAds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.disableAllAds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var disableAllAds: Bool
 
-    @UserDefault(key: Keys.antiRevoke.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiRevoke.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiRevoke: Bool
 
     // MARK: Regram — shared with the notification extension's deletion processing.
-    @UserDefault(key: Keys.antiRevokeIgnoreBots.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiRevokeIgnoreBots.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiRevokeIgnoreBots: Bool
 
     // MARK: Regram — visual marker preferences live in the main application only.
@@ -821,30 +884,30 @@ public class RGSimpleSettings {
     }
 
 
-    @UserDefault(key: Keys.antiAutoDelete.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiAutoDelete.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiAutoDelete: Bool
 
-    @UserDefault(key: Keys.antiSelfDestruct.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiSelfDestruct.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiSelfDestruct: Bool
 
-    @UserDefault(key: Keys.antiScreenshotNotification.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiScreenshotNotification.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiScreenshotNotification: Bool
 
-    @UserDefault(key: Keys.allowSavingProtectedContent.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.allowSavingProtectedContent.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var allowSavingProtectedContent: Bool
 
-    @UserDefault(key: Keys.allowDownloadingStories.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.allowDownloadingStories.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var allowDownloadingStories: Bool
 
     // MARK: Ghost Mode — each switch suppresses one outgoing signal. They are read on the network
     // path in TelegramCore (see RGGhostMode), never cached, so a change takes effect immediately.
 
     /// Stop reporting story views. Sending a reaction or reply still marks the story seen server-side.
-    @UserDefault(key: Keys.ghostDontReadStories.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.ghostDontReadStories.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var ghostDontReadStories: Bool
 
     /// Never report an online presence. Sending a message still puts you online — that is server-side.
-    @UserDefault(key: Keys.ghostDontSendOnline.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.ghostDontSendOnline.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var ghostDontSendOnline: Bool {
         didSet {
             if ghostDontSendOnline != oldValue { NotificationCenter.default.post(name: Self.ghostOnlinePresenceDidChange, object: nil) }
@@ -856,14 +919,14 @@ public class RGSimpleSettings {
     public static let ghostOnlinePresenceDidChange = Notification.Name("RGSimpleSettings.ghostOnlinePresenceDidChange")
 
     /// Stop sending input activities: typing, recording, choosing a sticker, upload progress.
-    @UserDefault(key: Keys.ghostDontSendTyping.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.ghostDontSendTyping.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var ghostDontSendTyping: Bool
 
     // MARK: Regram — pangu spacing for outgoing text.
-    @UserDefault(key: Keys.panguSpacing.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.panguSpacing.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var panguSpacing: Bool
 
-    @UserDefault(key: Keys.filterNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.filterNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var filterNotifications: Bool
     public var canSharePreferencesWithExtensions: Bool { rgResolvedAppGroupIdentifier() != nil }
 
@@ -1101,7 +1164,7 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.showRepostToStory.rawValue)
     public var showRepostToStory: Bool
 
-    @UserDefault(key: Keys.showRepostToStoryV2.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.showRepostToStoryV2.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var showRepostToStoryV2: Bool
 
     @UserDefault(key: Keys.contextShowRestrict.rawValue)
@@ -1414,7 +1477,7 @@ public class RGSimpleSettings {
     public var messageFilterKeywords: [String]
 
     // MARK: Regram — message filter v2. JSON-encoded `[RGMessageFilterRule]`; see MessageFilter.swift.
-    @UserDefault(key: Keys.messageFilterRules.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.messageFilterRules.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var messageFilterRulesJSON: String
 
     /// Posted whenever the message-filter rules or the hidden-sender list change. The chat history
@@ -1524,7 +1587,7 @@ public class RGSimpleSettings {
 
     // MARK: Regram — client-side blocked peers. Stored as decimal strings because `@UserDefault`
     // reads integer arrays back through `stringArray(forKey:)`-style accessors only.
-    @UserDefault(key: Keys.blockedPeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.blockedPeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var blockedPeerIdsRaw: [String]
 
     public var blockedPeerIds: Set<Int64> {
@@ -1545,10 +1608,10 @@ public class RGSimpleSettings {
     }
 
     // MARK: Regram — group-scoped hiding and member reminders, shared with the push extension.
-    @UserDefault(key: Keys.groupHiddenSenders.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.groupHiddenSenders.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var groupHiddenSendersRaw: [String]
 
-    @UserDefault(key: Keys.groupNotificationSenders.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.groupNotificationSenders.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var groupNotificationSendersRaw: [String]
 
     public var groupHiddenSenders: RGGroupMemberSelection {
@@ -1582,15 +1645,21 @@ public class RGSimpleSettings {
     }
 
     public func setGroupMemberHidden(accountId: Int64, groupId: Int64, senderId: Int64, hidden: Bool) {
+        self.preferenceMutationLock.lock()
         var selection = self.groupHiddenSenders
         selection.set(accountId: accountId, groupId: groupId, senderId: senderId, selected: hidden)
-        self.groupHiddenSenders = selection
+        self.groupHiddenSendersRaw = selection.stored
+        self.preferenceMutationLock.unlock()
+        self.notifyContentFiltersChanged()
     }
 
     public func setGroupMemberReminder(accountId: Int64, groupId: Int64, senderId: Int64, enabled: Bool) {
+        self.preferenceMutationLock.lock()
         var selection = self.groupNotificationSenders
         selection.set(accountId: accountId, groupId: groupId, senderId: senderId, selected: enabled)
-        self.groupNotificationSenders = selection
+        self.groupNotificationSendersRaw = selection.stored
+        self.preferenceMutationLock.unlock()
+        self.notifyContentFiltersChanged()
     }
 
     public var groupMemberReminderPreferences: RGGroupMemberReminderPreferences {
@@ -1599,7 +1668,7 @@ public class RGSimpleSettings {
 
     // MARK: Regram — chats the keyword filter is switched off in, toggled from the chat's own
     // profile. Exceptions rather than opt-ins, so "on everywhere" costs no stored state.
-    @UserDefault(key: Keys.messageFilterDisabledPeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.messageFilterDisabledPeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var messageFilterDisabledPeerIdsRaw: [String]
 
     public var messageFilterDisabledPeerIds: Set<Int64> {
@@ -1624,13 +1693,16 @@ public class RGSimpleSettings {
     }
 
     public func setMessageFilterEnabled(_ enabled: Bool, forPeer peerId: Int64) {
+        self.preferenceMutationLock.lock()
         var ids = self.messageFilterDisabledPeerIds
         if enabled {
             ids.remove(peerId)
         } else {
             ids.insert(peerId)
         }
-        self.messageFilterDisabledPeerIds = ids
+        self.messageFilterDisabledPeerIdsRaw = ids.map { String($0) }
+        self.preferenceMutationLock.unlock()
+        self.notifyContentFiltersChanged()
     }
 
     public func isPeerBlocked(_ peerId: Int64) -> Bool {
@@ -1638,19 +1710,22 @@ public class RGSimpleSettings {
     }
 
     public func setPeerBlocked(_ peerId: Int64, blocked: Bool) {
+        self.preferenceMutationLock.lock()
         var ids = self.blockedPeerIds
         if blocked {
             ids.insert(peerId)
         } else {
             ids.remove(peerId)
         }
-        self.blockedPeerIds = ids
+        self.blockedPeerIdsRaw = ids.map { String($0) }
+        self.preferenceMutationLock.unlock()
+        self.notifyContentFiltersChanged()
     }
 
     // MARK: Regram — chats anti-revoke is switched on for individually, from the chat's own profile.
     // `antiRevoke` still covers every chat; this list only adds chats while it is off. Kept in the
     // app group suite with `antiRevoke`, since the notification extension applies deletions too.
-    @UserDefault(key: Keys.antiRevokePeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.antiRevokePeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiRevokePeerIdsRaw: [String]
 
     /// Deletions are checked per message, so the decoded set is memoised.
@@ -1688,6 +1763,7 @@ public class RGSimpleSettings {
     }
 
     public func setAntiRevokeEnabled(_ enabled: Bool, forPeer peerId: Int64) {
+        self.preferenceMutationLock.lock()
         var ids = self.antiRevokePeerIds
         if enabled {
             ids.insert(peerId)
@@ -1695,17 +1771,22 @@ public class RGSimpleSettings {
             ids.remove(peerId)
         }
         self.antiRevokePeerIds = ids
+        self.preferenceMutationLock.unlock()
     }
 
-    /// Appends a rule, ignoring exact duplicates (same pattern, mode and scope).
+    /// Appends a rule, ignoring exact duplicates (same pattern, mode, exception kind and scope).
     @discardableResult
     public func addMessageFilterRule(_ rule: RGMessageFilterRule) -> Bool {
+        self.preferenceMutationLock.lock()
         var rules = self.messageFilterRules
-        if rules.contains(where: { $0.pattern == rule.pattern && $0.isRegex == rule.isRegex && Set($0.peerIds) == Set(rule.peerIds) }) {
+        if rules.contains(where: { $0.hasSameDefinition(as: rule) }) {
+            self.preferenceMutationLock.unlock()
             return false
         }
         rules.append(rule)
-        self.messageFilterRules = rules
+        self.messageFilterRulesJSON = RGMessageFilter.encode(rules)
+        self.preferenceMutationLock.unlock()
+        self.notifyContentFiltersChanged()
         return true
     }
 
@@ -1745,7 +1826,7 @@ public class RGSimpleSettings {
     }
 
     // MARK: Regram — keep the text a message had before each edit, see RGEditHistoryMessageAttribute.
-    @UserDefault(key: Keys.saveEditHistory.rawValue)
+    @UserDefault(key: Keys.saveEditHistory.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var saveEditHistory: Bool
 
     // MARK: Regram — after joining a group or channel, offer to add it to a chat folder
@@ -1843,10 +1924,10 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.showForwardedMessageDate.rawValue)
     public var showForwardedMessageDate: Bool
     
-    @UserDefault(key: Keys.pinnedMessageNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.pinnedMessageNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var pinnedMessageNotifications: String
     
-    @UserDefault(key: Keys.mentionsAndRepliesNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard)
+    @UserDefault(key: Keys.mentionsAndRepliesNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var mentionsAndRepliesNotifications: String
     
     @UserDefault(key: Keys.primaryUserId.rawValue)

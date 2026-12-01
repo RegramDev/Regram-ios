@@ -96,7 +96,7 @@ private struct RGBookmarkEditorView: View {
                         if selectedTags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { selectedTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame } }
                         else if selectedTags.count < RGMessageBookmarks.maximumTags { selectedTags.append(tag) }
                     } label: {
-                        HStack { Text(tag); Spacer(); if selectedTags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { Image(systemName: "checkmark") } }
+                        HStack { Text(tag).rgPrimaryText(); Spacer(); if selectedTags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { Image(systemName: "checkmark") } }
                     }
                 }
                 TextField("Bookmarks.NewTag".i18n(lang), text: $newTag).disableAutocorrection(true)
@@ -187,13 +187,17 @@ private final class RGBookmarksNativeController: ViewController, UITableViewData
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? 1 : section == 1 ? max(1, list.rows.count) : (list.loading || list.hasMore ? 1 : 0) }
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { section == 0 ? "Bookmarks.Notice".i18n(lang) : nil }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        let cell = tableView.dequeueReusableCell(withIdentifier: "bookmark") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "bookmark")
         cell.backgroundColor = data.theme.list.itemBlocksBackgroundColor; cell.textLabel?.textColor = data.theme.list.itemPrimaryTextColor; cell.detailTextLabel?.textColor = data.theme.list.itemSecondaryTextColor
         cell.textLabel?.font = Font.regular(data.listsFontSize.baseDisplaySize); cell.detailTextLabel?.font = Font.regular(max(12, data.listsFontSize.baseDisplaySize - 2)); cell.detailTextLabel?.numberOfLines = 4
         cell.textLabel?.numberOfLines = 2
-        let selectedBackground = UIView()
-        selectedBackground.backgroundColor = data.theme.list.itemHighlightedBackgroundColor
-        cell.selectedBackgroundView = selectedBackground
+        cell.detailTextLabel?.text = nil
+        cell.accessoryType = .none
+        cell.selectionStyle = .default
+        if cell.selectedBackgroundView == nil {
+            cell.selectedBackgroundView = UIView()
+        }
+        cell.selectedBackgroundView?.backgroundColor = data.theme.list.itemHighlightedBackgroundColor
         if indexPath.section == 0 {
             cell.textLabel?.text = "Bookmarks.Filter".i18n(lang); cell.detailTextLabel?.text = list.selectedTag.map { $0.isEmpty ? "Bookmarks.Untagged".i18n(lang) : $0 } ?? "Bookmarks.All".i18n(lang); cell.accessoryType = .disclosureIndicator
         } else if indexPath.section == 1 {

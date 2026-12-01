@@ -27,15 +27,15 @@ import PresentationDataUtils
                 Button("AppUpdate.Check".i18n(lang)) { updater.check() }.disabled(updater.stage.isBusy || credentialBusy).rgSettingsLink("check")
                 Button("AppUpdate.OpenGitHub".i18n(lang)) { UIApplication.shared.open(updater.githubReleaseURL, options: [:]) }.rgSettingsLink("github")
                 if let release = updater.release {
-                    Text("\(release.version) (\(release.build))").font(.headline)
+                    Text(verbatim: "\(release.version) (\(release.build))").font(.headline) // MARK: Regram — no digit grouping in build numbers
                     if !release.notes.isEmpty {
                         DisclosureGroup("AppUpdate.ReleaseNotes".i18n(lang)) { Text(release.notes).font(.footnote).textSelection(.enabled) }
                     }
                     updateStatus
                     if updater.hasPreparedUpdate {
-                        Button("AppUpdate.Install".i18n(lang)) { updater.install() }.disabled(updater.stage.isBusy)
+                        Button("AppUpdate.Install".i18n(lang)) { updater.install() }.disabled(updater.stage.isBusy).rgSettingsLink("install")
                     } else if updater.isConfigured {
-                        Button((updater.installationMethod == .trollStore ? "AppUpdate.DownloadTrollStore" : (updater.hasDownloadedUpdate ? "AppUpdate.SignCached" : "AppUpdate.Prepare")).i18n(lang)) { updater.prepare() }.disabled(updater.stage.isBusy || !updater.isConfigured || credentialBusy)
+                        Button((updater.installationMethod == .trollStore ? "AppUpdate.DownloadTrollStore" : (updater.hasDownloadedUpdate ? "AppUpdate.SignCached" : "AppUpdate.Prepare")).i18n(lang)) { updater.prepare() }.disabled(updater.stage.isBusy || !updater.isConfigured || credentialBusy).rgSettingsLink("install")
                     }
                 } else { updateStatus }
                 if updater.stage.isBusy { Button("AppUpdate.Cancel".i18n(lang), role: .cancel) { updater.cancel() } }

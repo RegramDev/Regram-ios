@@ -1,12 +1,15 @@
 import Foundation
 import AppBundle
 import PresentationStrings
+import RGStrings // MARK: Regram
 
 public typealias PresentationStrings = _PresentationStrings
 
 public extension PresentationStrings {
     typealias FormattedString = _FormattedString
     typealias Component = _PresentationStringsComponent
+    // MARK: Regram — use the selected language before Telegram's secondary fallback language.
+    var rgLanguageCode: String { RGLocalizationManager.shared.preferredLocale(primary: self.primaryComponent.languageCode, secondary: self.secondaryComponent?.languageCode) }
 }
 
 public extension _FormattedString {

@@ -42,6 +42,7 @@ public enum RGFontStoreError: Error {
 /// are never registered. Imported files are copied out of the document provider's security scope.
 @MainActor public final class RGFontStore: ObservableObject {
     public static let shared = RGFontStore()
+    nonisolated public static let didRemoveFontsNotification = Notification.Name("Reza.RGFontStore.didRemoveFonts")
     @Published public private(set) var imported: [RGImportedFont] = []
     @Published public private(set) var downloading: String?
     @Published public private(set) var progress: Double = 0
@@ -275,9 +276,11 @@ public enum RGFontStoreError: Error {
         let updated = self.imported.filter { $0.id != id }
         let indexURL = Self.root.appendingPathComponent("imported.json")
         try JSONEncoder().encode(updated).write(to: indexURL, options: .atomic)
+        var removedURLs: [URL] = []
         do {
             if !updated.contains(where: { RGFontSelection(id: $0.id)?.fileId == selection.fileId }), let url = Self.importedURL(id: id) {
                 try FileManager.default.removeItem(at: url)
+                removedURLs.append(url)
             }
         } catch {
             try? JSONEncoder().encode(self.imported).write(to: indexURL, options: .atomic)
@@ -292,6 +295,7 @@ public enum RGFontStoreError: Error {
             RGSimpleSettings.shared.fontImportedChinese = ""
             RGSimpleSettings.shared.fontChineseFamily = RGChineseFontFamily.system.rawValue
         }
+        NotificationCenter.default.post(name: Self.didRemoveFontsNotification, object: nil, userInfo: ["urls": removedURLs])
         self.publishRevision()
     }
 
@@ -312,10 +316,20 @@ public enum RGFontStoreError: Error {
     public func clearDownloads() throws {
         self.cancel()
         let directory = Self.root.appendingPathComponent("Cloud")
+        var removedURLs: [URL] = []
+        if let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
+            for case let url as URL in files {
+                if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    removedURLs.append(url)
+                }
+            }
+        }
         if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
         RGSimpleSettings.shared.fontFamily = RGFontFamily.system.rawValue
         RGSimpleSettings.shared.fontChineseFamily = RGChineseFontFamily.system.rawValue
         if Self.additionalFamilies.contains(where: { $0.selectionId == RGSimpleSettings.shared.fontImportedLatin }) { RGSimpleSettings.shared.fontImportedLatin = "" }
+        if Self.additionalFamilies.contains(where: { $0.selectionId == RGSimpleSettings.shared.fontImportedChinese }) { RGSimpleSettings.shared.fontImportedChinese = "" }
+        NotificationCenter.default.post(name: Self.didRemoveFontsNotification, object: nil, userInfo: ["urls": removedURLs])
         self.publishRevision()
     }
 }

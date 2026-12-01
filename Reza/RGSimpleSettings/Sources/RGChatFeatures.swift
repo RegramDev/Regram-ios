@@ -259,7 +259,12 @@ public extension RGSimpleSettings {
         lastAccountFolders[String(PeerIdCompat(accountPeerId))]
     }
     func setChatListStartupLastFolderId(_ value: Int32?, accountPeerId: Int64) {
-        if let value { lastAccountFolders[String(PeerIdCompat(accountPeerId))] = value }
+        let key = String(PeerIdCompat(accountPeerId))
+        if let value {
+            lastAccountFolders[key] = value
+        } else {
+            lastAccountFolders.removeValue(forKey: key)
+        }
     }
     func isGroupProfileSettingItemVisible(_ item: RGFeatureGroupProfileSettingItem) -> Bool {
         let value = RGFeaturePreferences.string("features.groupProfileSettingItems", default: "")

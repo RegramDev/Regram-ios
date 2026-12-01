@@ -516,10 +516,10 @@ func infoItems(
                 // thread and chat they post in, and the other side sees no change at all. Offered for
                 // bots as well — a noisy bot in a group is one of the main reasons to want this.
                 let rgPeerId = user.id.toInt64()
-                items[currentPeerInfoSection]!.append(PeerInfoScreenSwitchItem(id: ItemRGHideSenderMessages, text: "BlockUser.Block".i18n(presentationData.strings.baseLanguageCode), value: RGSimpleSettings.shared.isPeerBlocked(rgPeerId), icon: PresentationResourcesSettings.block, isLocked: false, toggled: { value in
+                items[currentPeerInfoSection]!.append(PeerInfoScreenSwitchItem(id: ItemRGHideSenderMessages, text: "BlockUser.Block".i18n(presentationData.strings.rgLanguageCode), value: RGSimpleSettings.shared.isPeerBlocked(rgPeerId), icon: PresentationResourcesSettings.block, isLocked: false, toggled: { value in
                     RGSimpleSettings.shared.setPeerBlocked(rgPeerId, blocked: value)
                 }))
-                items[currentPeerInfoSection]!.append(PeerInfoScreenCommentItem(id: ItemRGHideSenderMessagesInfo, text: "BlockUser.Notice".i18n(presentationData.strings.baseLanguageCode)))
+                items[currentPeerInfoSection]!.append(PeerInfoScreenCommentItem(id: ItemRGHideSenderMessagesInfo, text: "BlockUser.Notice".i18n(presentationData.strings.rgLanguageCode)))
                 currentPeerInfoSection = .peerSettings
 
                 if let encryptionKeyFingerprint = data.encryptionKeyFingerprint {
@@ -1057,7 +1057,7 @@ func infoItems(
     if RGSimpleSettings.shared.showCreationDate {
         if let channelCreationTimestamp = data.channelCreationTimestamp {
             let creationDateString = stringForDate(timestamp: channelCreationTimestamp, strings: presentationData.strings)
-            items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.Created", presentationData.strings.baseLanguageCode, creationDateString), text: "", action: nil, longTapAction: { sourceNode in
+            items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.Created", presentationData.strings.rgLanguageCode, creationDateString), text: "", action: nil, longTapAction: { sourceNode in
                 interaction.openPeerInfoContextMenu(.copy(creationDateString), sourceNode, nil)
             }, requestLayout: { _ in
                 interaction.requestLayout(false)
@@ -1068,7 +1068,7 @@ func infoItems(
     
     if let invitedAt = nearestChatParticipant.1 {
         let joinedDateString = stringForDate(timestamp: invitedAt, strings: presentationData.strings)
-        items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.JoinedDateTitle", presentationData.strings.baseLanguageCode, nearestChatParticipant.0 ?? "chat") , text: joinedDateString, action: nil, longTapAction: { sourceNode in
+        items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.JoinedDateTitle", presentationData.strings.rgLanguageCode, nearestChatParticipant.0 ?? "chat") , text: joinedDateString, action: nil, longTapAction: { sourceNode in
             interaction.openPeerInfoContextMenu(.copy(joinedDateString), sourceNode, nil)
         }, requestLayout: { _ in
             interaction.requestLayout(false)
@@ -1108,7 +1108,7 @@ func infoItems(
             regDateString = "~\(regDateString)"
         }
         if !regDateString.isEmpty {
-            items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.RegDate", presentationData.strings.baseLanguageCode), text: regDateString, action: nil, longTapAction: { sourceNode in
+            items[.reza]!.append(PeerInfoScreenLabeledValueItem(id: rgItemId, label: i18n("Chat.RegDate", presentationData.strings.rgLanguageCode), text: regDateString, action: nil, longTapAction: { sourceNode in
                 interaction.openPeerInfoContextMenu(.copy(regDateString), sourceNode, nil)
             }, requestLayout: { _ in
                 interaction.requestLayout(false)

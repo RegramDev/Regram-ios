@@ -476,7 +476,7 @@ private final class ChatScheduleTimeSheetContentComponent: Component {
                 if let repeatPeriod = self.repeatPeriod {
                     switch repeatPeriod {
                     case rgStartupDailyRepeatPeriod: // MARK: Regram — independent local task.
-                        repeatString = "RecurringMessages.DailyStartup".i18n(strings.baseLanguageCode)
+                        repeatString = "RecurringMessages.DailyStartup".i18n(strings.rgLanguageCode)
                     case 86400:
                         repeatString = strings.ScheduleMessage_RepeatPeriod_Daily
                     case 7 * 86400:
@@ -541,7 +541,7 @@ private final class ChatScheduleTimeSheetContentComponent: Component {
                     self.repeatInfo.numberOfLines = 0
                     self.repeatInfo.font = Font.regular(13.0)
                     self.repeatInfo.textColor = environment.theme.actionSheet.secondaryTextColor
-                    self.repeatInfo.text = "RecurringMessages.Info".i18n(strings.baseLanguageCode)
+                    self.repeatInfo.text = "RecurringMessages.Info".i18n(strings.rgLanguageCode)
                     if self.repeatInfo.superview == nil { self.addSubview(self.repeatInfo) }
                     let infoSize = self.repeatInfo.sizeThatFits(CGSize(width: availableSize.width - sideInset * 2.0, height: .greatestFiniteMagnitude))
                     transition.setFrame(view: self.repeatInfo, frame: CGRect(x: sideInset, y: contentHeight - 6.0, width: availableSize.width - sideInset * 2.0, height: infoSize.height))
@@ -578,7 +578,7 @@ private final class ChatScheduleTimeSheetContentComponent: Component {
                 
             if self.repeatPeriod == rgStartupDailyRepeatPeriod {
                 switch component.mode {
-                case .scheduledMessages, .reminders: buttonTitle = "RecurringMessages.Create".i18n(strings.baseLanguageCode)
+                case .scheduledMessages, .reminders: buttonTitle = "RecurringMessages.Create".i18n(strings.rgLanguageCode)
                 default: break
                 }
             }
@@ -1740,7 +1740,7 @@ private final class RepeatMenuComponent: Component {
                 let repeatString: String
                 switch value {
                 case rgStartupDailyRepeatPeriod: // MARK: Regram
-                    repeatString = "RecurringMessages.DailyStartup".i18n(component.strings.baseLanguageCode)
+                    repeatString = "RecurringMessages.DailyStartup".i18n(component.strings.rgLanguageCode)
                 case 86400:
                     repeatString = component.strings.ScheduleMessage_RepeatPeriod_Daily
                 case 7 * 86400:

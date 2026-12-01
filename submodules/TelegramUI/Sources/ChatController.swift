@@ -4971,7 +4971,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             RGSimpleSettings.shared.setGroupMemberReminder(accountId: accountId, groupId: groupId.toInt64(), senderId: senderId, enabled: !reminder)
                         })))
                     }
-                    items.append(.action(ContextMenuActionItem(text: "ContextMenu.viewAuthorMessages".i18n(strongSelf.presentationData.strings.baseLanguageCode), icon: { theme in
+                    items.append(.action(ContextMenuActionItem(text: "ContextMenu.viewAuthorMessages".i18n(strongSelf.presentationData.strings.rgLanguageCode), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Search"), color: theme.actionSheet.primaryTextColor)
                     }, action: { _, f in
                         f(.dismissWithoutContent)
@@ -6296,7 +6296,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                         // MARK: Regram — the user avatar in a private chat uses the same independent page.
                         let author = EnginePeer(peer)
                         if case .user = author {
-                            items.append(.action(ContextMenuActionItem(text: "ContextMenu.viewAuthorMessages".i18n(strongSelf.presentationData.strings.baseLanguageCode), icon: { theme in
+                            items.append(.action(ContextMenuActionItem(text: "ContextMenu.viewAuthorMessages".i18n(strongSelf.presentationData.strings.rgLanguageCode), icon: { theme in
                                 generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Search"), color: theme.actionSheet.primaryTextColor)
                             }, action: { [weak self] _, f in
                                 f(.dismissWithoutContent)

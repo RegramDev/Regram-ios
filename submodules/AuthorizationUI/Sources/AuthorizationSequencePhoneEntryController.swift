@@ -140,7 +140,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
         } else {
             button = UIButton(type: .custom)
             button.setImage(generateTintedImage(image: UIImage(bundleImageName: "Settings/QrButtonIcon"), color: self.presentationData.theme.list.itemAccentColor), for: .normal)
-            button.accessibilityLabel = "QrLogin.Button".i18n(self.presentationData.strings.baseLanguageCode)
+            button.accessibilityLabel = "QrLogin.Button".i18n(self.presentationData.strings.rgLanguageCode)
             button.accessibilityIdentifier = "Auth.PhoneEntry.QrLoginButton"
             button.addTarget(self, action: #selector(self.rgQrLoginPressed), for: .touchUpInside)
             button.isEnabled = !self.inProgress

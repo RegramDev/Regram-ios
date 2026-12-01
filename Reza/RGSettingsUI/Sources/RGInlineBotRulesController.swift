@@ -83,7 +83,7 @@ public func rgFeatureInlineBotRulesController(context: AccountContext, focusSett
     }
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, enabled.get(), rules |> distinctUntilChanged)
     |> map { presentationData, isEnabled, rules -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let lang = presentationData.strings.baseLanguageCode
+        let lang = presentationData.strings.rgLanguageCode
         var entries: [RGFeatureInlineBotRulesEntry] = [
             .header(rgFeatureI18n("features.InlineBots.Title", lang)),
             .enabled(rgFeatureI18n("features.AutoInlineBot.Enabled", lang), isEnabled),

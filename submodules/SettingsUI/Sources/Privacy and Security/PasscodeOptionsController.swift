@@ -253,7 +253,7 @@ private func autolockStringForTimeout(strings: PresentationStrings, timeout: Int
     if let timeout = timeout {
         // MARK: Regram
         if timeout == 5 {
-            return i18n("PasscodeSettings.AutoLock.InFiveSeconds", strings.baseLanguageCode)
+            return i18n("PasscodeSettings.AutoLock.InFiveSeconds", strings.rgLanguageCode)
         } else if timeout == 10 {
             return "If away for 10 seconds"
         } else if timeout == 1 * 60 {

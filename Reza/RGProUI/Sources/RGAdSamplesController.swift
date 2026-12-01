@@ -74,8 +74,7 @@ private class RGAdTableController: ViewController, UITableViewDataSource, UITabl
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { nil }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { cell("") }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { tableView.deselectRow(at: indexPath, animated: true) }
-    func cell(_ title: String, detail: String? = nil, action: Bool = false) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+    private func configureCell(_ cell: UITableViewCell, title: String, detail: String?, action: Bool) -> UITableViewCell {
         cell.backgroundColor = data.theme.list.itemBlocksBackgroundColor
         cell.textLabel?.text = title; cell.detailTextLabel?.text = detail
         cell.textLabel?.numberOfLines = 0; cell.detailTextLabel?.numberOfLines = 0
@@ -83,12 +82,23 @@ private class RGAdTableController: ViewController, UITableViewDataSource, UITabl
         cell.textLabel?.adjustsFontForContentSizeCategory = true; cell.detailTextLabel?.adjustsFontForContentSizeCategory = true
         cell.textLabel?.textColor = action ? data.theme.list.itemAccentColor : data.theme.list.itemPrimaryTextColor
         cell.detailTextLabel?.textColor = data.theme.list.itemSecondaryTextColor
+        cell.textLabel?.isEnabled = true
+        cell.isUserInteractionEnabled = true
+        cell.accessoryType = .none
+        cell.accessoryView = nil
         cell.selectionStyle = action ? .default : .none
-        let selected = UIView(); selected.backgroundColor = data.theme.list.itemHighlightedBackgroundColor; cell.selectedBackgroundView = selected
+        if cell.selectedBackgroundView == nil {
+            cell.selectedBackgroundView = UIView()
+        }
+        cell.selectedBackgroundView?.backgroundColor = data.theme.list.itemHighlightedBackgroundColor
         return cell
     }
+    func cell(_ title: String, detail: String? = nil, action: Bool = false) -> UITableViewCell {
+        let cell = table.dequeueReusableCell(withIdentifier: "adCell") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "adCell")
+        return configureCell(cell, title: title, detail: detail, action: action)
+    }
     func stackCell(_ views: [UIView]) -> UITableViewCell {
-        let result = cell("")
+        let result = configureCell(UITableViewCell(style: .subtitle, reuseIdentifier: nil), title: "", detail: nil, action: false)
         let stack = UIStackView(arrangedSubviews: views); stack.axis = .vertical; stack.spacing = 10; stack.translatesAutoresizingMaskIntoConstraints = false
         result.contentView.addSubview(stack)
         NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: result.contentView.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: result.contentView.bottomAnchor, constant: -12), stack.leadingAnchor.constraint(equalTo: result.contentView.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: result.contentView.trailingAnchor, constant: -16)])

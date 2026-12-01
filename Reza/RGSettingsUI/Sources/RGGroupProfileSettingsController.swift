@@ -103,7 +103,7 @@ public func rgFeatureGroupProfileSettingsController(context: AccountContext, foc
         updatePromise.get()
     )
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let lang = presentationData.strings.baseLanguageCode
+        let lang = presentationData.strings.rgLanguageCode
         var entries = RGFeatureGroupProfileSettingItem.allCases.map { item in
             RGFeatureGroupProfileSettingsEntry.item(
                 item,

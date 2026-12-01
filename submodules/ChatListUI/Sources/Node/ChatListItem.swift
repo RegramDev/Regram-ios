@@ -1727,7 +1727,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     return nil
                 case let .groupReference(groupReferenceData):
                     if RGSimpleSettings.shared.hideSavedAndArchivedMessagesInList { // MARK: Regram
-                        return rgFeatureI18n("features.MessagePlaceholderInArchived", item.presentationData.strings.baseLanguageCode)
+                        return rgFeatureI18n("features.MessagePlaceholderInArchived", item.presentationData.strings.rgLanguageCode)
                     }
                     let peers = groupReferenceData.peers
                     let messageValue = groupReferenceData.message
@@ -1767,7 +1767,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                 case let .peer(peerData):
                     if RGSimpleSettings.shared.hideSavedAndArchivedMessagesInList, peerData.peer.peerId == item.context.account.peerId, case .chatList = item.chatListLocation { // MARK: Regram
-                        return rgFeatureI18n("features.MessagePlaceholderInSaved", item.presentationData.strings.baseLanguageCode)
+                        return rgFeatureI18n("features.MessagePlaceholderInSaved", item.presentationData.strings.rgLanguageCode)
                     }
                     if let message = peerData.messages.last {
                         var result = ""
@@ -2885,7 +2885,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     if rgFeatureHideSavedMessagePreview { // MARK: Regram — 收藏夹列表仅显示固定占位文案。
                         initialHideAuthor = true
-                        messageText = rgFeatureI18n("features.MessagePlaceholderInSaved", item.presentationData.strings.baseLanguageCode)
+                        messageText = rgFeatureI18n("features.MessagePlaceholderInSaved", item.presentationData.strings.rgLanguageCode)
                         messageEntities = []
                         spoilers = nil
                         customEmojiRanges = nil
@@ -3520,7 +3520,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                 case let .group(peers):
                     if RGSimpleSettings.shared.hideSavedAndArchivedMessagesInList { // MARK: Regram — 归档入口仅显示固定占位文案。
-                        attributedText = NSAttributedString(string: rgFeatureI18n("features.MessagePlaceholderInArchived", item.presentationData.strings.baseLanguageCode), font: textFont, textColor: theme.messageTextColor)
+                        attributedText = NSAttributedString(string: rgFeatureI18n("features.MessagePlaceholderInArchived", item.presentationData.strings.rgLanguageCode), font: textFont, textColor: theme.messageTextColor)
                         break
                     }
                     let textString = NSMutableAttributedString(string: "")
@@ -4657,7 +4657,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                 strongSelf.rgFeatureCommunityArrowButton = button
                             }
                             button.isHidden = item.editing || item.hasActiveRevealControls || item.interaction.inlineNavigationLocation != nil
-                            button.accessibilityLabel = rgFeatureI18n("features.CommunityAvatarTapAction.community", item.presentationData.strings.baseLanguageCode)
+                            button.accessibilityLabel = rgFeatureI18n("features.CommunityAvatarTapAction.community", item.presentationData.strings.rgLanguageCode)
                             transition.updateFrame(view: button, frame: badgeFrame)
                         } else {
                             strongSelf.rgFeatureCommunityArrowButton?.isHidden = true

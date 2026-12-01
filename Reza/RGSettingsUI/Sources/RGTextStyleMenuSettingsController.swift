@@ -145,7 +145,7 @@ private enum RGFeatureTextStyleMenuEntry: ItemListNodeEntry {
         case let .reset(title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.resetAction()
-            })
+            }, tag: self.tag)
         }
     }
 }
@@ -194,7 +194,7 @@ public func rgFeatureTextStyleMenuSettingsController(context: AccountContext, fo
         bump()
     }, resetAction: {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let lang = presentationData.strings.baseLanguageCode
+        let lang = presentationData.strings.rgLanguageCode
         let actionSheet = ActionSheetController(presentationData: presentationData)
         let dismissAction: () -> Void = { [weak actionSheet] in
             actionSheet?.dismissAnimated()
@@ -220,7 +220,7 @@ public func rgFeatureTextStyleMenuSettingsController(context: AccountContext, fo
     )
     |> deliverOnMainQueue
     |> map { presentationData, _, isEditing -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let lang = presentationData.strings.baseLanguageCode
+        let lang = presentationData.strings.rgLanguageCode
         let currentPosition = RGSimpleSettings.shared.textStyleMenuPosition
         var entries: [RGFeatureTextStyleMenuEntry] = [
             .positionHeader(text: rgFeatureI18n("features.TextStyleMenu.PositionHeader", lang))

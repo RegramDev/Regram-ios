@@ -232,24 +232,34 @@ public func rgPresentLocalGiftPurchase(context: AccountContext, gift: StarGift.G
 public func rgPresentLocalGiftPurchase(context: AccountContext, gift: StarGift, price: Int64, currency: CurrencyAmount.Currency = .stars, controller: ViewController, purchased: ((StarGift) -> Void)? = nil, completion: ((Bool) -> Void)? = nil) {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let language = data.strings.rgLanguageCode
-    let result = rgBuyLocalGift(context: context, gift: gift, price: price, currency: currency == .ton ? .ton : .stars)
-    let title: String
-    let text: String
-    let success: Bool
-    var purchasedGift: StarGift?
-    switch result {
-    case let .success(state):
-        purchasedGift = state.purchases.first.flatMap { rgLocalGift(context: context, purchase: $0) }
-        success = true
-        title = "LocalGifts.Success".i18n(language)
-        text = "LocalGifts.SuccessHint".i18n(language)
-    case let .failure(error):
-        success = false
-        title = "LocalGifts.Title".i18n(language)
-        text = rgLocalGiftError(error, language: language)
+    let localCurrency: RGLocalCurrency = currency == .ton ? .ton : .stars
+    DispatchQueue.global(qos: .userInitiated).async {
+        let result = rgBuyLocalGift(context: context, gift: gift, price: price, currency: localCurrency)
+        let title: String
+        let text: String
+        let success: Bool
+        var purchasedGift: StarGift?
+        switch result {
+        case let .success(state):
+            purchasedGift = state.purchases.first.flatMap { rgLocalGift(context: context, purchase: $0) }
+            success = true
+            title = "LocalGifts.Success".i18n(language)
+            text = "LocalGifts.SuccessHint".i18n(language)
+        case let .failure(error):
+            success = false
+            title = "LocalGifts.Title".i18n(language)
+            text = rgLocalGiftError(error, language: language)
+        }
+        DispatchQueue.main.async { [weak controller] in
+            guard let controller else {
+                if let purchasedGift { purchased?(purchasedGift) }
+                completion?(success)
+                return
+            }
+            controller.present(textAlertController(context: context, title: title, text: text,
+                actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: { if let purchasedGift { purchased?(purchasedGift) }; completion?(success) })], dismissOnOutsideTap: false), in: .window(.root))
+        }
     }
-    controller.present(textAlertController(context: context, title: title, text: text,
-        actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: { if let purchasedGift { purchased?(purchasedGift) }; completion?(success) })], dismissOnOutsideTap: false), in: .window(.root))
 }
 
 public func rgLocalGiftsController(context: AccountContext, focusSetting: String? = nil) -> ViewController {

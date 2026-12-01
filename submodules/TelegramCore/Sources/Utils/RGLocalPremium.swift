@@ -23,6 +23,21 @@ public func rgRegisterLocalPremiumAccountPeerId(_ peerId: PeerId) {
     }
 }
 
+/// Removes an account when it is logged out so another account in the same process no longer treats
+/// its peer as local Premium or reads its cached local emoji status.
+public func rgUnregisterLocalPremiumAccountPeerId(_ peerId: PeerId) {
+    let _ = rgLocalPremiumAccountPeerIds.modify { peerIds in
+        var peerIds = peerIds
+        peerIds.remove(peerId)
+        return peerIds
+    }
+    let _ = rgLocalEmojiStatusCache.modify { cache in
+        var cache = cache
+        cache.removeValue(forKey: peerId)
+        return cache
+    }
+}
+
 /// Whether `peerId` should read back as Premium because of the local switch. False for every peer
 /// that is not one of the signed-in accounts, so other users keep their real status.
 public func rgIsLocalPremiumPeerId(_ peerId: PeerId) -> Bool {

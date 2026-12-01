@@ -730,7 +730,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                     }))
                 }
             case .defaultVideoQuality:
-                let lang = presentationData.strings.primaryComponent.languageCode
+                let lang = presentationData.strings.rgLanguageCode
                 for preference in RGVideoQualityPreference.allCases {
                     items.append(ActionSheetButtonItem(title: i18n("Settings.DefaultVideoQuality.\(preference.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
                         actionSheet?.dismissAnimated()
@@ -889,18 +889,13 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     
     let sharedData = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings, ApplicationSpecificSharedDataKeys.experimentalUISettings])
     let preferences = context.account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration])
-    let updatedContentSettingsConfiguration = contentSettingsConfiguration(network: context.account.network)
-    |> map(Optional.init)
-    let contentSettingsConfiguration = Promise<ContentSettingsConfiguration?>()
-    contentSettingsConfiguration.set(.single(nil)
-    |> then(updatedContentSettingsConfiguration))
     
-    let signal = combineLatest(combineLatest(simplePromise.get(), additionalUpdates, selectedPage.get()), /*sliderPromise.get(),*/ statePromise.get(), context.sharedContext.presentationData, sharedData, preferences, contentSettingsConfiguration.get(),
+    let signal = combineLatest(combineLatest(simplePromise.get(), additionalUpdates, selectedPage.get()), /*sliderPromise.get(),*/ statePromise.get(), context.sharedContext.presentationData, sharedData, preferences,
         context.engine.accountData.observeAvailableColorOptions(scope: .replies),
         context.engine.accountData.observeAvailableColorOptions(scope: .profile),
         pages.contains(.folders) ? context.engine.peers.updatedChatListFilters() : .single([])
     )
-    |> map { updates, /*sliderValue,*/ state, presentationData, sharedData, view, contentSettingsConfiguration, availableReplyColors, availableProfileColors, filters ->  (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { updates, /*sliderValue,*/ state, presentationData, sharedData, view, availableReplyColors, availableProfileColors, filters ->  (ItemListControllerState, (ItemListNodeState, Any)) in
         
         let appConfiguration: AppConfiguration = view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
         let callListSettings: CallListSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self) ?? CallListSettings.defaultSettings

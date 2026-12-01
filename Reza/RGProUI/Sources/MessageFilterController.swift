@@ -206,7 +206,7 @@ struct MessageFilterView: View {
             RGSettingsList {
                 RGSettingsSection(header: Text("AdSamples.AutomaticSection".i18n(lang)), footer: Text("AdSamples.EntryNotice".i18n(lang))) {
                     Button(action: openAdSamples) {
-                        HStack { Text("AdSamples.Title".i18n(lang)); Spacer(); Image(systemName: "chevron.right").rgSecondaryText() }
+                        HStack { Text("AdSamples.Title".i18n(lang)).foregroundColor(colors.primary); Spacer(); Image(systemName: "chevron.right").rgSecondaryText() }
                             .contentShape(Rectangle())
                     }
                 }
@@ -562,6 +562,7 @@ public func rgMessageFilterController(context: AccountContext, presentationData:
         strings: strings
     )
     legacyController.bindAppearance(context.sharedContext.presentationData)
+    legacyController.title = "MessageFilter.Title".i18n(strings.rgLanguageCode)
     legacyController.statusBar.statusBarStyle = theme.rootController
         .statusBarStyle.style
     let editingState = MessageFilterEditingState(controller: legacyController, strings: strings)
@@ -622,7 +623,7 @@ public func rgMessageFilterController(context: AccountContext, presentationData:
     )
     let controller = UIHostingController(rootView: swiftUIView, ignoreSafeArea: true)
     // The list starts below the navigation bar; the strip behind the bar should match it.
-    controller.view.backgroundColor = .systemGroupedBackground
+    controller.view.backgroundColor = theme.list.blocksBackgroundColor
     legacyController.bind(controller: controller)
 
     return legacyController

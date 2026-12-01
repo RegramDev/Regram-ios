@@ -491,7 +491,7 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
                     navigationController?.pushViewController(context.sharedContext.makeRGProController(context: context))
                 case "restart":
                     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-                    let lang = presentationData.strings.baseLanguageCode
+                    let lang = presentationData.strings.rgLanguageCode
                     context.sharedContext.presentGlobalController(
                         UndoOverlayController(
                             presentationData: presentationData,

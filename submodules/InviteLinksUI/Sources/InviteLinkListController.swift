@@ -512,7 +512,7 @@ private func inviteLinkListControllerEntries(presentationData: PresentationData,
     if admin == nil {
         // MARK: Regram
         if hasLinks {
-            entries.append(.linksBulkRevoke(presentationData.theme, rgFeatureI18n("features.InviteLinks.BulkRevoke", presentationData.strings.baseLanguageCode)))
+            entries.append(.linksBulkRevoke(presentationData.theme, rgFeatureI18n("features.InviteLinks.BulkRevoke", presentationData.strings.rgLanguageCode)))
         }
         entries.append(.linksInfo(presentationData.theme, presentationData.strings.InviteLink_CreateNewInfo))
     }
@@ -1234,7 +1234,7 @@ public func inviteLinkListController(context: AccountContext, updatedPresentatio
                                 if unavailableCandidates.isEmpty {
                                     _ = isBulkRevokeFlowActive.swap(false)
                                     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-                                    presentControllerImpl?(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: rgFeatureI18n("features.InviteLinks.NoUnavailable", presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), nil)
+                                    presentControllerImpl?(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: rgFeatureI18n("features.InviteLinks.NoUnavailable", presentationData.strings.rgLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), nil)
                                 } else {
                                     presentBulkRevokeConfirmationImpl?(.unavailable, unavailableCandidates)
                                 }

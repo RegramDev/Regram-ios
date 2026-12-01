@@ -201,6 +201,23 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
                     updated.append(attribute)
                 }
             }
+            // MARK: Regram — preserve locally-consumed TTL flags so refetches/reconciliations never re-arm expired timers.
+            if let previousAutoremove = previous.first(where: { ($0 as? AutoremoveTimeoutMessageAttribute)?.isLocallyPreserved == true }) as? AutoremoveTimeoutMessageAttribute {
+                for i in 0 ..< updated.count {
+                    if let attribute = updated[i] as? AutoremoveTimeoutMessageAttribute, !attribute.isLocallyPreserved {
+                        updated[i] = AutoremoveTimeoutMessageAttribute(timeout: attribute.timeout, countdownBeginTime: attribute.countdownBeginTime ?? previousAutoremove.countdownBeginTime, isLocallyPreserved: true)
+                        break
+                    }
+                }
+            }
+            if let previousAutoclear = previous.first(where: { ($0 as? AutoclearTimeoutMessageAttribute)?.isLocallyPreserved == true }) as? AutoclearTimeoutMessageAttribute {
+                for i in 0 ..< updated.count {
+                    if let attribute = updated[i] as? AutoclearTimeoutMessageAttribute, !attribute.isLocallyPreserved {
+                        updated[i] = AutoclearTimeoutMessageAttribute(timeout: attribute.timeout, countdownBeginTime: attribute.countdownBeginTime ?? previousAutoclear.countdownBeginTime, isLocallyPreserved: true)
+                        break
+                    }
+                }
+            }
         },
         decodeMessageThreadInfo: { entry in
             guard let data = entry.get(MessageHistoryThreadData.self) else {

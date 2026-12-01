@@ -130,7 +130,8 @@ func rgSettingsBackupController(context: AccountContext, focusSetting: String? =
                     share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: directory) }
                     presenter.present(share, animated: true)
                 } catch {
-                    controller.present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: "Backup.Error".i18n(data.strings.rgLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .window(.root))
+                    let current = context.sharedContext.currentPresentationData.with { $0 }
+                    controller.present(UndoOverlayController(presentationData: current, content: .info(title: nil, text: "Backup.Error".i18n(current.strings.rgLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .window(.root))
                 }
             })
         }, importFile: { [weak controller] completion in
