@@ -60,15 +60,15 @@ private enum RGOutgoingTranslationLanguageSelectionEntry: ItemListNodeEntry {
     }
 }
 
-private func rgOutgoingTranslationLanguageSelectionEntries(theme: PresentationTheme, selectedLanguage: String?) -> [RGOutgoingTranslationLanguageSelectionEntry] {
-    let enLocale = Locale(identifier: "en")
-    let selectedLanguage = selectedLanguage == "zh" ? "zh-hans" : selectedLanguage
+private func rgOutgoingTranslationLanguageSelectionEntries(theme: PresentationTheme, strings: PresentationStrings, selectedLanguage: String?) -> [RGOutgoingTranslationLanguageSelectionEntry] {
+    let displayLocale = Locale(identifier: translationInterfaceLanguage(strings: strings))
+    let selectedLanguage = selectedLanguage.map(normalizeTranslationTargetLanguage)
     var entries: [RGOutgoingTranslationLanguageSelectionEntry] = []
     var addedLanguages = Set<String>()
     var index: Int32 = 0
     
     func addLanguage(_ code: String) {
-        guard code != "zh", addedLanguages.insert(code).inserted, let title = translationLanguageDisplayName(code, locale: enLocale) else {
+        guard code != "zh", addedLanguages.insert(code).inserted, let title = translationLanguageDisplayName(code, locale: displayLocale) else {
             return
         }
         let subtitle = translationLanguageDisplayName(code, locale: Locale(identifier: code)) ?? title
@@ -97,7 +97,7 @@ func rgOutgoingTranslationLanguageSelectionController(context: AccountContext, s
     let signal = context.sharedContext.presentationData
     |> map { presentationData -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.Translate_ChangeLanguage), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: rgOutgoingTranslationLanguageSelectionEntries(theme: presentationData.theme, selectedLanguage: selectedLanguage), style: .blocks, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: rgOutgoingTranslationLanguageSelectionEntries(theme: presentationData.theme, strings: presentationData.strings, selectedLanguage: selectedLanguage), style: .blocks, animateChanges: false)
         return (controllerState, (listState, arguments))
     }
     let controller = ItemListController(context: context, state: signal)

@@ -59,22 +59,28 @@ public struct RGSTTConfiguration: Equatable {
             components = endpointComponents
         } else {
             components = URLComponents(string: self.baseURL.isEmpty ? Self.defaultBaseURL : self.baseURL)
-            if var value = components {
-                var basePath = value.path
+            if var value = components,
+               let endpointComponents = URLComponents(string: self.endpoint.isEmpty ? Self.defaultEndpoint : self.endpoint),
+               endpointComponents.scheme == nil, endpointComponents.host == nil {
+                var basePath = value.percentEncodedPath
                 while basePath.hasSuffix("/") {
                     basePath.removeLast()
                 }
-                var endpointPath = self.endpoint.isEmpty ? Self.defaultEndpoint : self.endpoint
+                var endpointPath = endpointComponents.percentEncodedPath
                 if !endpointPath.hasPrefix("/") {
                     endpointPath = "/\(endpointPath)"
                 }
                 if basePath.hasSuffix("/v1"), endpointPath.hasPrefix("/v1/") {
                     endpointPath = String(endpointPath.dropFirst(3))
                 }
-                value.path = basePath + endpointPath
-                value.query = nil
+                value.percentEncodedPath = basePath + endpointPath
+                if let endpointQuery = endpointComponents.percentEncodedQuery {
+                    value.percentEncodedQuery = endpointQuery
+                }
                 value.fragment = nil
                 components = value
+            } else {
+                components = nil
             }
         }
         guard let components, let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = components.host, !host.isEmpty, components.user == nil, components.password == nil, components.fragment == nil, let url = components.url else {

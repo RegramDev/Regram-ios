@@ -203,6 +203,7 @@ final class CameraOutput: NSObject {
                 self.hasHighResolutionPhoto = RGSetCameraPhotoDimensions(self.photoOutput, preferred)
                 if !self.hasHighResolutionPhoto {
                     Logger.shared.log("Camera", "Photo dimensions rejected; keeping the system capture size")
+                    self.resetHighResolutionPhoto(device: device)
                 }
             }
         } else {
@@ -384,8 +385,8 @@ final class CameraOutput: NSObject {
                 AVVideoWidthKey: Int(dimensions.width),
                 AVVideoHeightKey: Int(dimensions.height)
             ]
-            // MARK: Regram
-            if RGSimpleSettings.shared.startTelescopeWithRearCam {
+            // MARK: Regram — apply default rear camera only before the user explicitly flips position.
+            if RGSimpleSettings.shared.startTelescopeWithRearCam && self.lastSwitchTimestamp == 0.0 {
                 self.currentPosition = .back
             }
         } else {

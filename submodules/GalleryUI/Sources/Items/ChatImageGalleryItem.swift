@@ -759,10 +759,15 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
                                 return false
                             }
                             |> take(1)
+                            |> deliverOn(Queue.concurrentDefaultQueue())
+                            |> map { value, _ -> UIImage? in
+                                guard case let .data(data) = value else { return nil }
+                                return UIImage(contentsOfFile: data.path)
+                            }
+                            |> timeout(30.0, queue: Queue.mainQueue(), alternate: .single(nil))
                             |> afterDisposed { Queue.mainQueue().async { progress.dismiss() } }
-                            |> deliverOnMainQueue).start(next: { [weak self] value, _ in
-                                guard let self, case let .data(data) = value,
-                                      let image = UIImage(contentsOfFile: data.path) else { return }
+                            |> deliverOnMainQueue).start(next: { [weak self] image in
+                                guard let self, let image else { return }
                                 UIPasteboard.general.image = image
                                 self.galleryController()?.present(UndoOverlayController(presentationData: self.presentationData, content: .copy(text: self.presentationData.strings.Conversation_ImageCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in false }), in: .window(.root))
                             }))

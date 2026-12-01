@@ -3753,9 +3753,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                         }
                         controller?.pushItems(items: settingsItems)
                     })))
-                    items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VoiceOver_Fullscreen, icon: { theme in
-                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Expand"), color: theme.contextMenu.primaryColor)
-                    }, action: { [weak self] controller, _ in controller?.dismiss(completion: { self?.footerContentNode.toggleFullscreen?() }) })))
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VoiceOver_Fullscreen, icon: { theme in
+                            generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Expand"), color: theme.contextMenu.primaryColor)
+                        }, action: { [weak self] controller, _ in controller?.dismiss(completion: { self?.footerContentNode.toggleFullscreen?() }) })))
+                    }
                 }
                 if strongSelf.hasPictureInPicture && strongSelf.pictureInPictureNode == nil {
                     items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VoiceOver_PictureInPicture, icon: { theme in

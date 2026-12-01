@@ -103,12 +103,19 @@ private func rgExportSticker(path: String, file: TelegramMediaFile, cancelled: A
         guard frameCount > 0, frameCount < 1200, let restarted = source() else { return nil }
         frames = restarted
     }
-    guard frameCount > 0, frameCount <= 1200, !cancelled.with({ $0 }),
-          let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frameCount, nil) else { return nil }
+    let isVideoWebPFallback = file.isVideoSticker && frames.frameCount == 1 && frames.frameRate == 1
+    let step = (!file.isVideoSticker && frames.frameRate > 50) ? max(1, Int(ceil(Double(frames.frameRate) / 30.0))) : 1
+    let outputFrameCount = (frameCount + step - 1) / step
+    guard frameCount > 0, frameCount <= 1200, outputFrameCount > 0, !cancelled.with({ $0 }),
+          let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, outputFrameCount, nil) else { return nil }
     CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-    let delay = 1.0 / Double(max(1, frames.frameRate))
-    for _ in 0 ..< frameCount {
+    let delay = Double(step) / Double(max(1, frames.frameRate))
+    for frameIndex in 0 ..< frameCount {
         guard !cancelled.with({ $0 }) else { return nil }
+        if frameIndex % step != 0 {
+            _ = autoreleasepool { frames.takeFrame(draw: false) }
+            continue
+        }
         let added = autoreleasepool { () -> Bool in
             guard let frame = frames.takeFrame(draw: true), case .argb = frame.type,
                   frame.data.count >= frame.bytesPerRow * frame.height else { return false }
@@ -119,7 +126,8 @@ private func rgExportSticker(path: String, file: TelegramMediaFile, cancelled: A
                         memcpy(pixels.advanced(by: row * stride), base.advanced(by: row * frame.bytesPerRow), frame.width * 4)
                     }
                     // Video decoder frames have straight alpha; DrawingContext expects premultiplied BGRA.
-                    if file.isVideoSticker {
+                    // Skip for single-frame WebP fallbacks which are already premultiplied by DrawingContext.
+                    if file.isVideoSticker && !isVideoWebPFallback {
                         var image = vImage_Buffer(data: pixels, height: vImagePixelCount(frame.height), width: vImagePixelCount(frame.width), rowBytes: stride)
                         let permutation: [UInt8] = [3, 2, 1, 0]
                         vImagePermuteChannels_ARGB8888(&image, &image, permutation, vImage_Flags(kvImageDoNotTile))

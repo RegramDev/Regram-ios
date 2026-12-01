@@ -852,7 +852,7 @@ public class GalleryController: ViewController, StandalonePresentableController,
         
         self.statusBar.statusBarStyle = .White
         
-        let baseLanguageCode = self.presentationData.strings.baseLanguageCode
+        let baseLanguageCode = translationInterfaceLanguage(strings: self.presentationData.strings) // MARK: Regram
         let message: Signal<(Message, Bool)?, NoError>
         var translateToLanguage: Signal<String?, NoError> = .single(nil)
         switch source {

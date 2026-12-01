@@ -13,7 +13,12 @@ import Combine
 import SwiftSignalKit
 typealias PeerId=Int64
 typealias MessageId=Int
-struct Message { let id:Int; let timestamp:Int32; let text:String; var containsSecretMedia=false; var protected=false; var index:Int {id}; var rgTextContent:String{text}; func isCopyProtected()->Bool{protected} }
+struct MessageFlags: OptionSet { let rawValue: Int; static let CopyProtected = MessageFlags(rawValue: 1) }
+protocol MessageAttribute {}
+final class RGRevokedMessageAttribute: MessageAttribute {}
+final class AutoremoveTimeoutMessageAttribute: MessageAttribute {}
+final class AutoclearTimeoutMessageAttribute: MessageAttribute {}
+struct Message { let id:Int; let timestamp:Int32; let text:String; var containsSecretMedia=false; var protected=false; var flags:MessageFlags=[]; var attributes:[MessageAttribute]=[]; var index:Int {id}; var rgTextContent:String{text}; func isCopyProtected()->Bool{protected} }
 struct SearchMessagesState:Equatable {let cursor:Int}
 struct SearchMessagesResult {let messages:[Message];let completed:Bool;var rgRequestFailed=false}
 enum SearchMessagesLocation {case peer(peerId:PeerId,fromId:PeerId?,tags:Int?,reactions:Int?,threadId:Int64?,minDate:Int32?,maxDate:Int32?)}

@@ -27,10 +27,20 @@ extension ChatControllerImpl {
         return true
     }
 
+    private static func rgCleanupImportedSandboxFile(_ url: URL) {
+        guard url.isFileURL else { return }
+        let standardized = url.standardizedFileURL.path
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path
+        let inboxRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Inbox").standardizedFileURL.path
+        if standardized.hasPrefix(tempRoot) || (inboxRoot != nil && standardized.hasPrefix(inboxRoot!)) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// Called after the system has imported one audio file into the app's sandbox.
     func rgOfferVoiceImport(urls: [URL], sendAsFile: @escaping () -> Void) -> Bool {
         guard urls.count == 1, let url = urls.first, rgIsVoiceImportFile(url), self.rgCanImportVoice else { return false }
-        let lang = self.presentationData.strings.baseLanguageCode
+        let lang = self.presentationData.strings.rgLanguageCode
         let sheet = ActionSheetController(presentationData: self.presentationData)
         sheet.setItemGroups([
             ActionSheetItemGroup(items: [
@@ -46,6 +56,7 @@ extension ChatControllerImpl {
             ]),
             ActionSheetItemGroup(items: [ActionSheetButtonItem(title: self.presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in
                 sheet?.dismissAnimated()
+                Self.rgCleanupImportedSandboxFile(url)
             })])
         ])
         self.present(sheet, in: .window(.root))
@@ -53,7 +64,10 @@ extension ChatControllerImpl {
     }
 
     private func rgImportVoice(_ url: URL) {
-        guard self.rgCanImportVoice else { return }
+        guard self.rgCanImportVoice else {
+            Self.rgCleanupImportedSandboxFile(url)
+            return
+        }
         let cancelled = Atomic<Bool>(value: false)
         let disposable = MetaDisposable()
         let progress = OverlayStatusController(theme: self.presentationData.theme, type: .loading(cancelled: {
@@ -62,6 +76,7 @@ extension ChatControllerImpl {
         self.present(progress, in: .window(.root))
         let signal = Signal<RGImportedVoice, RGVoiceImportError> { subscriber in
             Queue.concurrentDefaultQueue().async {
+                defer { Self.rgCleanupImportedSandboxFile(url) }
                 do {
                     let voice = try rgConvertVoiceFile(url, isCancelled: { cancelled.with { $0 } })
                     subscriber.putNext(voice)
@@ -101,7 +116,7 @@ extension ChatControllerImpl {
             if case .cancelled = error { return }
             let key: String
             if case .tooLong = error { key = "VoiceImport.TooLong" } else { key = "VoiceImport.InvalidAudio" }
-            self.present(textAlertController(context: self.context, title: nil, text: key.i18n(self.presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+            self.present(textAlertController(context: self.context, title: nil, text: key.i18n(self.presentationData.strings.rgLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
         }))
     }
 }

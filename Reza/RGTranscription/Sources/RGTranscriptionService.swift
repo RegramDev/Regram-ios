@@ -115,6 +115,20 @@ public final class RGTranscriptionService {
                   let file = message.media.first(where: { ($0 as? TelegramMediaFile).map { $0.isVoice || $0.isInstantVideo } ?? false }) as? TelegramMediaFile else {
                 return .fail(.invalidAudio)
             }
+            if external {
+                let raw = message._asMessage()
+                if raw.containsSecretMedia || raw.flags.contains(.CopyProtected) || raw.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) {
+                    return .fail(.invalidAudio)
+                }
+                if let peer = raw.peers[raw.id.peerId] {
+                    if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+                        return .fail(.invalidAudio)
+                    }
+                    if let group = peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+                        return .fail(.invalidAudio)
+                    }
+                }
+            }
             if !force, let attribute = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !attribute.isPending, !attribute.text.isEmpty {
                 return .single(())
             }
@@ -144,7 +158,7 @@ public final class RGTranscriptionService {
                 if let configuration {
                     recognition = RGOpenAITranscriptionProvider.transcribe(configuration: configuration, audioURL: audio.url)
                 } else {
-                    recognition = transcribeAudio(path: audio.url.path, appLocale: context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode)
+                    recognition = transcribeAudio(path: audio.url.path, appLocale: context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode)
                     |> castError(RGTranscriptionError.self)
                     |> mapToSignal { result -> Signal<String, RGTranscriptionError> in
                         guard let result else { return .fail(.noSpeech) }
@@ -235,7 +249,7 @@ public final class RGTranscriptionService {
     }
 
     private func errorText(_ error: Error, context: AccountContext) -> String {
-        let language = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+        let language = context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
         if let error = error as? RGSTTConfigurationError {
             return i18n(error.localizationKey, language)
         }

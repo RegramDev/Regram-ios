@@ -18,9 +18,10 @@ private final class RGSummaryRangeLoader: ObservableObject {
     private let context: AccountContext
     private let peerId: PeerId
     private let threadId: Int64?
+    private let isPeerCopyProtected: (() -> Signal<Bool, NoError>)?
     private let request = MetaDisposable()
     private var generation = UUID()
-    init(context: AccountContext, peerId: PeerId, threadId: Int64?) { self.context = context; self.peerId = peerId; self.threadId = threadId }
+    init(context: AccountContext, peerId: PeerId, threadId: Int64?, isPeerCopyProtected: (() -> Signal<Bool, NoError>)? = nil) { self.context = context; self.peerId = peerId; self.threadId = threadId; self.isPeerCopyProtected = isPeerCopyProtected }
     deinit { request.dispose() }
     func cancel() { generation = UUID(); request.set(nil); loading = false }
     func load(from: Date, to: Date) {
@@ -39,7 +40,11 @@ private final class RGSummaryRangeLoader: ObservableObject {
                 guard !result.rgRequestFailed else { self.loading = false; self.errorKey = "Summary.RangeFailed"; return }
                 pages += 1
                 for message in result.messages where message.timestamp >= lower && message.timestamp <= upper && seen.insert(message.id).inserted {
-                    guard !message.rgTextContent.isEmpty, !message.containsSecretMedia, !message.isCopyProtected() else { continue }
+                    guard !message.rgTextContent.isEmpty,
+                          !message.containsSecretMedia,
+                          !message.isCopyProtected(),
+                          !message.flags.contains(.CopyProtected),
+                          !message.attributes.contains(where: { $0 is RGRevokedMessageAttribute || $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) else { continue }
                     bytes += message.rgTextContent.utf8.count + 10
                     accumulated.append(message)
                 }
@@ -51,7 +56,19 @@ private final class RGSummaryRangeLoader: ObservableObject {
                 else { DispatchQueue.main.async { page(next) } }
             }))
         }
-        page(nil)
+        if let isPeerCopyProtected = self.isPeerCopyProtected {
+            self.request.set((isPeerCopyProtected() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] isProtected in
+                guard let self, self.generation == token else { return }
+                if isProtected {
+                    self.loading = false
+                    self.errorKey = "Summary.RangeEmpty"
+                } else {
+                    page(nil)
+                }
+            }))
+        } else {
+            page(nil)
+        }
     }
 }
 private struct RGSummaryRangeView: View {
@@ -100,7 +117,23 @@ public func rgMessageSummaryRangeController(context: AccountContext, peerId: Pee
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let controller = LegacySwiftUIController(presentation: .navigation, theme: data.theme, strings: data.strings)
     controller.bindAppearance(context.sharedContext.presentationData); controller.title = "Summary.RangeAction".i18n(data.strings.rgLanguageCode)
-    let loader = RGSummaryRangeLoader(context: context, peerId: peerId, threadId: threadId)
+    let loader = RGSummaryRangeLoader(context: context, peerId: peerId, threadId: threadId, isPeerCopyProtected: {
+        context.account.postbox.transaction { transaction -> Bool in
+            if let peer = transaction.getPeer(peerId) {
+                if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+                    return true
+                }
+                if let group = peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+                    return true
+                }
+            }
+            if let cachedUserData = transaction.getPeerCachedData(peerId: peerId) as? CachedUserData,
+               cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+                return true
+            }
+            return false
+        }
+    })
     let view = RGSwiftUIView(legacyController: controller, manageSafeArea: true) { RGSummaryRangeView(loader: loader, selectedMessages: selectedMessages, open: { [weak controller] messages in
         guard let result = rgMessageSummaryController(context: context, messages: messages, permitsTimeRange: true) else { return }
         (controller?.navigationController as? NavigationController)?.pushViewController(result)

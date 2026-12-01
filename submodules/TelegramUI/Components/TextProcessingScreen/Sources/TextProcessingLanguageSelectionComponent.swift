@@ -488,7 +488,7 @@ final class TextProcessingLanguageSelectionComponent: Component {
             var stylesSize: CGSize?
             var selectedStyleItemFrame: CGRect?
             let stylesSpacing: CGFloat = 8.0
-            if let displayStyles = component.displayStyles {
+            if let displayStyles = component.displayStyles, !displayStyles.isEmpty { // MARK: Regram
                 var styleData: [(id: TelegramComposeAIMessageMode.StyleId, iconFileId: Int64?, iconFile: TelegramMediaFile?, title: String)] = []
                 styleData.append((.neutral, nil, nil, component.strings.TextProcessingStyle_Neutral))
                 for item in displayStyles {
@@ -577,7 +577,9 @@ final class TextProcessingLanguageSelectionComponent: Component {
                     stylesSizeValue.height = min(stylesSizeValue.height, maxHeight)
                 }
                 stylesSize = stylesSizeValue
-                mainSize.height = min(mainSize.height, stylesSizeValue.height)
+                if stylesSizeValue.height >= mainItemSize.height * 4.0 {
+                    mainSize.height = min(mainSize.height, stylesSizeValue.height)
+                }
             }
             
             let mainItemLayout = ItemLayout(size: mainSize, itemHeight: mainItemSize.height, itemCount: filteredItems.count, topSeparatedItemCount: effectiveTopItemCount, verticalInset: mainContainerInset, searchItemHeight: searchItemHeight)

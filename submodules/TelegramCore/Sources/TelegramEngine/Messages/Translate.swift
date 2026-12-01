@@ -386,11 +386,28 @@ private func _internal_translateMessagesByPeerId(account: Account, peerId: Engin
                             return .fail(.generic)
                         }
                         var result: [Api.TextWithEntities] = []
+                        var anyTranslated = false
                         for messageId in plainMessageIds {
                             if let (plan, entities) = plans[messageId] {
-                                let restored = plan.restore(translations: plan.segments.enumerated().map { index, segment in
-                                    resultTexts[AnyHashable(RGLocalTranslationSegmentKey(messageId: messageId, index: index))] ?? segment.text
-                                })
+                                var missingSegment = false
+                                var translatedSegments: [String] = []
+                                translatedSegments.reserveCapacity(plan.segments.count)
+                                for (index, segment) in plan.segments.enumerated() {
+                                    if segment.id != nil || segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        translatedSegments.append(segment.text)
+                                    } else if let translated = resultTexts[AnyHashable(RGLocalTranslationSegmentKey(messageId: messageId, index: index))],
+                                              !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        translatedSegments.append(translated)
+                                    } else {
+                                        missingSegment = true
+                                        break
+                                    }
+                                }
+                                if missingSegment {
+                                    result.append(.textWithEntities(.init(text: "", entities: [])))
+                                    continue
+                                }
+                                let restored = plan.restore(translations: translatedSegments)
                                 let mapped = restored.ranges.map { MessageTextEntity(range: $0.range.location..<NSMaxRange($0.range), type: entities[$0.id].type) }
                                 var outputEntities: [Api.MessageEntity] = []
                                 for entity in mapped {
@@ -400,10 +417,14 @@ private func _internal_translateMessagesByPeerId(account: Account, peerId: Engin
                                         outputEntities.append(contentsOf: apiEntitiesFromMessageTextEntities([entity], associatedPeers: SimpleDictionary()))
                                     }
                                 }
+                                anyTranslated = true
                                 result.append(.textWithEntities(.init(text: restored.text, entities: outputEntities)))
                             } else {
                                 result.append(.textWithEntities(.init(text: "", entities: [])))
                             }
+                        }
+                        if !anyTranslated && !mappedTexts.isEmpty {
+                            return .fail(.generic)
                         }
                         return .single(.translateResult(.init(result: result)))
                     }
@@ -440,15 +461,17 @@ private func _internal_translateMessagesByPeerId(account: Account, peerId: Engin
                         let messageId = plainMessageIds[index]
                         if case let .textWithEntities(textWithEntitiesData) = result {
                             let (text, entities) = (textWithEntitiesData.text, textWithEntitiesData.entities)
-                            let updatedAttribute: TranslationMessageAttribute = TranslationMessageAttribute(text: text, entities: messageTextEntitiesFromApiEntities(entities), toLang: toLang)
-                            transaction.updateMessage(messageId, update: { currentMessage in
-                                let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
-                                var attributes = currentMessage.attributes.filter { !($0 is TranslationMessageAttribute) }
-                                
-                                attributes.append(updatedAttribute)
-                                
-                                return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
-                            })
+                            if !text.isEmpty {
+                                let updatedAttribute: TranslationMessageAttribute = TranslationMessageAttribute(text: text, entities: messageTextEntitiesFromApiEntities(entities), toLang: toLang)
+                                transaction.updateMessage(messageId, update: { currentMessage in
+                                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                                    var attributes = currentMessage.attributes.filter { !($0 is TranslationMessageAttribute) }
+
+                                    attributes.append(updatedAttribute)
+
+                                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
+                                })
+                            }
                         }
                         index += 1
                     }

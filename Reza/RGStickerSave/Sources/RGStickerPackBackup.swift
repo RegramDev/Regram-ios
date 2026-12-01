@@ -26,7 +26,9 @@ public func rgBackupStickerPack(context: AccountContext, info: StickerPackCollec
                     do {
                         let manifest: [String: Any] = ["schema": 1, "format": "Reza.StickerPack", "title": info.title, "shortName": info.shortName, "kind": info.id.namespace == Namespaces.ItemCollection.CloudEmojiPacks ? "emoji" : "sticker", "items": records]
                         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys, .prettyPrinted]).write(to: contents.appendingPathComponent("pack.json"), options: .atomic)
-                        let archive = directory.appendingPathComponent("Reza-StickerPack.zip")
+                        let sanitizedShortName = String(info.shortName.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" }.prefix(48))
+                        let archiveName = sanitizedShortName.isEmpty ? "Reza-StickerPack.zip" : "Reza-\(sanitizedShortName).zip"
+                        let archive = directory.appendingPathComponent(archiveName)
                         guard SSZipArchive.createZipFile(atPath: archive.path, withContentsOfDirectory: contents.path, keepParentDirectory: false), !cancelled.with({ $0 }) else { throw RGStickerPackBackupError.io }
                         try FileManager.default.removeItem(at: contents)
                         completed = true; subscriber.putNext(archive); subscriber.putCompletion()
@@ -35,7 +37,9 @@ public func rgBackupStickerPack(context: AccountContext, info: StickerPackCollec
                 }
                 let item = items[index], file = item.file._parse()
                 let reference = FileMediaReference.stickerPack(stickerPack: .id(id: info.id.id, accessHash: info.accessHash), media: file)
-                disposable.set((fetchMediaData(context: context, userLocation: .other, mediaReference: reference.abstract)
+                let current = MetaDisposable()
+                disposable.set(current)
+                current.set((fetchMediaData(context: context, userLocation: .other, mediaReference: reference.abstract)
                     |> map { value -> String? in if case let .data(data) = value.0, data.isComplete { return data.path }; return nil }
                     |> filter { $0 != nil } |> take(1) |> castError(RGStickerPackBackupError.self)
                     |> timeout(120, queue: queue, alternate: .fail(.download)) |> deliverOn(queue)).start(next: { path in
@@ -47,7 +51,8 @@ public func rgBackupStickerPack(context: AccountContext, info: StickerPackCollec
                             let name = String(format: "%04d", index + 1) + "." + ext
                             try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: contents.appendingPathComponent(name))
                             bytes += size; records.append(["file": name, "id": String(file.fileId.id), "emoji": item.getStringRepresentationsOfIndexKeys(), "mimeType": file.mimeType])
-                            progress(index + 1, items.count); next(index + 1)
+                            progress(index + 1, items.count)
+                            queue.async { next(index + 1) }
                         } catch let error as RGStickerPackBackupError { subscriber.putError(error); try? FileManager.default.removeItem(at: directory) }
                         catch { subscriber.putError(.io); try? FileManager.default.removeItem(at: directory) }
                     }, error: { error in subscriber.putError(error); try? FileManager.default.removeItem(at: directory) }))

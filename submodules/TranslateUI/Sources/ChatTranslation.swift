@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import TelegramUIPreferences
+import RGSimpleSettings // MARK: Regram
 
 public struct ChatTranslationState: Codable, Equatable {
     // MARK: Regram — refresh cached Chinese detections made before checking the actual characters.
@@ -264,7 +265,7 @@ public func updateChatTranslationStateInteractively(engine: TelegramEngine, peer
 }
 
 
-public func translateMessageIds(context: AccountContext, messageIds: [EngineMessage.Id], fromLang: String?, toLang: String, viaText: Bool = false, forQuickTranslate: Bool = false) -> Signal<Never, NoError> {
+public func translateMessageIds(context: AccountContext, messageIds: [EngineMessage.Id], fromLang: String?, toLang: String, viaText: Bool = false, forQuickTranslate: Bool = false, allowLocal: Bool = true) -> Signal<Never, NoError> {
     return context.account.postbox.transaction { transaction -> Signal<Never, NoError> in
         var messageDictToTranslate: [EngineMessage.Id: String] = [:]
         var messageIdsToTranslate: [EngineMessage.Id] = []
@@ -292,12 +293,6 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
                 }
                 
                 if !message.text.isEmpty {
-                    if !messageIdsSet.contains(messageId) {
-                        messageIdsToTranslate.append(messageId)
-                        messageIdsSet.insert(messageId)
-                        messageDictToTranslate[messageId] = message.text
-                    }
-                } else if let _ = message.richText {
                     if !messageIdsSet.contains(messageId) {
                         messageIdsToTranslate.append(messageId)
                         messageIdsSet.insert(messageId)
@@ -339,20 +334,21 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
         default:
             break
         }
-        // MARK: Regram — when Apple translation has both languages, use it before any text fallback.
-        if viaText && (!enableLocalIfPossible || fromLang == nil) {
-        return context.engine.messages.translateMessagesViaText(messagesDict: messageDictToTranslate, fromLang: fromLang, toLang: toLang, generateEntitiesFunction: { text in
-            generateTextEntities(text, enabledTypes: .all)
-        }, enableLocalIfPossible: enableLocalIfPossible) //context.sharedContext.immediateExperimentalUISettings.enableLocalTranslation)
-        |> `catch` { _ -> Signal<Never, NoError> in
-            return .complete()
-        }
+        // MARK: Regram — honor external backends and break fallback recursion on iOS 18+.
+        let enableLocal = allowLocal && enableLocalIfPossible && !RGSimpleSettings.shared.translationBackendIsExternal
+        if viaText && (!enableLocal || fromLang == nil) {
+            return context.engine.messages.translateMessagesViaText(messagesDict: messageDictToTranslate, fromLang: fromLang, toLang: toLang, generateEntitiesFunction: { text in
+                generateTextEntities(text, enabledTypes: .all)
+            }, enableLocalIfPossible: enableLocal)
+            |> `catch` { _ -> Signal<Never, NoError> in
+                return .complete()
+            }
         } else {
-        if forQuickTranslate && messageIdsToTranslate.isEmpty { return .complete() } // Otherwise Telegram's API will return .never()
-        return context.engine.messages.translateMessages(messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, enableLocalIfPossible: enableLocalIfPossible)
-        |> `catch` { _ -> Signal<Never, NoError> in
-            return translateMessageIds(context: context, messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, viaText: true, forQuickTranslate: forQuickTranslate)
-        }
+            if forQuickTranslate && messageIdsToTranslate.isEmpty { return .complete() } // Otherwise Telegram's API will return .never()
+            return context.engine.messages.translateMessages(messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, enableLocalIfPossible: enableLocal)
+            |> `catch` { _ -> Signal<Never, NoError> in
+                return translateMessageIds(context: context, messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, viaText: true, forQuickTranslate: forQuickTranslate, allowLocal: false)
+            }
         }
     } |> switchToLatest
 }
@@ -447,7 +443,7 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
                                             count += 1
                                         }
                                     } else {
-                                        var text = String(message.text.prefix(256))
+                                        let mutableText = NSMutableString(string: String(message.text.prefix(256)))
                                         if var entities = message.textEntitiesAttribute?.entities.filter({ entity in
                                             switch entity.type {
                                             case .Pre, .Code, .Url, .Email, .Mention, .Hashtag, .BotCommand:
@@ -457,21 +453,17 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
                                             }
                                         }) {
                                             entities = entities.sorted(by: { $0.range.lowerBound > $1.range.lowerBound })
-                                            var ranges: [Range<String.Index>] = []
                                             for entity in entities {
-                                                if entity.range.lowerBound > text.count || entity.range.upperBound > text.count {
-                                                    continue
-                                                }
-                                                ranges.append(text.index(text.startIndex, offsetBy: entity.range.lowerBound) ..< text.index(text.startIndex, offsetBy: entity.range.upperBound))
-                                            }
-                                            for range in ranges {
-                                                if range.upperBound < text.endIndex {
-                                                    text.removeSubrange(range)
+                                                let lower = entity.range.lowerBound
+                                                let upper = entity.range.upperBound
+                                                if lower >= 0 && upper <= mutableText.length && upper > lower {
+                                                    mutableText.deleteCharacters(in: NSRange(location: lower, length: upper - lower))
                                                 }
                                             }
                                         }
+                                        let text = mutableText as String
                                         
-                                        if message.text.count < 10 {
+                                        if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 10 {
                                             continue
                                         }
                                         

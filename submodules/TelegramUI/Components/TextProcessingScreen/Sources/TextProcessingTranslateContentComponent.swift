@@ -306,6 +306,9 @@ final class TextProcessingTranslateContentComponent: Component {
                         component.externalState.isProcessing = false
                         if case .nonPremiumFlood = error {
                             component.externalState.nonPremiumFloodTriggered = true
+                        } else if component.externalState.result?.text == nil {
+                            // MARK: Regram — stop infinite shimmer and show an error message on translation/AI failure.
+                            component.externalState.result = (result.language, .plain(text: component.strings.Login_UnknownError, entities: []), [])
                         }
                         if !self.isUpdating {
                             self.state?.updated(transition: .spring(duration: 0.4))
