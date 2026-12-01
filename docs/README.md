@@ -1,6 +1,6 @@
 # 文档导航
 
-先阅读根目录的[中文 README](../README.md)／[English README](../README.en.md)。当前功能与流程按 **13.2 / b34666** 整理，构建要求以 [versions.json](../versions.json)、现行 BUILD 文件及根 README 为准。
+先阅读根目录的[中文 README](../README.md)／[English README](../README.en.md)。当前功能与流程按 **13.5 / b34667** 整理，构建要求以 [versions.json](../versions.json)、现行 BUILD 文件及根 README 为准。
 
 ## 功能与使用
 
@@ -51,6 +51,7 @@
 
 ## 构建与维护
 
+- [Telegram 13.5 上游同步](upstream-sync/13.5.md)：同步官方 Telegram 13.5（`4334a025cf` / b34667），适配 `PeerInfoData`/`PeerInfoPanes` 拆分、`NextUnseenMessage` 计数器、`ShareScreen`、`makePeerInfoController` 异步化、链上礼物与 `tinyasr` 设备端转录。
 - [相机、分组颜色与语音导入](camera-folder-colors-voice-import.md)：b34649 的相机异常边界、标签颜色持久化、本地音频作为语音草稿导入及发行包校验。
 
 - [b34648 底栏崩溃与原生媒体复查](crash-and-native-media-34648.md)：崩溃符号化、保留按钮回调的身份映射、新照片流程设置兼容及扩大回归范围。

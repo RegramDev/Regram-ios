@@ -43,8 +43,10 @@ typealias ListViewDisplayedItemRange = Int
 enum CoreListScrollTrace { static func log(_ text: String) {} }
 final class Settings { var mediaLoadingExperiment = false }
 enum RGSimpleSettings { static let shared = Settings() }
+final class ScrollEngine { var chainTopIsFinal = false }
 final class Backend {
     func traceLocation() -> String { "test" }
+    var scrollEngine: ScrollEngine? = ScrollEngine()
     var range = 0
     var displayedItemRange = 0
     var internalDisplayedItemRange: Int?
@@ -53,9 +55,11 @@ final class Backend {
     func immediateDisplayedItemRange() -> Int { range }
     UPDATE
 }
-struct Transition { let historyView: Int }
+struct OriginalView { let laterId: Int? = nil; let holeLater = false }
+struct HistoryViewStub { let version: Int; let originalView = OriginalView() }
+struct Transition { let historyView: HistoryViewStub }
 final class History {
-    var historyView = 0
+    var historyView = HistoryViewStub(version: 0)
     var canRead = true
     var processed: [(range: Int, version: Int)] = []
     let listView = Backend()
@@ -67,7 +71,7 @@ final class History {
     }
     func rgScheduleInlinePlaybackUpdate() {}
     func complete(version: Int) {
-        let strongSelf = self, transition = Transition(historyView: version)
+        let strongSelf = self, transition = Transition(historyView: HistoryViewStub(version: version))
         // Backends normally notify only when geometry changes. Publish the new history first,
         // as chatHistoryTransaction does, then invoke the actual production completion statements.
         listView.opaqueTransactionState = version

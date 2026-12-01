@@ -56,7 +56,6 @@ import Foundation
         expect(mixed.viewTracker.acknowledged == [blocked.id], "Only hidden mentions before the next visible destination are acknowledged")
         expect(mixed.postbox.storage.messages[blocked.id]!.tags.contains(.unseenPersonalMessage), "Regression fixture must retain tags while server acknowledgement is pending")
         expect(next(mixed) == [.result(visible.id)], "A second tap while offline must not get stuck on the pending hidden reply")
-        expect(mixed.bulkAcknowledgements == 0 && mixed.postbox.storage.summaryResets == 0, "Skipping filtered messages must not bulk-clear remaining visible mentions")
 
         let aiOnly = seed([blocked, visible, later])
         let aiResult = rgEarliestVisibleUnseenPersonalMentionMessage(account: aiOnly, peerId: peer, threadId: nil, isHidden: { _ in false }, preparedHidden: { .single(hidden($0)) }).values()
@@ -71,28 +70,28 @@ import Foundation
         let onlyHidden = seed(allHidden)
         expect(next(onlyHidden) == [.result(nil)], "All-filtered mentions finish navigation without an unreachable destination")
         expect(onlyHidden.viewTracker.acknowledged == Set(allHidden.map(\.id)), "All-filtered navigation schedules every individual acknowledgement")
-        expect(onlyHidden.bulkAcknowledgements == 0 && onlyHidden.postbox.storage.summaryResets == 0 && onlyHidden.postbox.storage.holeRemovals == 0, "Exhausting an ignored-id query must not reset summaries or remove tag holes")
 
         let topic = seed([currentTopic, otherTopic, message(3, hidden: false, threadId: 10)])
         expect(next(topic, threadId: 10) == [.result(message(3, threadId: 10).id)], "@ navigation must stay inside the requested topic")
         expect(topic.viewTracker.acknowledged == [currentTopic.id], "Another topic's hidden mention must remain unread")
 
-        let loading = seed([blocked])
-        loading.viewTracker.isLoading = true
-        expect(next(loading) == [.loading] && loading.viewTracker.acknowledged.isEmpty, "A loading lookup must not acknowledge an unverified message")
-        let invalidated = seed([Message(id: blocked.id, threadId: nil, timestamp: 2, flags: [.IsIncomingMask], tags: [.unseenPersonalMessage], attributes: [ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false), ChannelMessageStateVersionAttribute(pts: 5)], text: "blocked")])
-        invalidated.viewTracker.invalidatedPts = 10
-        expect(next(invalidated) == [.loading] && invalidated.viewTracker.acknowledged.isEmpty, "Preserve upstream channel-state validation before filtering")
-        let hole = seed([blocked, visible])
-        hole.viewTracker.fillHoleOnce = true
-        expect(next(hole) == [.result(visible.id)], "Filling a history hole must preserve ignored ids")
-        expect(hole.viewTracker.ignoredLookups.suffix(2).allSatisfy { $0 == [blocked.id] }, "A fill-hole retry must not start again from the filtered message")
+        let holeKey = MessageCounterKey(peerId: peer, threadId: nil, kind: .mention)
+        let stalledHole = seed([blocked])
+        stalledHole.postbox.storage.holesByKey[holeKey] = [1...1]
+        stalledHole.postbox.storage.fillClearsHoles = false
+        let stalledResults = next(stalledHole)
+        expect(!stalledResults.isEmpty && stalledResults.allSatisfy { $0 == .loading } && stalledHole.viewTracker.acknowledged.isEmpty, "A stalled counter hole fill must remain loading and not acknowledge unverified mentions")
+
+        let fillableHole = seed([blocked, visible])
+        fillableHole.postbox.storage.holesByKey[holeKey] = [1...1]
+        fillableHole.postbox.storage.fillClearsHoles = true
+        expect(next(fillableHole) == [.loading, .result(visible.id)], "Filling a counter hole must advance to the next visible mention while skipping filtered ones")
+        expect(fillableHole.viewTracker.acknowledged == [blocked.id] && fillableHole.postbox.storage.fillCount == 1, "Filled counter hole skips hidden mention after single fill")
 
         let ordinary = seed([visible])
         expect(next(ordinary) == [.result(visible.id)] && ordinary.viewTracker.acknowledged.isEmpty, "Visible mention navigation must keep its existing behavior")
-        let staleSummary = seed([message(1, tagged: false)])
-        expect(TelegramEngine(account: staleSummary).messages.earliestUnseenPersonalMentionMessage(peerId: peer, threadId: nil).values() == [.result(nil)], "An ordinary empty lookup still completes")
-        expect(staleSummary.bulkAcknowledgements == 1 && staleSummary.postbox.storage.summaryResets == 1, "Keep the existing unfiltered stale-summary repair")
-        print("Filtered mention checks passed: \(checks) assertions; read ranges, filtering, topics, pending/offline acknowledgements, multi-page navigation, loading/channel validation and hole retries")
+        let empty = seed([message(1, tagged: false)])
+        expect(TelegramEngine(account: empty).messages.earliestUnseenPersonalMentionMessage(peerId: peer, threadId: nil).values() == [.result(nil)], "An ordinary empty lookup still completes")
+        print("Filtered mention checks passed: \(checks) assertions; read ranges, filtering, topics, pending/offline acknowledgements, multi-page navigation and counter hole fills")
     }
 }

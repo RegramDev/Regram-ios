@@ -27,6 +27,8 @@ public class ChatMessagePaymentAlertController: AlertScreen {
     private let showBalance: Bool
     private let useLocalGiftBalance: Bool // MARK: Regram
     private let animateBalanceOverlay: Bool
+    /// Replaces the account's TON balance in the balance overlay, such as the built-in wallet's for an on-chain purchase.
+    private let tonBalance: Signal<Int64, NoError>?
     
     private var didUpdateCurrency = false
     
@@ -50,8 +52,10 @@ public class ChatMessagePaymentAlertController: AlertScreen {
         showBalance: Bool = true,
         useLocalGiftBalance: Bool = false, // MARK: Regram — only gift confirmations opt in.
         currencySignal: Signal<CurrencyAmount.Currency, NoError> = .single(.stars),
-        animateBalanceOverlay: Bool = true
+        animateBalanceOverlay: Bool = true,
+        tonBalance: Signal<Int64, NoError>? = nil
     ) {
+        self.tonBalance = tonBalance
         self.context = context
         self.presentationData = presentationData
         self.parentNavigationController = navigationController
@@ -172,6 +176,7 @@ public class ChatMessagePaymentAlertController: AlertScreen {
                         theme: self.presentationData.theme,
                         currency: currency,
                         useLocalGiftBalance: self.useLocalGiftBalance, // MARK: Regram
+                        tonBalance: self.tonBalance,
                         action: { [weak self] in
                             // MARK: Regram — this opt-in never changes other payment confirmation screens.
                             if let self, self.useLocalGiftBalance, rgLocalGiftsEnabled(context: context), let navigationController = self.parentNavigationController {

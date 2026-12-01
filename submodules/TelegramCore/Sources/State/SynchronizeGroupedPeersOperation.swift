@@ -22,6 +22,8 @@ func _internal_updatePeerGroupIdInteractively(transaction: Transaction, peerId: 
         // MARK: Regram — secret chats never sync folder placement to server, so do not leave them permanently pending.
         rgRememberChatListPlacement(transaction: transaction, peerId: peerId, group: groupId, interactive: peerId.namespace != Namespaces.Peer.SecretChat)
         transaction.updatePeerChatListInclusion(peerId, inclusion: updatedInclusion)
+        // A local move: a chat-list page requested before it writes no folder for the chat.
+        transaction.noteChatListFolderChange(peerId)
         if peerId.namespace != Namespaces.Peer.SecretChat {
             addSynchronizeGroupedPeersOperation(transaction: transaction, peerId: peerId, groupId: groupId)
         }

@@ -173,9 +173,9 @@ private func rgPeerSettingListController(context: AccountContext, titleKey: Stri
             }
             return
         }
-        if let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
+        context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
             pushControllerImpl?(controller)
-        }
+        })
     }, removePeer: { peerId in
         removePeerId(peerId.toInt64())
         statePromise.set(peerIds())

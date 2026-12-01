@@ -15,7 +15,7 @@ def between(source, start, end):
 
 
 screen = (PEER_INFO / 'PeerInfoScreen.swift').read_text()
-data = (PEER_INFO / 'PeerInfoData.swift').read_text()
+data = (ROOT / 'submodules/TelegramUI/Components/PeerInfo/PeerInfoData/Sources/PeerInfoData.swift').read_text()
 items = (PEER_INFO / 'PeerInfoSettingsItems.swift').read_text()
 access = (ROOT / 'submodules/AccountContext/Sources/AccountContext.swift').read_text()
 device = (ROOT / 'submodules/DeviceAccess/Sources/DeviceAccess.swift').read_text()

@@ -12,6 +12,7 @@ import MultilineTextWithEntitiesComponent
 import TextFormat
 import TelegramStringFormatting
 import Markdown
+import GiftViewScreen
 
 final class BalanceComponent: Component {
     private let context: AccountContext
@@ -76,16 +77,16 @@ final class BalanceComponent: Component {
             self.componentState = state
             
             if self.balanceDisposable == nil {
-                if let starsContext = component.context.starsContext, let tonContext = component.context.tonContext {
+                if let starsContext = component.context.starsContext {
                     self.balanceDisposable = combineLatest(queue: Queue.mainQueue(),
                         rgGiftStarsBalance(context: component.context, source: starsContext.state), // MARK: Regram
-                        rgGiftTonBalance(context: component.context, source: tonContext.state) // MARK: Regram
-                    ).start(next: { [weak self] starsState, tonState in
+                        rgGiftTonBalance(context: component.context, grams: giftGramsBalance(context: component.context)) // MARK: Regram
+                    ).start(next: { [weak self] starsState, gramsBalance in
                         guard let self else {
                             return
                         }
                         self.starsBalance = starsState.value // MARK: Regram
-                        self.tonBalance = tonState.value // MARK: Regram
+                        self.tonBalance = gramsBalance // MARK: Regram
                         if !self.isUpdating {
                             self.componentState?.updated()
                         }

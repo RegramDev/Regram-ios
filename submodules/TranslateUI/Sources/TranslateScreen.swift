@@ -26,17 +26,21 @@ public func presentTranslateScreen(
     display: (ViewController) -> Void
 ) {
     let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
-    var useSystemTranslation = RGSimpleSettings.shared.translationBackendEnum == .system
-    if !RGSimpleSettings.shared.translationBackendIsExternal {
-        switch translationConfiguration.manual {
-        case .system:
-            if #available(iOS 18.0, *) {
+    var useSystemTranslation = false
+    #if !targetEnvironment(macCatalyst)   // the system Translate sheet (translationPresentation) is unavailable in Mac Catalyst
+    if #available(iOS 18.0, *) {
+        if RGSimpleSettings.shared.translationBackendEnum == .system { // MARK: Regram
+            useSystemTranslation = true
+        } else if !RGSimpleSettings.shared.translationBackendIsExternal {
+            switch translationConfiguration.manual {
+            case .system:
                 useSystemTranslation = true
+            default:
+                break
             }
-        default:
-            break
         }
     }
+    #endif
     
     if useSystemTranslation {
         presentSystemTranslateScreen(context: context, text: text, wasDismissed: wasDismissed)
@@ -46,6 +50,7 @@ public func presentTranslateScreen(
 }
 
 private func presentSystemTranslateScreen(context: AccountContext, text: String, wasDismissed: (() -> Void)? = nil) {
+    #if !targetEnvironment(macCatalyst)
     if #available(iOS 18.0, *), var presenter = context.sharedContext.mainWindow?.viewController?.view.window?.rootViewController {
         // MARK: Regram — selected text can come from a sheet presented over the chat.
         while let next = presenter.presentedViewController { presenter = next }
@@ -73,8 +78,10 @@ private func presentSystemTranslateScreen(context: AccountContext, text: String,
     } else {
         wasDismissed?()
     }
+    #endif
 }
 
+#if !targetEnvironment(macCatalyst)
 @available(iOS 18.0, *)
 struct TranslateScreenHostingView: View {
     @State var presented = true
@@ -99,3 +106,4 @@ struct TranslateScreenHostingView: View {
             }
     }
 }
+#endif

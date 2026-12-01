@@ -37,12 +37,103 @@ Postbox with networking off. It exists so an agent can drive composer operation 
 surface and turn each defect into a regression test, without a login and without touching the
 logged-in Telegram on K3.
 
-Its own [`CLAUDE.md`](Tests/ComposerHarness/CLAUDE.md) is the operating manual (build/test/run,
-the scenario registry, the model-dump contract, which test tier a regression belongs in, and the
-simulator-driving hazards).
-Two things to know before using it: **height and inset findings are provisional** (the harness has
-no `ChatControllerNode` keyboard machinery), and **unprovided app-context members trap and name
-themselves** rather than returning a plausible constant.
+- **Embedded watch app** (`--embedWatchApp`): `Telegram/CLAUDE.md`. `Telegram/WatchApp/` is a synced snapshot of
+  `~/build/tgwatch`: never hand-edit it.
+- **InputDec engine and kernel**: this repo owns `RichTextEditor/Sources/RichTextInputDecUpstream/` and
+  `RichTextInputDecObjC/` (edit them here; their own tests are in `RichTextEditor/Host/Engine/`). Guides there and in
+  `Sources/RichTextEngineEditor/` (the "Input V3" editor) and `Sources/RichTextEditorUIKit/InputBackend/`.
+- **TelegramApi** (generated from `swift_scheme.tl`): `submodules/TelegramApi/CLAUDE.md`. Only TelegramCore may
+  `import TelegramApi`; elsewhere it would still compile. The news feed, agent, bot profile widget and page block group
+  APIs sit behind `#if` conditions there ("Parking an API"): at layer 236 the news feed and the bot profile widget are on,
+  the agent and page block groups parked (the server's schema of 2026-11-30, later); News, an agent bot's provider rows
+  and model chip, and a bot's widget page follow them.
+- **Chat history list, send animation, a non-contact's unaccepted chat**: `submodules/TelegramUI/Sources/CLAUDE.md`;
+  the CoreList backend: `submodules/TelegramUI/Components/CoreList/CLAUDE.md`,
+  [`docs/chat/corelist-chat-history-backend.md`](docs/chat/corelist-chat-history-backend.md).
+- **News tab** (its CoreList feeds and header, Compact / Expanded posts):
+  `submodules/TelegramUI/Components/News/CLAUDE.md`.
+- **Opening chats, history fills** (holes, poll gate, forum topics and skeletons, News feed opens, non-member read
+  state): `submodules/TelegramCore/Sources/State/CLAUDE.md`; a post's comments:
+  `submodules/TelegramCore/Sources/TelegramEngine/Messages/CLAUDE.md`.
+- **Account state sync** (`AccountStateManager`, `Sources/State/Sync/`: updates, getDifference, the
+  `differenceTooLong` reset, history fills confirming stored messages; `Tests/StateSync`): the same
+  `submodules/TelegramCore/Sources/State/CLAUDE.md`, and the map [`docs/state-sync.md`](docs/state-sync.md). **The
+  rule is that nothing in it gives up on an error** (logout aside; the guide names today's exceptions), and the
+  notification extension never resets the account.
+- **Lean sync core** (Lean 4 compiled to C and linked into TelegramCore; its proofs, bindings generator, stdlib
+  shaker and vendored runtime): `submodules/TelegramCore/SyncCore/CLAUDE.md`; the design is
+  [`docs/superpowers/specs/2026-10-26-lean-sync-core-design.md`](docs/superpowers/specs/2026-10-26-lean-sync-core-design.md).
+  Every app build checks its proofs and its size budget; the first build downloads the pinned Lean release (562 MB).
+- **Rich-text messages, InstantPage V2**: `submodules/InstantPageUI/CLAUDE.md`,
+  [`docs/instantpage-richtext.md`](docs/instantpage-richtext.md).
+- **Message widgets** (incl. `ChatMessageWidgetBubbleContentNode`):
+  `submodules/TelegramUI/Components/MessageWidget/CLAUDE.md`,
+  [`docs/message-widgets-native-runtime.md`](docs/message-widgets-native-runtime.md),
+  [`Tests/WidgetHarness/CLAUDE.md`](Tests/WidgetHarness/CLAUDE.md). `build-system/Make/QuickJSImportCheck.py` (every
+  `Make.py build`/`test`) confines QuickJS to the widget runtime's backend (`WidgetRuntime/Sources/Engine/QuickJS/`).
+- **Audio session** (`ManagedAudioSession`: the concurrent session, the default, and the stack it replaced, which
+  Debug Settings ▸ "Concurrent Audio Session [Restart App]" or the server's killswitch bring back; the shared route
+  code, the restart after CallKit): `submodules/TelegramAudio/CLAUDE.md`.
+- **Native HLS player** (incl. `TelegramUniversalVideoContent/Sources/HLSNative/`): `submodules/HLSPlayback/CLAUDE.md`.
+- **Broadcast playback** (group-call broadcast, played by the app since it left tgcalls: the controller and its lab):
+  `submodules/BroadcastPlayback/CLAUDE.md`; the app-side player's listener platform inside the group call context:
+  `submodules/TelegramVoip/CLAUDE.md`.
+- **Broadcast audio core** (the C++ player that replaces a call's playout with broadcast audio, and the shared call
+  audio device's mixer): `submodules/TgVoipWebrtc/BroadcastAudio/CLAUDE.md`.
+- **Broadcast decoders** (part headers, listener audio and video decoding for the app-side broadcast player):
+  `submodules/TgVoipWebrtc/BroadcastMedia/CLAUDE.md`.
+- **Broadcast runner** (the new player in the tgcalls testbench): `Tests/BroadcastRunner/CLAUDE.md`.
+- **Rust MTProto engine**: `submodules/MTProtoRustEngine/CLAUDE.md`. **A false logout is the worst outcome there is**:
+  read it before touching logout, permanent-key or authorization code in TelegramCore, MtProtoKit or the engine, and
+  never loosen the gates it lists.
+- **Network telemetry**: `submodules/TelegramCore/Sources/Network/CLAUDE.md`. **WEB proxy carrier**:
+  `submodules/WebProxyTransport/CLAUDE.md`.
+- **Postbox** (`SqliteValueBox` self-heal, shared-media tombstones): `submodules/Postbox/CLAUDE.md`. Upgrading
+  SQLCipher / FFmpeg: `submodules/sqlcipher/CLAUDE.md`, `submodules/ffmpeg/CLAUDE.md`.
+- **CI VMs, CI compiler-crash repro**: `build-system/Make/CLAUDE.md`; xctestrunner patch: `build-system/bazel-patches/`.
+- **Composer harness** (`Tests/ComposerHarness`, a loginless app hosting the real chat composer, for regression
+  tests): [`Tests/ComposerHarness/CLAUDE.md`](Tests/ComposerHarness/CLAUDE.md).
+- **MediaGrid** (`submodules/TelegramUI/Components/MediaGrid`, the layer-based photo grid on CoreList's scroll engine,
+  with its demo app): `submodules/TelegramUI/Components/MediaGrid/CLAUDE.md`.
+- **Framework export lists** (`TelegramUIFramework`, `TelegramCoreFramework` and `WidgetRuntimeFramework` export only
+  what their clients use, in release builds only): `Telegram/CLAUDE.md`. A new extension, app library or framework
+  must be added to the rule's lists or the *release* link fails; nothing may look up the app's own symbols by name at
+  runtime (`dlsym`).
+- **Screen sharing in calls** (ScreenCaptureKit on iOS 27, ReplayKit before; device-only framework, weakly linked):
+  `submodules/TelegramCallsUI/CLAUDE.md`. So are **group call captions**, the UI only so far (scripted text in a debug
+  build launched with `TG_GROUP_CALL_CAPTIONS_SCRIPTED=1`).
+- **Photo picker grid (MediaGrid v2)**: the layer grid `submodules/TelegramUI/Components/MediaGrid/CLAUDE.md` (its
+  PhotoKit stack `MediaGridPhotoLibrary` is described there too); the picker seam and killswitch
+  `submodules/MediaPickerUI/CLAUDE.md`.
+- **Chat list v2** (`ChatListV2Screen` on CoreList, hosting the old screen's rows; the server killswitch, the Debug
+  Settings opt-out and the launch latch): `submodules/TelegramUI/Components/ChatList/ChatListV2Screen/CLAUDE.md`. **The
+  default since 2026-11-25**: the server's `ios_killswitch_disable_chat_list_v2` (any value) keeps the old screen for
+  everybody, Debug Settings ▸ "Chat list: legacy screen [Restart App]" for one device.
+- **Profile v2's page scroll** (on CoreList's engine: the pull as its drag mapping, the release rule, the tab
+  hand-over): `submodules/TelegramUI/Components/PeerInfo/ProfileScreen/CLAUDE.md`. Profile v2 is off by default: Debug
+  Settings ▸ "Profile v2" turns it on (a bot whose profile is its widget page always opens on it).
+- **Settings v2** (the Settings tab on profile v2's page core, its flag, killswitch and launch latch, what it shares
+  with profile v2): `submodules/TelegramUI/Components/PeerInfo/ProfileScreen/CLAUDE.md` ("Settings v2"). Off by
+  default: Debug Settings ▸ "Settings v2 [Restart App]".
+- **Profile Media tab on MediaGrid** (levels 3/5/15, sparse history holes, killswitch):
+  `submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/CLAUDE.md`.
+- **Theme settings and the bubble-free mode** (what older builds read, the per-mode accessors):
+  `submodules/TelegramUIPreferences/CLAUDE.md`.
+- **On-device speech** (dictation and voice-message transcription, aligned with the integration guide
+  `docs/superpowers/specs/2026-11-17-speech-on-device-guide.md` and being aligned with its successor of 2026-11-24,
+  `docs/superpowers/specs/2026-11-24-speech-guide-v2-alignment-design.md`: tinyasr for the languages the server's packs list,
+  tinylid's verdicts and routes, Settings ▸ Data and Storage ▸ Transcription; the models download from
+  `messages.getTranscriptionModels` on use):
+  `submodules/TelegramUI/Components/Chat/ChatInputDictationEngine/CLAUDE.md`, the libraries' `third-party/tinyasr/` and
+  `third-party/tinylid/`.
+- **Chat companion** (Utyan in private chats, its behavior, renderer and asset exporter; off since 2026-11-19, its
+  resources not shipped): `submodules/TelegramUI/Components/Chat/ChatCompanion/CLAUDE.md`.
+- **Story captions** (word-timed subtitles in stories: asset-time timings, one renderer for preview and export, the
+  transcription job, the DEBUG fixture): `submodules/TelegramUI/Components/MediaEditor/CLAUDE.md`.
+- **Smaller ones**: links with a login part (`submodules/UrlWhitelist/`), the code-block highlighter's recursion bound
+  (`third-party/libprisma/`), an Apple Metal binary-archive bug (`submodules/MetalEngine/`), wallpaper soft light
+  (`submodules/GradientBackground/`), app-side tests ([`docs/app-unit-tests.md`](docs/app-unit-tests.md)), VoiceOver
+  screen status and how to check a screen ([`docs/accessibility/voiceover-inventory.md`](docs/accessibility/voiceover-inventory.md)).
 
 ## Embedded watch app (`Telegram/WatchApp`)
 

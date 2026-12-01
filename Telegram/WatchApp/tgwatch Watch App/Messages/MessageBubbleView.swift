@@ -29,7 +29,15 @@ struct MessageBubbleView: View {
                         .padding(.leading, 8)
                     //
                 }
-                if let sticker = bubble.sticker {
+                if let label = bubble.phoneOnlyLabel {
+                    UnsupportedBubbleView(
+                        isOutgoing: bubble.isOutgoing,
+                        replyHeader: bubble.replyHeader,
+                        text: label,
+                        // The sender cannot open their own view-once media anywhere.
+                        detail: bubble.isOutgoing ? nil : "Can only be opened on your phone"
+                    )
+                } else if let sticker = bubble.sticker {
                     StickerBubbleView(
                         sticker: sticker,
                         senderName: bubble.senderName,
@@ -125,16 +133,19 @@ struct MessageBubbleView: View {
     }
 
     private var textBubbleContent: some View {
-        VStack(alignment: bubble.isOutgoing ? .trailing : .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             if let header = bubble.replyHeader {
                 ReplyHeaderView(header: header, style: BubbleStyle.resolve(isOutgoing: bubble.isOutgoing))
             }
             Text(bubble.body)
-                .font(.caption)
+                .font(BubbleShape.textFont)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, bubble.replyHeader == nil ? 0 : 3)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        // Design metrics: 11pt side bearing, 5pt above/below the text. With a quote the
+        // inset is an even 8 on every side so the quote block sits evenly in the bubble.
+        .padding(.horizontal, bubble.replyHeader == nil ? 11 : 8)
+        .padding(.vertical, bubble.replyHeader == nil ? 5 : 8)
         .frame(minWidth: BubbleShape.minSize, minHeight: BubbleShape.minSize)
         .background(
             RoundedRectangle(cornerRadius: BubbleShape.cornerRadius)

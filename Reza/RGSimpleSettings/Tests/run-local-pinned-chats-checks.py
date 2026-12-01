@@ -162,6 +162,6 @@ with tempfile.TemporaryDirectory(prefix='regram-local-pins-') as directory:
 if not args.baseline:
     reset = (ROOT / 'submodules/TelegramCore/Sources/State/ResetState.swift').read_text()
     assert reset.index('rgPrepareLocalPinnedChatsForStateReset(') < reset.index('transaction.updatePeerChatListInclusion(peerId, inclusion: .notIncluded)')
-    assert 'groupId: .root, itemIds: replacePinnedItemIds.map(PinnedItemId.peer), restoringState: true)' in reset
+    assert 'groupId: .root, server: replacePinnedItemIds.map(PinnedItemId.peer), local: localPinnedItemIds, since: fetched.pinnedWriteMark, accountPeerId: accountPeerId, restoringState: true)' in reset
     assert 'groupId: .group(1), itemIds: transaction.getPinnedItemIds(groupId: .group(1)), restoringState: true)' in reset
     print('Reset integration passed: snapshot before invalidation, ordinary-list and archive restoration.')
