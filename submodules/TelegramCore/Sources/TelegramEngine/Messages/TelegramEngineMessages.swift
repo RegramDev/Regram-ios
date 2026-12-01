@@ -2162,11 +2162,21 @@ public extension TelegramEngine {
             return _internal_installAIMessageStyle(account: self.account, style: style)
         }
         
-        // MARK: Regram — route plain-text translation in the new processing sheet to the chosen backend.
+        // MARK: Regram — route plain/rich translation in the processing sheet to the chosen backend without leaking to Telegram cloud.
         public func composeAIMessage(text: ComposedRichMessage, mode: TelegramComposeAIMessageMode, sourceMessageId: EngineMessage.Id? = nil) -> Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> {
             let request = _internal_composeAIMessage(account: self.account, text: text, mode: mode)
-            if case let .translate(toLanguage, emojify, style) = mode, case let .plain(value, entities) = text {
+            if case let .translate(toLanguage, emojify, style) = mode {
                 let external = RGSimpleSettings.shared.translationBackendIsExternal
+                let plainTextAndEntities: (String, [MessageTextEntity])?
+                switch text {
+                case let .plain(value, entities):
+                    plainTextAndEntities = (value, entities)
+                case let .rich(instantPage) where external:
+                    plainTextAndEntities = (instantPage.plainText, [])
+                default:
+                    plainTextAndEntities = nil
+                }
+                guard let (value, entities) = plainTextAndEntities else { return request }
                 let canFallback: Bool
                 if case .neutral = style, !emojify, toLanguage == "zh-hans" || toLanguage == "zh-hant" {
                     canFallback = true
@@ -2404,7 +2414,7 @@ func rgTranslationPlan(_ text: String, entities: [MessageTextEntity]) -> (RGTran
     }
     let protectedIds = Set(preserved.enumerated().compactMap { index, entity -> Int? in
         switch entity.type {
-        case .Url, .TextUrl, .Email, .Code, .Pre, .Mention, .TextMention, .Hashtag, .BotCommand, .CustomEmoji, .PhoneNumber, .BankCard, .TonAddress, .FormattedDate: return index
+        case .Url, .Email, .Code, .Pre, .Mention, .TextMention, .Hashtag, .BotCommand, .CustomEmoji, .PhoneNumber, .BankCard, .TonAddress, .FormattedDate: return index
         default: return nil
         }
     })
@@ -2412,6 +2422,58 @@ func rgTranslationPlan(_ text: String, entities: [MessageTextEntity]) -> (RGTran
         RGTranslationLinkPlan.ProtectedRange(range: NSRange(location: entity.range.lowerBound, length: entity.range.count), id: index)
     }, protectedIds: protectedIds)
     return (plan, preserved)
+}
+
+private func rgRunBoundedSignals<T, E>(_ signals: [Signal<T, E>], maxConcurrent: Int = 3) -> Signal<[T], E> {
+    if signals.isEmpty {
+        return .single([])
+    }
+    return Signal { subscriber in
+        let queue = Queue(name: "reza.translate-bounded")
+        let disposables = DisposableSet()
+        let limit = max(1, maxConcurrent)
+        var results = Array<T?>(repeating: nil, count: signals.count)
+        var nextIndex = 0
+        var completedCount = 0
+        var finished = false
+
+        func launchNext() {
+            while !finished && nextIndex < signals.count && (nextIndex - completedCount) < limit {
+                let index = nextIndex
+                nextIndex += 1
+                let d = MetaDisposable()
+                disposables.add(d)
+                d.set((signals[index] |> take(1) |> deliverOn(queue)).start(next: { value in
+                    guard !finished else { return }
+                    results[index] = value
+                    completedCount += 1
+                    if completedCount == signals.count {
+                        finished = true
+                        subscriber.putNext(results.compactMap { $0 })
+                        subscriber.putCompletion()
+                    } else {
+                        launchNext()
+                    }
+                }, error: { error in
+                    guard !finished else { return }
+                    finished = true
+                    disposables.dispose()
+                    subscriber.putError(error)
+                }))
+            }
+        }
+
+        queue.async {
+            launchNext()
+        }
+
+        return ActionDisposable {
+            queue.async {
+                finished = true
+                disposables.dispose()
+            }
+        }
+    }
 }
 
 func rgExternalTranslateWithLinks(_ text: String, entities: [MessageTextEntity], toLang: String, fromLang: String? = nil, context: [String] = []) -> Signal<(String, [MessageTextEntity]), TranslateFetchError> {
@@ -2424,7 +2486,7 @@ func rgExternalTranslateWithLinks(_ text: String, entities: [MessageTextEntity],
         return rgExternalTranslate(core, toLang, fromLang: fromLang, context: context) |> map { leading + $0 + trailing }
     }
     if signals.isEmpty { return .single((text, [])) }
-    return combineLatest(signals) |> map { values in
+    return rgRunBoundedSignals(signals, maxConcurrent: 3) |> map { values in
         let restored = plan.restore(translations: values)
         return (restored.text, restored.ranges.map { protected in
             MessageTextEntity(range: protected.range.location..<NSMaxRange(protected.range), type: preserved[protected.id].type)

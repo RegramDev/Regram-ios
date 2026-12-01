@@ -13,7 +13,6 @@ import ChatContextQuery
 import ChatTextInputPanelNode
 // MARK: Regram
 import RGLinkMetadata
-import RGSimpleSettings
 
 func serviceTasksForChatPresentationIntefaceState(context: AccountContext, chatPresentationInterfaceState: ChatPresentationInterfaceState, updateState: @escaping ((ChatPresentationInterfaceState) -> ChatPresentationInterfaceState) -> Void) -> [AnyHashable: () -> Disposable] {
     // Read the STRUCTURAL model, not the derived `inputText`: the flat projection drops whole blocks
@@ -89,8 +88,10 @@ func inputContextQueriesForChatPresentationIntefaceState(_ chatPresentationInter
         }
     }
     // MARK: Regram — Query a configured inline bot for recognized links while
-    // keeping the URL itself in the compose field.
-    if RGSimpleSettings.shared.autoInlineBotEnabled, !result.contains(where: { $0.kind == .contextRequest }) {
+    // keeping the URL itself in the compose field (excluding secret chats).
+    if RGSimpleSettings.shared.autoInlineBotEnabled,
+       chatPresentationInterfaceState.chatLocation.peerId?.namespace != Namespaces.Peer.SecretChat,
+       !result.contains(where: { $0.kind == .contextRequest }) {
         if let text = rgInlineBotQueryText(inputState.inputText.string), let rule = RGLinkMetadata.shared.inlineBot(for: text) {
             result.append(.contextRequest(addressName: rule.username, query: text))
         }

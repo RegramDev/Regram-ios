@@ -61,6 +61,18 @@ public struct RGLLMTranslationConfiguration {
     }
 
     public var modelsURL: URL? {
+        if self.baseURL.isEmpty,
+           let endpointURL = URL(string: self.endpoint),
+           let scheme = endpointURL.scheme?.lowercased(), (scheme == "http" || scheme == "https"),
+           let host = endpointURL.host {
+            var origin = URLComponents()
+            origin.scheme = scheme
+            origin.host = host
+            origin.port = endpointURL.port
+            if let originString = origin.url?.absoluteString {
+                return rgLLMURL(baseURLString: originString, endpoint: self.format.defaultModelsEndpoint, defaultBaseURL: originString, defaultEndpoint: self.format.defaultModelsEndpoint)
+            }
+        }
         return rgLLMURL(baseURLString: self.baseURL, endpoint: self.format.defaultModelsEndpoint, defaultBaseURL: self.format.defaultBaseURL, defaultEndpoint: self.format.defaultModelsEndpoint)
     }
 }
@@ -116,7 +128,9 @@ private func rgLLMURL(baseURLString: String, endpoint: String, defaultBaseURL: S
     }
 
     components.percentEncodedPath = basePath + endpointPath
-    components.percentEncodedQuery = endpointComponents.percentEncodedQuery
+    if let endpointQuery = endpointComponents.percentEncodedQuery {
+        components.percentEncodedQuery = endpointQuery
+    }
     components.fragment = nil
     return components.url
 }

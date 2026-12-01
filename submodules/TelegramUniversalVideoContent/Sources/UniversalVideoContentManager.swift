@@ -267,7 +267,7 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
             } else {
                 initiatedCreation = true
                 holder = UniversalVideoContentHolder(content: content, contentNode: create(), statusUpdated: { [weak self] value in
-                    if let strongSelf = self {
+                    if let strongSelf = self, strongSelf.holders[content.id] != nil {
                         if let current = strongSelf.holderCallbacks[content.id] {
                             for subscriber in current.status.copyItems() {
                                 subscriber(value)
@@ -275,7 +275,7 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
                         }
                     }
                 }, bufferingStatusUpdated: { [weak self] value in
-                    if let strongSelf = self {
+                    if let strongSelf = self, strongSelf.holders[content.id] != nil {
                         if let current = strongSelf.holderCallbacks[content.id] {
                             for subscriber in current.bufferingStatus.copyItems() {
                                 subscriber(value)
@@ -283,7 +283,7 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
                         }
                     }
                 }, playbackCompleted: { [weak self] in
-                    if let strongSelf = self {
+                    if let strongSelf = self, strongSelf.holders[content.id] != nil {
                         if let current = strongSelf.holderCallbacks[content.id] {
                             for subscriber in current.playbackCompleted.copyItems() {
                                 subscriber()
@@ -291,7 +291,7 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
                         }
                     }
                 }, isNativePictureInPictureActiveUpdated: { [weak self] value in
-                    if let strongSelf = self {
+                    if let strongSelf = self, strongSelf.holders[content.id] != nil {
                         if let current = strongSelf.holderCallbacks[content.id] {
                             for subscriber in current.isNativePictureInPictureActive.copyItems() {
                                 subscriber(value)

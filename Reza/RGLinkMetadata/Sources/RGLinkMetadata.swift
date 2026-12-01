@@ -38,15 +38,60 @@ public final class RGLinkMetadata {
     private static let updateKey = "rg.linkMetadata.updatedAt.v1"
     private static let ttl: TimeInterval = 15.0 * 60.0
 
+    private struct CompiledPageDomain {
+        let domainLowercased: String
+        let preservesQueryOrFragment: Bool
+        let rules: [(regex: NSRegularExpression, replace: String)]
+    }
+
+    private struct CompiledInlineBotRule {
+        let rule: RGInlineBotRule
+        let regexes: [NSRegularExpression]
+    }
+
     private let lock = NSLock()
     private var pagePreviewDomains: [RGPagePreviewDomain]
+    private var compiledPageDomains: [String: CompiledPageDomain]
     private var inlineRules: [RGInlineBotRule]
+    private var compiledInlineRules: [CompiledInlineBotRule]
     private var refreshDisposable: MetaDisposable?
 
     private init() {
         let cached = Self.decodeMessages(UserDefaults.standard.stringArray(forKey: Self.cacheKey) ?? [])
-        self.pagePreviewDomains = Self.mergedWithDefaults(cached.pages)
-        self.inlineRules = cached.inline.isEmpty ? Self.defaultInlineBotRules : cached.inline
+        let pages = Self.mergedWithDefaults(cached.pages)
+        let inline = cached.inline.isEmpty ? Self.defaultInlineBotRules : cached.inline
+        self.pagePreviewDomains = pages
+        self.compiledPageDomains = Self.compilePageDomains(pages)
+        self.inlineRules = inline
+        self.compiledInlineRules = Self.compileInlineRules(inline)
+    }
+
+    private static func compilePageDomains(_ domains: [RGPagePreviewDomain]) -> [String: CompiledPageDomain] {
+        var map: [String: CompiledPageDomain] = [:]
+        for item in domains {
+            let key = item.domain.lowercased()
+            if map[key] != nil { continue }
+            var compiled: [(NSRegularExpression, String)] = []
+            var needsQueryOrFragment = false
+            for rule in item.rules {
+                guard let expression = try? NSRegularExpression(pattern: rule.regex) else { continue }
+                if rule.regex.contains("?") || rule.regex.contains("#") {
+                    needsQueryOrFragment = true
+                }
+                compiled.append((expression, rule.replace))
+            }
+            if !compiled.isEmpty {
+                map[key] = CompiledPageDomain(domainLowercased: key, preservesQueryOrFragment: needsQueryOrFragment, rules: compiled)
+            }
+        }
+        return map
+    }
+
+    private static func compileInlineRules(_ rules: [RGInlineBotRule]) -> [CompiledInlineBotRule] {
+        return rules.compactMap { item in
+            let regexes = item.rules.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+            return regexes.isEmpty ? nil : CompiledInlineBotRule(rule: item, regexes: regexes)
+        }
     }
 
     public func previewUrl(_ value: String) -> String {
@@ -62,26 +107,30 @@ public final class RGLinkMetadata {
             if hasOverride { return RGLinkPreviewRules.repair(value) }
         }
         let parsedValue = value.range(of: "://") == nil ? "https://\(value)" : value
-        guard var components = URLComponents(string: parsedValue), components.scheme?.lowercased() == "https", let host = components.host?.lowercased() else {
+        guard var components = URLComponents(string: parsedValue),
+              let scheme = components.scheme?.lowercased(), (scheme == "https" || scheme == "http"),
+              let host = components.host?.lowercased() else {
             return value
         }
-        components.query = nil
-        components.fragment = nil
+        if scheme == "http" {
+            components.scheme = "https"
+        }
+        self.lock.lock()
+        let domain = self.compiledPageDomains[host]
+        self.lock.unlock()
+        guard let domain else {
+            return RGLinkPreviewRules.repair(value)
+        }
+        if !domain.preservesQueryOrFragment {
+            components.query = nil
+            components.fragment = nil
+        }
         guard let sanitizedValue = components.string else {
             return value
         }
-        self.lock.lock()
-        let domains = self.pagePreviewDomains
-        self.lock.unlock()
-        guard let domain = domains.first(where: { item in
-            return item.domain.lowercased() == host
-        }) else {
-            return RGLinkPreviewRules.repair(value)
-        }
         var result = sanitizedValue
         for rule in domain.rules {
-            guard let expression = try? NSRegularExpression(pattern: rule.regex) else { continue }
-            result = expression.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: rule.replace)
+            result = rule.regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: rule.replace)
         }
         guard result != sanitizedValue, let resultComponents = URLComponents(string: result), resultComponents.scheme?.lowercased() == "https", resultComponents.host != nil, resultComponents.user == nil, resultComponents.password == nil else {
             return value
@@ -97,10 +146,14 @@ public final class RGLinkMetadata {
     }
 
     public func inlineBot(for text: String) -> RGInlineBotRule? {
-        for item in self.currentInlineBotRules() {
-            for pattern in item.rules {
-                if let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]), expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
-                    return item
+        self.lock.lock()
+        let compiled = self.compiledInlineRules
+        self.lock.unlock()
+        let range = NSRange(text.startIndex..., in: text)
+        for item in compiled {
+            for expression in item.regexes {
+                if expression.firstMatch(in: text, range: range) != nil {
+                    return item.rule
                 }
             }
         }
@@ -134,8 +187,15 @@ public final class RGLinkMetadata {
             let decoded = Self.decodeMessages(messages)
             guard !decoded.pages.isEmpty || !decoded.inline.isEmpty else { return }
             self.lock.lock()
-            if !decoded.pages.isEmpty { self.pagePreviewDomains = Self.mergedWithDefaults(decoded.pages) }
-            if !decoded.inline.isEmpty { self.inlineRules = decoded.inline }
+            if !decoded.pages.isEmpty {
+                let merged = Self.mergedWithDefaults(decoded.pages)
+                self.pagePreviewDomains = merged
+                self.compiledPageDomains = Self.compilePageDomains(merged)
+            }
+            if !decoded.inline.isEmpty {
+                self.inlineRules = decoded.inline
+                self.compiledInlineRules = Self.compileInlineRules(decoded.inline)
+            }
             self.lock.unlock()
             UserDefaults.standard.set(messages, forKey: Self.cacheKey)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.updateKey)
@@ -163,10 +223,23 @@ public final class RGLinkMetadata {
             if message.hasPrefix("#pagepreview"), let data = String(message.dropFirst("#pagepreview".count)).data(using: .utf8), let payload = try? decoder.decode(PagePreviewPayload.self, from: data) {
                 pages.append(contentsOf: payload.domains.filter(Self.isValidPagePreviewDomain))
             } else if message.hasPrefix("#inlinebot"), let data = String(message.dropFirst("#inlinebot".count)).data(using: .utf8), let payload = try? decoder.decode(InlineBotPayload.self, from: data) {
-                inline.append(contentsOf: payload.data)
+                inline.append(contentsOf: payload.data.filter(Self.isValidInlineBotRule))
             }
         }
         return (pages, inline)
+    }
+
+    private static func isValidInlineBotRule(_ item: RGInlineBotRule) -> Bool {
+        let username = item.username
+        guard username.count >= 4, username.count <= 32,
+              username.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "_" }),
+              !item.rules.isEmpty, item.rules.count <= 32 else {
+            return false
+        }
+        return item.rules.allSatisfy { pattern in
+            guard !pattern.isEmpty, pattern.count <= 512 else { return false }
+            return (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])) != nil
+        }
     }
 
     private static func isValidPagePreviewDomain(_ item: RGPagePreviewDomain) -> Bool {

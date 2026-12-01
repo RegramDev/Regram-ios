@@ -300,6 +300,8 @@ private final class NativeVideoContentNode: ASDisplayNode, UniversalVideoContent
         if suspended {
             self.pause()
             self.fetchDisposable.set(nil)
+            self.rgHasStreamingPriority = false
+            self.rgStreamingPriority.set(nil)
         }
     }
     private let postbox: Postbox

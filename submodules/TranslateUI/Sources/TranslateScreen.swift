@@ -27,29 +27,35 @@ public func presentTranslateScreen(
 ) {
     let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
     var useSystemTranslation = RGSimpleSettings.shared.translationBackendEnum == .system
-    switch translationConfiguration.manual {
-    case .system:
-        if #available(iOS 18.0, *) {
-            useSystemTranslation = true
+    if !RGSimpleSettings.shared.translationBackendIsExternal {
+        switch translationConfiguration.manual {
+        case .system:
+            if #available(iOS 18.0, *) {
+                useSystemTranslation = true
+            }
+        default:
+            break
         }
-    default:
-        break
     }
     
     if useSystemTranslation {
-        presentSystemTranslateScreen(context: context, text: text)
+        presentSystemTranslateScreen(context: context, text: text, wasDismissed: wasDismissed)
     } else {
+        wasDismissed?()
     }
 }
 
-private func presentSystemTranslateScreen(context: AccountContext, text: String) {
+private func presentSystemTranslateScreen(context: AccountContext, text: String, wasDismissed: (() -> Void)? = nil) {
     if #available(iOS 18.0, *), var presenter = context.sharedContext.mainWindow?.viewController?.view.window?.rootViewController {
         // MARK: Regram — selected text can come from a sheet presented over the chat.
         while let next = presenter.presentedViewController { presenter = next }
         var dismissImpl: (() -> Void)?
         let pickerView = TranslateScreenHostingView(text: text, completionHandler: { [weak presenter] in
             DispatchQueue.main.async(execute: {
-                guard let presentedController = presenter?.presentedViewController, presentedController.isBeingDismissed == false else { return }
+                guard let presentedController = presenter?.presentedViewController, presentedController.isBeingDismissed == false else {
+                    wasDismissed?()
+                    return
+                }
                 dismissImpl?()
             })
         })
@@ -59,9 +65,13 @@ private func presentSystemTranslateScreen(context: AccountContext, text: String)
         presenter.present(hostingController, animated: true)
         dismissImpl = { [weak hostingController] in
             Queue.mainQueue().after(0.4, {
-                hostingController?.dismiss(animated: false)
+                hostingController?.dismiss(animated: false, completion: {
+                    wasDismissed?()
+                })
             })
         }
+    } else {
+        wasDismissed?()
     }
 }
 

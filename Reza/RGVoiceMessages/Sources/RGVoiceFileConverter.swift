@@ -93,12 +93,20 @@ public func rgConvertVoiceFile(_ url: URL, isCancelled: () -> Bool = { false }) 
         }
     }
     let packet = FFMpegPacket()
+    var consecutiveSendErrors = 0
     while format.readFrame(into: packet) {
         try checkCancellation()
         if packet.streamIndex == index {
             let status = packet.send(toDecoder: decoder)
-            guard status == 0 else { throw RGVoiceImportError.invalidAudio }
-            try drain()
+            if status == 0 {
+                consecutiveSendErrors = 0
+                try drain()
+            } else {
+                consecutiveSendErrors += 1
+                if consecutiveSendErrors > 64 {
+                    throw RGVoiceImportError.invalidAudio
+                }
+            }
         }
         packet.reuse()
     }

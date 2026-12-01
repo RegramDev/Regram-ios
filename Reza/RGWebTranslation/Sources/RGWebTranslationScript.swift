@@ -8,14 +8,24 @@ public enum RGWebTranslationScript {
         const previous = window.__rezaTranslation;
         if (previous) previous.restore();
         const items = [];
+        const parentAllowed = new WeakMap();
+        function isVisibleParent(parent) {
+            if (!parent) return false;
+            const cached = parentAllowed.get(parent);
+            if (cached !== undefined) return cached;
+            let allowed = false;
+            if (!parent.closest('script,style,noscript,pre,code,textarea,input,select,option,svg,canvas,[contenteditable],[translate="no"],[hidden]') && parent.getClientRects().length) {
+                const style = getComputedStyle(parent);
+                allowed = style.display !== 'none' && style.visibility !== 'hidden';
+            }
+            parentAllowed.set(parent, allowed);
+            return allowed;
+        }
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         let node;
         while ((node = walker.nextNode())) {
             const parent = node.parentElement;
-            if (!parent || parent.closest('script,style,noscript,pre,code,textarea,input,select,option,svg,canvas,[contenteditable],[translate="no"],[hidden]')) continue;
-            if (!parent.getClientRects().length) continue;
-            const style = getComputedStyle(parent);
-            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            if (!isVisibleParent(parent)) continue;
             const text = node.nodeValue;
             if (!text || !text.trim() || !/[^\s\d\p{P}\p{S}]/u.test(text)) continue;
             items.push({node, original: text, translated: null});
@@ -31,8 +41,11 @@ public enum RGWebTranslationScript {
             apply(index, text) {
                 const item = this.items[index];
                 if (!item || !item.node.isConnected || item.node.nodeValue !== item.original) return;
-                item.node.nodeValue = text;
-                item.translated = text;
+                const leadMatch = item.original.match(/^\s*/);
+                const trailMatch = item.original.match(/\s*$/);
+                const applied = (leadMatch ? leadMatch[0] : '') + String(text).trim() + (trailMatch ? trailMatch[0] : '');
+                item.node.nodeValue = applied;
+                item.translated = applied;
             }
         };
         return items.map(item => item.original);

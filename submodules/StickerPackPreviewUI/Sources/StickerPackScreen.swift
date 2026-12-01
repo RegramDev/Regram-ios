@@ -1136,7 +1136,7 @@ private final class StickerPackContainer: ASDisplayNode {
         
         // MARK: Regram — original-format pack archive, with cancelable download and disk limits.
         if let (info, packItems, _) = self.currentStickerPack, self.currentStickerPacks.count <= 1 {
-            items.append(.action(ContextMenuActionItem(text: "StickerBackup.Action".i18n(RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode)), icon: { theme in
+            items.append(.action(ContextMenuActionItem(text: "StickerBackup.Action".i18n(strings.rgLanguageCode), icon: { theme in
                 generateTintedImage(image: UIImage(systemName: "square.and.arrow.down"), color: theme.contextMenu.primaryColor)
             }, action: { [weak self] menu, _ in
                 menu?.dismiss(completion: {
@@ -1146,7 +1146,8 @@ private final class StickerPackContainer: ASDisplayNode {
                     self.rgBackupDisposable.set((rgBackupStickerPack(context: self.context, info: info, items: packItems, progress: { _, _ in }) |> deliverOnMainQueue).start(next: { [weak controller] file in
                         progress.dismiss()
                         guard let controller, var presenter = controller.view.window?.rootViewController else { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()); return }
-                        while let next = presenter.presentedViewController { presenter = next }
+                        while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+                        guard !presenter.isBeingDismissed else { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()); return }
                         let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
                         share.popoverPresentationController?.sourceView = presenter.view
                         share.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
@@ -1155,7 +1156,7 @@ private final class StickerPackContainer: ASDisplayNode {
                     }, error: { [weak self] _ in
                         progress.dismiss()
                         guard let self else { return }
-                        self.controller?.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "StickerBackup.Failed".i18n(RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode)), timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .window(.root))
+                        self.controller?.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "StickerBackup.Failed".i18n(strings.rgLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in false }), in: .window(.root))
                     }))
                 })
             })))

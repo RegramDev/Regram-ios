@@ -2183,7 +2183,7 @@ private final class TextProcessingSheetComponent: Component {
                         topLanguages: [],
                         selectedLanguageCode: languageSelectionMenuDataValue.currentLanguage,
                         currentStyle: languageSelectionMenuDataValue.currentStyle,
-                        displayStyles: languageSelectionMenuDataValue.displayStyle ? self.styles : nil,
+                        displayStyles: (languageSelectionMenuDataValue.displayStyle && !self.styles.isEmpty) ? self.styles : nil, // MARK: Regram
                         completion: languageSelectionMenuDataValue.completion,
                         dismissed: { [weak self] in
                             guard let self else {

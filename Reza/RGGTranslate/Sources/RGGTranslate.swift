@@ -67,42 +67,49 @@ func rgTranslateEncode(_ text: String) -> String {
 
 /// Splits `text` into pieces no longer than `maxLength`, preferring line boundaries so that the
 /// paragraph structure survives the round trip. A single line that is itself too long is split by
-/// sentences.
-private func rgTranslateSplitIntoChunks(_ text: String, maxLength: Int) -> [String] {
+/// sentences, preserving each boundary's original join separator (`"\n"` vs `""`).
+private func rgTranslateSplitIntoChunks(_ text: String, maxLength: Int) -> [(text: String, separatorAfter: String)] {
     if text.count <= maxLength {
-        return [text]
+        return [(text, "")]
     }
 
-    var chunks: [String] = []
+    var chunks: [(text: String, separatorAfter: String)] = []
     var current: String?
 
-    func flush() {
+    func flush(separatorAfter: String) {
         if let value: String = current {
-            chunks.append(value)
+            chunks.append((value, separatorAfter))
             current = nil
         }
     }
 
-    for line in text.components(separatedBy: "\n") {
+    let lines = text.components(separatedBy: "\n")
+    for (lineIndex, line) in lines.enumerated() {
+        let isLastLine = (lineIndex == lines.count - 1)
+        let lineSep = isLastLine ? "" : "\n"
         if line.count > maxLength {
-            flush()
-            chunks.append(contentsOf: gtranslateSplitTextBySentences(line, maxChunkLength: maxLength))
+            flush(separatorAfter: "\n")
+            let parts = gtranslateSplitTextBySentences(line, maxChunkLength: maxLength)
+            for (partIndex, part) in parts.enumerated() {
+                let isLastPart = (partIndex == parts.count - 1)
+                chunks.append((part, isLastPart ? lineSep : ""))
+            }
             continue
         }
         if let value: String = current {
             if value.count + 1 + line.count <= maxLength {
                 current = value + "\n" + line
             } else {
-                flush()
+                flush(separatorAfter: "\n")
                 current = line
             }
         } else {
             current = line
         }
     }
-    flush()
+    flush(separatorAfter: "")
 
-    return chunks.isEmpty ? [text] : chunks
+    return chunks.isEmpty ? [(text, "")] : chunks
 }
 
 func rgTranslateInChunks(_ text: String, _ toLang: String, maxLength: Int = rgTranslateMaxChunkLength, chunkTimeout: Double = 20.0, _ translateChunk: @escaping (String, String) -> Signal<String, TranslateFetchError>) -> Signal<String, TranslateFetchError> {
@@ -110,21 +117,30 @@ func rgTranslateInChunks(_ text: String, _ toLang: String, maxLength: Int = rgTr
         return .single(text)
     }
 
-    let chunks: [String] = rgTranslateSplitIntoChunks(text, maxLength: maxLength)
+    let chunks = rgTranslateSplitIntoChunks(text, maxLength: maxLength)
     if chunks.count == 1 {
-        return translateChunk(chunks[0], toLang)
+        return translateChunk(chunks[0].text, toLang)
+        |> take(1)
+        |> timeout(chunkTimeout, queue: Queue.concurrentDefaultQueue(), alternate: .fail(.network))
     }
 
     let signals: [Signal<String, TranslateFetchError>] = chunks.map { chunk in
-        if chunk.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .single(chunk)
+        if chunk.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .single(chunk.text)
         }
-        return translateChunk(chunk, toLang)
+        return translateChunk(chunk.text, toLang)
     }
 
     return rgTranslateSequentially(signals, chunkTimeout: chunkTimeout)
     |> map { results in
-        return results.joined(separator: "\n")
+        var joined = ""
+        for (index, result) in results.enumerated() {
+            joined += result
+            if index < chunks.count {
+                joined += chunks[index].separatorAfter
+            }
+        }
+        return joined
     }
 }
 
@@ -247,9 +263,10 @@ public func gtranslateSentence(_ text: String, _ toLang: String) -> Signal<Strin
 /// One request per line against the mobile web page. Kept as a last-resort fallback: Google answers
 /// it with a 429 interstitial for most client IPs nowadays.
 private func gtranslateViaMobilePage(_ text: String, _ toLang: String) -> Signal<String, TranslateFetchError> {
-    let lines: [String] = rgTranslateSplitIntoChunks(text, maxLength: rgTranslateMaxChunkLength)
+    let lines = rgTranslateSplitIntoChunks(text, maxLength: rgTranslateMaxChunkLength)
 
-    let translationSignals: [Signal<String, TranslateFetchError>] = lines.map { rawLine in
+    let translationSignals: [Signal<String, TranslateFetchError>] = lines.map { chunk in
+        let rawLine = chunk.text
         let leadingWhitespace: Substring = rawLine.prefix { $0.isWhitespace }
         let core: String = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -265,7 +282,13 @@ private func gtranslateViaMobilePage(_ text: String, _ toLang: String) -> Signal
 
     return rgTranslateSequentially(translationSignals)
     |> map { results in
-        let joined: String = results.joined(separator: "\n")
+        var joined: String = ""
+        for (index, result) in results.enumerated() {
+            joined += result
+            if index < lines.count {
+                joined += lines[index].separatorAfter
+            }
+        }
         return joined.isEmpty ? text : joined
     }
 }
@@ -292,14 +315,14 @@ public func getGTranslateLang(_ userLang: String) -> String {
         return "zh-CN"
     }
 
+    lang = lang.components(separatedBy: "-")[0].components(separatedBy: "_")[0]
+
     switch lang {
     case "he":
         return "iw"
     default:
         break
     }
-
-    lang = lang.components(separatedBy: "-")[0].components(separatedBy: "_")[0]
 
     return lang
 }

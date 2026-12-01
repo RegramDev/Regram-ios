@@ -25,7 +25,7 @@ public enum RGMediaMetadata {
     }
 
     public static func menuItemTitle(strings: PresentationStrings) -> String {
-        return "MediaMetadata.MenuItem".i18n(strings.baseLanguageCode)
+        return "MediaMetadata.MenuItem".i18n(strings.rgLanguageCode)
     }
 
     /// Reads the metadata off the main thread and presents it as an alert.
@@ -37,11 +37,12 @@ public enum RGMediaMetadata {
         presentationData: PresentationData,
         present: @escaping (ViewController) -> Void
     ) -> Disposable {
-        let lang = presentationData.strings.baseLanguageCode
-        let request = Request(mediaBox: context.account.postbox.mediaBox, mediaReference: mediaReference)
+        let lang = presentationData.strings.rgLanguageCode
+        let mediaBox = context.account.postbox.mediaBox
         let okTitle = presentationData.strings.Common_OK
 
         let signal = Signal<String, NoError> { subscriber in
+            let request = Request(mediaBox: mediaBox, mediaReference: mediaReference)
             subscriber.putNext(RGMediaMetadata.buildText(request: request, lang: lang))
             subscriber.putCompletion()
             return EmptyDisposable

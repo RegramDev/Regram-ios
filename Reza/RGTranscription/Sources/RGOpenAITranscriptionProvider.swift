@@ -149,6 +149,7 @@ enum RGOpenAITranscriptionProvider {
             return ActionDisposable {
                 _ = cancelled.swap(true)
                 taskDisposable.dispose()
+                try? FileManager.default.removeItem(at: directory)
             }
         }
     }

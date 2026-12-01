@@ -128,12 +128,8 @@ final class ChatTranslationPanelNode: ASDisplayNode {
         }
 
         var textUpdated = false
-        if themeUpdated || previousInfo?.isActive != info.isActive {
-            var languageCode = strings.baseLanguageCode
-            let rawSuffix = "-raw"
-            if languageCode.hasSuffix(rawSuffix) {
-                languageCode = String(languageCode.dropLast(rawSuffix.count))
-            }
+        if themeUpdated || previousInfo?.isActive != info.isActive || previousInfo?.toLang != info.toLang {
+            let languageCode = translationInterfaceLanguage(strings: strings) // MARK: Regram
             
             let toLang = normalizeTranslationTargetLanguage(info.toLang ?? translationInterfaceLanguage(strings: strings)) // MARK: Regram
             let key = "Translation.Language.\(toLang)"
@@ -264,11 +260,7 @@ final class ChatTranslationPanelNode: ASDisplayNode {
         let context = self.context
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
-        var languageCode = presentationData.strings.baseLanguageCode
-        let rawSuffix = "-raw"
-        if languageCode.hasSuffix(rawSuffix) {
-            languageCode = String(languageCode.dropLast(rawSuffix.count))
-        }
+        let languageCode = translationInterfaceLanguage(strings: presentationData.strings) // MARK: Regram
        
         let doNotTranslateTitle: String
         let fromLang = info.fromLang
@@ -319,7 +311,7 @@ final class ChatTranslationPanelNode: ASDisplayNode {
                     if !addedLanguages.contains(code) {
                         let displayTitle = translationLanguageDisplayName(code, locale: languageLocale) ?? "" // MARK: Regram
                         let value = (code, displayTitle)
-                        if code == languageCode {
+                        if code == langCode {
                             languages.insert(value, at: 0)
                         } else {
                             languages.append(value)
@@ -332,7 +324,7 @@ final class ChatTranslationPanelNode: ASDisplayNode {
                     if !addedLanguages.contains(code) {
                         let displayTitle = translationLanguageDisplayName(code, locale: languageLocale) ?? "" // MARK: Regram
                         let value = (code, displayTitle)
-                        if code == languageCode {
+                        if code == langCode {
                             languages.insert(value, at: 0)
                         } else {
                             languages.append(value)

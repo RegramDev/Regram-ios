@@ -37,6 +37,7 @@ public struct RGTranslationLinkPlan {
     public func restore(translations: [String]) -> (text: String, ranges: [ProtectedRange]) {
         precondition(translations.count == segments.count)
         var text = ""
+        var currentUtf16Offset = 0
         var ranges: [Int: NSRange] = [:]
         for (index, segment) in segments.enumerated() {
             let value: String
@@ -46,12 +47,14 @@ public struct RGTranslationLinkPlan {
                 let trailing = String(segment.text.reversed().prefix { $0.isWhitespace }.reversed())
                 value = leading + translations[index].trimmingCharacters(in: .whitespacesAndNewlines) + trailing
             }
-            let start = text.utf16.count
+            let start = currentUtf16Offset
+            let valueUtf16Length = value.utf16.count
             for id in segment.entityIds {
-                if let previous = ranges[id] { ranges[id] = NSRange(location: previous.location, length: start + value.utf16.count - previous.location) }
-                else { ranges[id] = NSRange(location: start, length: value.utf16.count) }
+                if let previous = ranges[id] { ranges[id] = NSRange(location: previous.location, length: start + valueUtf16Length - previous.location) }
+                else { ranges[id] = NSRange(location: start, length: valueUtf16Length) }
             }
             text += value
+            currentUtf16Offset += valueUtf16Length
         }
         return (text, ranges.filter { $0.value.length > 0 }.map { ProtectedRange(range: $0.value, id: $0.key) }.sorted { $0.range.location == $1.range.location ? $0.id < $1.id : $0.range.location < $1.range.location })
     }

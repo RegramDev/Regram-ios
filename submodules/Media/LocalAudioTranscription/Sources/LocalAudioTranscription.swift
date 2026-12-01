@@ -12,9 +12,25 @@ private struct TranscriptionResult {
     var locale: String
 }
 
+private func rgNormalizedSpeechLocale(_ raw: String) -> String {
+    var normalized = raw.replacingOccurrences(of: "_", with: "-").lowercased()
+    if normalized.hasSuffix("-raw") {
+        normalized = String(normalized.dropLast(4))
+    }
+    let parts = normalized.split(separator: "-")
+    if parts.first == "zh" {
+        if parts.contains("hant") || parts.contains("tw") || parts.contains("hk") || parts.contains("mo") {
+            return "zh-TW"
+        }
+        return "zh-CN"
+    }
+    return normalized.isEmpty ? Locale.current.identifier : normalized
+}
+
 private func transcribeAudio(path: String, locale: String) -> Signal<TranscriptionResult?, NoError> {
     return Signal { subscriber in
         let disposable = MetaDisposable()
+        let effectiveLocale = rgNormalizedSpeechLocale(locale)
         
         if #available(iOS 13.0, *) {
             SFSpeechRecognizer.requestAuthorization { status in
@@ -34,31 +50,36 @@ private func transcribeAudio(path: String, locale: String) -> Signal<Transcripti
                         subscriber.putCompletion()
                     case .authorized:
                         let speechRecognizer: SFSpeechRecognizer
-                        if let sharedRecognizer = sharedRecognizers[locale] as? SFSpeechRecognizer {
+                        if let sharedRecognizer = sharedRecognizers[effectiveLocale] as? SFSpeechRecognizer {
                             speechRecognizer = sharedRecognizer
                         } else {
-                            guard let speechRecognizerValue = SFSpeechRecognizer(locale: Locale(identifier: locale)), speechRecognizerValue.isAvailable else {
-                                RGLogger.shared.log("LocalTranscription", "Recognizer not available for locale: \(locale)")
+                            let resolvedRecognizer = SFSpeechRecognizer(locale: Locale(identifier: effectiveLocale))
+                                ?? SFSpeechRecognizer(locale: Locale.current)
+                            guard let speechRecognizerValue = resolvedRecognizer, speechRecognizerValue.isAvailable else {
+                                RGLogger.shared.log("LocalTranscription", "Recognizer not available for locale: \(effectiveLocale)")
                                 subscriber.putNext(nil)
                                 subscriber.putCompletion()
                                 
                                 return
                             }
                             speechRecognizerValue.defaultTaskHint = .dictation
-                            sharedRecognizers[locale] = speechRecognizerValue
+                            sharedRecognizers[effectiveLocale] = speechRecognizerValue
                             speechRecognizer = speechRecognizerValue
-                            
-                            if locale == "en-US" {
-                                speechRecognizer.supportsOnDeviceRecognition = true
-                            } else {
-                                speechRecognizer.supportsOnDeviceRecognition = false
-                            }
-                            speechRecognizer.supportsOnDeviceRecognition = true
                         }
                         speechRecognizer.defaultTaskHint = .dictation
                         
-                        let tempFilePath = NSTemporaryDirectory() + "/\(UInt64.random(in: 0 ... UInt64.max)).m4a"
-                        let _ = try? FileManager.default.copyItem(atPath: path, toPath: tempFilePath)
+                        let tempFilePath = (NSTemporaryDirectory() as NSString).appendingPathComponent("\(UInt64.random(in: 0 ... UInt64.max)).m4a")
+                        let cleanupTempFile = {
+                            try? FileManager.default.removeItem(atPath: tempFilePath)
+                        }
+                        do {
+                            try FileManager.default.copyItem(atPath: path, toPath: tempFilePath)
+                        } catch {
+                            RGLogger.shared.log("LocalTranscription", "Failed to stage audio file: \(error)")
+                            subscriber.putNext(nil)
+                            subscriber.putCompletion()
+                            return
+                        }
                         
                         let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: tempFilePath))
                         if #available(iOS 16.0, *) {
@@ -70,21 +91,23 @@ private func transcribeAudio(path: String, locale: String) -> Signal<Transcripti
                         let task = speechRecognizer.recognitionTask(with: request, resultHandler: { result, error in
                             if let result = result {
                                 var confidence: Float = 0.0
-                                var segmentsCount = 0
+                                let segmentsCount = result.bestTranscription.segments.count
                                 for segment in result.bestTranscription.segments {
                                     confidence += segment.confidence
-                                    segmentsCount += 1
                                 }
-                                confidence /= Float(result.bestTranscription.segments.count)
-                                subscriber.putNext(TranscriptionResult(text: result.bestTranscription.formattedString, confidence: confidence, isFinal: result.isFinal, locale: locale))
+                                if segmentsCount > 0 {
+                                    confidence /= Float(segmentsCount)
+                                }
+                                subscriber.putNext(TranscriptionResult(text: result.bestTranscription.formattedString, confidence: confidence, isFinal: result.isFinal, locale: effectiveLocale))
                                 
                                 if result.isFinal {
-                                    RGLogger.shared.log("LocalTranscription", "Transcription finalized. locale: \(locale), segments: \(segmentsCount), confidence: \(confidence)")
+                                    RGLogger.shared.log("LocalTranscription", "Transcription finalized. locale: \(effectiveLocale), segments: \(segmentsCount), confidence: \(confidence)")
+                                    cleanupTempFile()
                                     subscriber.putCompletion()
                                 }
                             } else {
-                                RGLogger.shared.log("LocalTranscription", "Transcription failed. locale: \(locale), error: \(String(describing: error))")
-                                
+                                RGLogger.shared.log("LocalTranscription", "Transcription failed. locale: \(effectiveLocale), error: \(String(describing: error))")
+                                cleanupTempFile()
                                 subscriber.putNext(nil)
                                 subscriber.putCompletion()
                             }
@@ -92,6 +115,7 @@ private func transcribeAudio(path: String, locale: String) -> Signal<Transcripti
                         
                         disposable.set(ActionDisposable {
                             task.cancel()
+                            cleanupTempFile()
                         })
                     @unknown default:
                         RGLogger.shared.log("LocalTranscription", "Unknown authorization status")

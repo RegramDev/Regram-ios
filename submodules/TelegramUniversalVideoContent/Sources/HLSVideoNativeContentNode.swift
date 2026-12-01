@@ -334,6 +334,22 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         self.networkTypeDisposable?.dispose()
         self.downloadPriorityDisposables?.forEach { $0.dispose() }
     }
+
+    // MARK: Regram — pause HLS segment/playlist fetching while detached in the inline retention pool.
+    func rgSetRetainedLoadingSuspended(_ suspended: Bool) {
+        if suspended {
+            self.pause()
+            self.controller.stop()
+            self.playlistLoader.cancel()
+            self.downloadPriorityDisposables?.forEach { $0.dispose() }
+            self.downloadPriorityDisposables = nil
+        } else {
+            self.playlistLoader.start()
+            if self.environment.isDiskStateKnown {
+                self.controller.start()
+            }
+        }
+    }
     
     // MARK: Controller
     

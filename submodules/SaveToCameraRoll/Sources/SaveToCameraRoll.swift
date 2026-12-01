@@ -254,18 +254,14 @@ private func rgSaveVideoToPhotoLibrary(path: String, completion: @escaping (Bool
     let cancelled = Atomic(value: false)
     let exportSession = Atomic<AVAssetExportSession?>(value: nil)
     let temporaryDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString, isDirectory: true)
-    let originalURL = temporaryDirectory.appendingPathComponent("original.mp4")
+    let sourceURL = URL(fileURLWithPath: path)
+    let rawExt = sourceURL.pathExtension.lowercased()
+    let originalExt = ["mp4", "mov", "m4v"].contains(rawExt) ? rawExt : "mp4"
+    let originalURL = temporaryDirectory.appendingPathComponent("original.\(originalExt)")
     let exportedURL = temporaryDirectory.appendingPathComponent("exported.mp4")
     let finish: (Bool) -> Void = { success in
         try? FileManager.default.removeItem(at: temporaryDirectory)
         if !cancelled.with({ $0 }) { completion(success) }
-    }
-    do {
-        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: originalURL)
-    } catch {
-        finish(false)
-        return EmptyDisposable
     }
 
     let save: (URL, @escaping (Bool) -> Void) -> Void = { url, completion in
@@ -276,29 +272,50 @@ private func rgSaveVideoToPhotoLibrary(path: String, completion: @escaping (Bool
             completion(success && error == nil)
         })
     }
-    save(originalURL, { success in
+
+    Queue.concurrentDefaultQueue().async {
         guard !cancelled.with({ $0 }) else { finish(false); return }
-        if success {
-            finish(true)
-            return
-        }
-        let asset = AVURLAsset(url: originalURL)
-        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
+        do {
+            try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.linkItem(at: sourceURL, to: originalURL)
+            } catch {
+                try FileManager.default.copyItem(at: sourceURL, to: originalURL)
+            }
+        } catch {
             finish(false)
             return
         }
-        let _ = exportSession.swap(session)
-        session.outputURL = exportedURL
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        session.exportAsynchronously {
-            guard session.status == .completed, !cancelled.with({ $0 }) else {
+        guard !cancelled.with({ $0 }) else { finish(false); return }
+        save(originalURL, { success in
+            guard !cancelled.with({ $0 }) else { finish(false); return }
+            if success {
+                finish(true)
+                return
+            }
+            let asset = AVURLAsset(url: originalURL)
+            guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
                 finish(false)
                 return
             }
-            save(exportedURL, finish)
-        }
-    })
+            let _ = exportSession.swap(session)
+            if cancelled.with({ $0 }) {
+                session.cancelExport()
+                finish(false)
+                return
+            }
+            session.outputURL = exportedURL
+            session.outputFileType = .mp4
+            session.shouldOptimizeForNetworkUse = true
+            session.exportAsynchronously {
+                guard session.status == .completed, !cancelled.with({ $0 }) else {
+                    finish(false)
+                    return
+                }
+                save(exportedURL, finish)
+            }
+        })
+    }
     return ActionDisposable {
         let _ = cancelled.swap(true)
         exportSession.with({ $0 })?.cancelExport()

@@ -24,7 +24,12 @@ public final class RGWebpageTranslation {
         self.webView = webView
         self.context = context
         self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.restore()
+            guard let self, self.running else { return }
+            self.generation = UUID()
+            self.request.set(nil)
+            self.timeout?.cancel()
+            self.timeout = nil
+            self.running = false
         }
     }
     deinit { request.dispose(); timeout?.cancel(); if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) } }
@@ -67,14 +72,29 @@ public final class RGWebpageTranslation {
                 self.running = false; showError("Browser.Translation.TooLarge"); return
             }
             let strings = self.context.sharedContext.currentPresentationData.with { $0 }.strings
-            let language = RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode)
-            self.translate(texts, index: 0, language: language, generation: id, error: showError)
+            let language = translationInterfaceLanguage(strings: strings)
+            var sample = ""
+            for text in texts {
+                if sample.count >= 4000 { break }
+                if !sample.isEmpty { sample += "\n" }
+                sample += text
+            }
+            let documentSource: String?
+            if #available(iOS 12.0, *) {
+                documentSource = recognizedTranslationLanguage(in: sample) ?? NLLanguageRecognizer.dominantLanguage(for: sample)?.rawValue
+            } else {
+                documentSource = nil
+            }
+            self.translate(texts, index: 0, language: language, documentSource: documentSource, generation: id, error: showError)
         }
     }
-    private func translationSignal(_ texts: [String], language: String) -> Signal<[String], TranslationError> {
+    private func translationSignal(_ texts: [String], language: String, documentSource: String?) -> Signal<[String], TranslationError> {
         if RGSimpleSettings.shared.translationBackendEnum == .system {
-            guard let service = engineExperimentalInternalTranslationService, let source = NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n"))?.rawValue else { return .fail(.generic) }
-            if source.lowercased() == language.lowercased() { return .single(texts) }
+            guard let service = engineExperimentalInternalTranslationService else { return .fail(.generic) }
+            guard let source = documentSource ?? NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n"))?.rawValue else {
+                return .single(texts)
+            }
+            if normalizeTranslationTargetLanguage(source) == normalizeTranslationTargetLanguage(language) { return .single(texts) }
             let keyed = Dictionary(uniqueKeysWithValues: texts.enumerated().map { (AnyHashable($0.offset), $0.element) })
             return service.translate(texts: keyed, fromLang: source, toLang: language)
             |> castError(TranslationError.self)
@@ -86,7 +106,7 @@ public final class RGWebpageTranslation {
         }
         return context.engine.messages.translate(texts: texts.map { ($0, []) }, toLang: language) |> map { $0.map { $0.0 } }
     }
-    private func translate(_ texts: [String], index: Int, language: String, generation id: UUID, error showError: @escaping (String) -> Void) {
+    private func translate(_ texts: [String], index: Int, language: String, documentSource: String?, generation id: UUID, error showError: @escaping (String) -> Void) {
         guard generation == id else { return }
         guard texts.indices.contains(index) else { running = false; translated = true; return }
         timeout?.cancel()
@@ -98,7 +118,7 @@ public final class RGWebpageTranslation {
         timeout = deadline
         DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: deadline)
         let batch = Array(texts[index..<min(texts.count, index + 8)])
-        request.set((translationSignal(batch, language: language) |> deliverOnMainQueue).start(next: { [weak self] value in
+        request.set((translationSignal(batch, language: language, documentSource: documentSource) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, self.generation == id else { return }
             self.timeout?.cancel(); self.timeout = nil
             let scripts = value.enumerated().compactMap { RGWebTranslationScript.apply(index: index + $0.offset, translation: $0.element) }
@@ -110,7 +130,7 @@ public final class RGWebpageTranslation {
                 if error != nil { self.running = false; showError("Browser.Translation.Failed"); return }
                 self.translated = true
                 // Schedule the next request after the current disposable has been installed.
-                DispatchQueue.main.async { [weak self] in self?.translate(texts, index: index + batch.count, language: language, generation: id, error: showError) }
+                DispatchQueue.main.async { [weak self] in self?.translate(texts, index: index + batch.count, language: language, documentSource: documentSource, generation: id, error: showError) }
             }
         }, error: { [weak self] _ in
             guard let self, self.generation == id else { return }

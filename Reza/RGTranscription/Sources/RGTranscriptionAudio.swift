@@ -104,8 +104,8 @@ func rgPrepareTranscriptionAudio(path: String) -> Signal<RGTranscriptionAudio, R
                 if !didFinish, writer?.status == .writing {
                     didFinish = true
                     writerInput?.markAsFinished()
+                    writer?.cancelWriting()
                 }
-                if writer?.status == .writing { writer?.cancelWriting() }
                 writerInput = nil
                 writer = nil
             }

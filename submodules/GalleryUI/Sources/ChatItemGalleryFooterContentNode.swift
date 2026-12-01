@@ -242,8 +242,9 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                         } else {
                             self.playbackControlButton.isHidden = true
                         }
-                        self.statusButtonNode.isHidden = false
-                        self.statusNode.isHidden = false
+                        let hideLegacyStatus = self.rgVideoControlsEnabled && (status == .Local || seekable) // MARK: Regram
+                        self.statusButtonNode.isHidden = hideLegacyStatus
+                        self.statusNode.isHidden = hideLegacyStatus
                         
                         var statusState: RadialStatusNodeState = .none
                         switch status {
@@ -1502,7 +1503,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             case let .fetch(status, seekable): canPlay = status == .Local || seekable; isPaused = true
             case .info: canPlay = false; isPaused = true
             }
-            if canPlay {
+            if canPlay && !self.isAd {
                 if self.hasSeekControls {
                     centerControlItems.append(GlassControlGroupComponent.Item(id: "rg-rewind", content: .customIcon(id: "rg-rewind", component: AnyComponent(RGGalleryPlaybackIconComponent(.backward)), insets: .zero), action: { [weak self] in self?.backwardButtonPressed() }))
                 }
@@ -1546,7 +1547,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             }
             ComponentTransition(transition).setFrame(view: buttonPanelView, frame: buttonPanelFrame)
             if self.rgVideoControlsEnabled, let panel = buttonPanelView as? GlassControlPanelComponent.View {
-                let language = RGLocalizationManager.shared.preferredLocale(primary: self.strings.primaryComponent.languageCode, secondary: self.strings.secondaryComponent?.languageCode)
+                let language = self.strings.rgLanguageCode
                 let labels = [("rg-rewind", "Gallery.Player.Rewind15"), ("rg-playback", self.currentIsPaused ? "Gallery.Player.Play" : "Gallery.Player.Pause"), ("rg-forward", "Gallery.Player.Forward15")]
                 for (id, key) in labels {
                     if let button = panel.centerItemView?.itemView(id: AnyHashable(id)) {
