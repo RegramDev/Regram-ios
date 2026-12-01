@@ -2333,17 +2333,42 @@ public final class ChatListNode: ListViewImpl {
         }
         |> distinctUntilChanged
         
+        let showArchiveInFolders = rgFeatureBoolSignal("features.showArchiveInFolders", defaultValue: false)
         let archiveGroupItem: Signal<EngineChatList.GroupItem?, NoError>
         if case .chatList(.root) = location, case .chatList = mode {
-            archiveGroupItem = context.engine.messages.chatList(group: .root, count: 1)
-            |> map { chatList -> EngineChatList.GroupItem? in
-                return chatList.groupItems.first(where: { $0.id == .archive })
+            // MARK: Regram — only subscribe to root archive preview when showArchiveInFolders is enabled, and apply content filters.
+            archiveGroupItem = showArchiveInFolders
+            |> mapToSignal { enabled -> Signal<EngineChatList.GroupItem?, NoError> in
+                guard enabled else {
+                    return .single(nil)
+                }
+                return combineLatest(
+                    context.engine.messages.chatList(group: .root, count: 1),
+                    Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange())
+                )
+                |> map { chatList, _ -> EngineChatList.GroupItem? in
+                    guard let group = chatList.groupItems.first(where: { $0.id == .archive }) else {
+                        return nil
+                    }
+                    guard let topMessage = group.topMessage else {
+                        return group
+                    }
+                    let filter = RGContentFilterState(accountPeerId: context.account.peerId)
+                    let session = RGAdFilterSession.get(context)
+                    let hiddenByKeyword = !filter.isEmpty && filter.shouldHide(message: topMessage)
+                    let hiddenByAd = session.isEnabled && session.shouldHide(topMessage._asMessage(), accountPeerId: context.account.peerId)
+                    if hiddenByKeyword || hiddenByAd {
+                        return EngineChatList.GroupItem(id: group.id, topMessage: nil, items: group.items, unreadCount: group.unreadCount)
+                    }
+                    let displayed = session.isEnabled ? EngineMessage(session.display(topMessage._asMessage(), accountPeerId: context.account.peerId)) : topMessage
+                    return EngineChatList.GroupItem(id: group.id, topMessage: displayed, items: group.items, unreadCount: group.unreadCount)
+                }
+                |> distinctUntilChanged
             }
-            |> distinctUntilChanged
         } else {
             archiveGroupItem = .single(nil)
         }
-        let archiveDisplayState = combineLatest(displayArchiveIntro, archiveGroupItem, rgFeatureBoolSignal("features.showArchiveInFolders", defaultValue: false)) // MARK: Regram
+        let archiveDisplayState = combineLatest(displayArchiveIntro, archiveGroupItem, showArchiveInFolders) // MARK: Regram
 
         let chatListNodeViewTransition = combineLatest(queue: viewProcessingQueue,
             hideArchivedFolderByDefault,
@@ -4192,7 +4217,8 @@ public final class ChatListNode: ListViewImpl {
                     |> deliverOnMainQueue).startStandalone(next: { update in
                         let items = update.list.items
                         if items.count > index {
-                            let item = items[9 - index - 1]
+                            // MARK: Regram — index from actual items.count instead of hardcoded 9 to prevent OOB crash.
+                            let item = items[items.count - 1 - index]
                             let location: ChatListNodeLocation = .scroll(index: item.index, sourceIndex: .chatList(.absoluteLowerBound), scrollPosition: .center(.top), animated: true, filter: filter)
                             self.setChatListLocation(location)
                             self.peerSelected?(EnginePeer(item.renderedPeer.peer!._asPeer()), nil, false, false, nil)

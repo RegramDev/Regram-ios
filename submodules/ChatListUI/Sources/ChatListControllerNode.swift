@@ -603,7 +603,12 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         
         let panRecognizer = InteractiveTransitionGestureRecognizer(target: self, action: #selector(self.panGesture(_:)), allowedDirections: { [weak self] _ in // MARK: Regram
             guard RGSimpleSettings.shared.chatListSwipeActionMode.allowsFolderSwitch else { return [] }
-            guard let self, self.availableFilters.count > 1 || (self.controller?.isStoryPostingAvailable == true && !(self.context.sharedContext.callManager?.hasActiveCall ?? false) && !RGSimpleSettings.shared.disableSwipeToRecordStory) else {
+            guard let self else { return [] }
+            // MARK: Regram — read disableChatSwipeOptions dynamically so changes apply immediately.
+            self.panRecognizer?.edgeWidth = RGSimpleSettings.shared.disableChatSwipeOptions
+                ? .widthMultiplier(factor: 1.0 / 6.0, min: 0.0, max: 0.0)
+                : .widthMultiplier(factor: 1.0 / 6.0, min: 22.0, max: 80.0)
+            guard self.availableFilters.count > 1 || (self.controller?.isStoryPostingAvailable == true && !(self.context.sharedContext.callManager?.hasActiveCall ?? false) && !RGSimpleSettings.shared.disableSwipeToRecordStory) else {
                 return []
             }
             guard case .chatList(.root) = self.location else {
@@ -671,11 +676,12 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     @objc private func panGesture(_ recognizer: InteractiveTransitionGestureRecognizer) {
         // MARK: Regram
         var _availableFilters = self.availableFilters
-        if RGSimpleSettings.shared.allChatsHidden {
+        if RGSimpleSettings.shared.allChatsHidden && _availableFilters.count > 1 {
             _availableFilters.removeAll { $0 == .all }
         }
-        let filtersLimit = self.filtersLimit.flatMap({ $0 + 1 }) ?? Int32(_availableFilters.count)
-        let maxFilterIndex = min(Int(filtersLimit), _availableFilters.count) - 1
+        let hasAllChats = _availableFilters.contains(.all)
+        let filtersLimit = self.filtersLimit.flatMap({ hasAllChats ? ($0 + 1) : $0 }) ?? Int32(_availableFilters.count)
+        let maxFilterIndex = max(0, min(Int(filtersLimit), _availableFilters.count) - 1)
 
         let canOpenStoryCamera = self.validLayout?.0.metrics.widthClass == .compact
             && _availableFilters.first?.id == self.selectedId
@@ -966,22 +972,23 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     public func updateAvailableFilters(_ availableFilters: [ChatListContainerNodeFilter], limit: Int32?) {
         if self.availableFilters != availableFilters {
-            let apply: () -> Void = { [weak self] in
+            // MARK: Regram — update availableFilters before fallback switch so hidden All Chats can transition to the first real folder.
+            self.availableFilters = availableFilters
+            self.filtersLimit = limit
+            let applyLayout: () -> Void = { [weak self] in
                 guard let strongSelf = self else {
                     return
                 }
-                strongSelf.availableFilters = availableFilters
-                strongSelf.filtersLimit = limit
                 if let (layout, navigationBarHeight, visualNavigationHeight, originalNavigationHeight, cleanNavigationBarHeight, insets, isReorderingFilters, isEditing, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = strongSelf.validLayout {
                     strongSelf.update(layout: layout, navigationBarHeight: navigationBarHeight, visualNavigationHeight: visualNavigationHeight, originalNavigationHeight: originalNavigationHeight, cleanNavigationBarHeight: cleanNavigationBarHeight, insets: insets, isReorderingFilters: isReorderingFilters, isEditing: isEditing, inlineNavigationLocation: inlineNavigationLocation, inlineNavigationTransitionFraction: inlineNavigationTransitionFraction, storiesInset: storiesInset, transition: .immediate)
                 }
             }
-            if !availableFilters.contains(where: { $0.id == self.selectedId }) {
-                self.switchToFilter(id: .all, completion: {
-                    apply()
+            if !availableFilters.contains(where: { $0.id == self.selectedId }), let fallbackId = availableFilters.first?.id {
+                self.switchToFilter(id: fallbackId, animated: false, completion: {
+                    applyLayout()
                 })
             } else {
-                apply()
+                applyLayout()
             }
         }
     }
@@ -1014,7 +1021,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 self.pinnedHeaderDisplayFractionUpdated?(transition)
                 itemNode.emptyNode?.restartAnimation()
                 completion?()
-            } else if self.pendingItemNode == nil {
+            } else if self.pendingItemNode?.0 != id { // MARK: Regram — replace stale in-flight folder loads instead of dropping rapid taps.
                 let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: self.availableFilters[index].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
                     self?.filterBecameEmpty(filter)
                 }, emptyAction: { [weak self] filter in
@@ -1147,10 +1154,13 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         }
 
         
-        // MARK: Regram — apply top-search visibility to existing and pending lists.
-        let rgSearchHeight: CGFloat = self.currentSearchScrollHeight()
-        for itemNode in self.itemNodes.values { itemNode.listNode.scrollHeightTopInset = rgSearchHeight }
-        self.pendingItemNode?.1.listNode.scrollHeightTopInset = rgSearchHeight
+        // MARK: Regram — apply top-search visibility while preserving root stories scroll inset and side-list behavior.
+        if !(self.isInlineMode && (self.controller?.isSideList ?? false)) {
+            let rgStoriesHeight: CGFloat = (self.controller != nil && self.location == .chatList(groupId: .root)) ? ChatListNavigationBar.storiesScrollHeight : 0.0
+            let rgScrollTopInset: CGFloat = self.currentSearchScrollHeight() + rgStoriesHeight
+            for itemNode in self.itemNodes.values { itemNode.listNode.scrollHeightTopInset = rgScrollTopInset }
+            self.pendingItemNode?.1.listNode.scrollHeightTopInset = rgScrollTopInset
+        }
 
         self._validLayoutReady.set(.single(true))
         
@@ -2036,10 +2046,10 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         
         self.containerLayout = (layout, navigationBarHeight, visualNavigationHeight, cleanNavigationBarHeight, storiesInset)
 
-        // MARK: Regram
+        // MARK: Regram — hide bottom folder bar during editing or when bottom glass toolbar is active.
         let rgComponentTransition = ComponentTransition(transition)
         let rgDisplayTabsAtBottom = self.controller?.tabContainerData?.1 ?? false
-        let rgShouldDisplayBottomFolders = rgDisplayTabsAtBottom && self.isSearchDisplayControllerActive == nil
+        let rgShouldDisplayBottomFolders = rgDisplayTabsAtBottom && self.isSearchDisplayControllerActive == nil && !self.isEditing && self.toolbarData == nil
         let rgFoldersSize: CGSize
         if rgShouldDisplayBottomFolders {
             rgFoldersSize = self.rgFoldersView.update(

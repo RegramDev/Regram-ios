@@ -705,6 +705,11 @@ public final class RGAdFilterSession {
         projection(message, accountPeerId: accountPeerId, scope: scope)?.projection?.disposition == .hide
     }
 
+    // MARK: Regram — expose eligibility check so chat list preview avoids Postbox scans for normal/ineligible albums.
+    public func canPrepare(_ message: Message, accountPeerId: PeerId) -> Bool {
+        canProject(message, accountPeerId: accountPeerId)
+    }
+
     // MARK: Regram — a preview fallback must not expose an older unclassified advertisement.
     public func isPrepared(_ message: Message, accountPeerId: PeerId, scope: Scope? = nil) -> Bool {
         !canProject(message, accountPeerId: accountPeerId) || prepared(message, scope: scope)?.completed == true

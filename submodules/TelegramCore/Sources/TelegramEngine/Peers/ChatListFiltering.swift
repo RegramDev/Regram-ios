@@ -1340,11 +1340,23 @@ func _internal_updateChatListFiltersInteractively(transaction: Transaction, _ f:
 }
 
 func _internal_updatedChatListFilters(postbox: Postbox, hiddenIds: Signal<Set<Int32>, NoError> = .single(Set())) -> Signal<[ChatListFilter], NoError> {
+    // MARK: Regram — re-evaluate folder list immediately when All Chats visibility is toggled.
+    let allChatsHidden = Signal<Bool, NoError> { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.allChatsHiddenDidChange, object: nil, queue: nil) { _ in
+            subscriber.putNext(RGSimpleSettings.shared.allChatsHidden)
+        }
+        subscriber.putNext(RGSimpleSettings.shared.allChatsHidden)
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+    |> distinctUntilChanged
     return combineLatest(
         postbox.preferencesView(keys: [PreferencesKeys.chatListFilters]),
-        hiddenIds
+        hiddenIds,
+        allChatsHidden
     )
-    |> map { preferences, hiddenIds -> [ChatListFilter] in
+    |> map { preferences, hiddenIds, hideAllChats -> [ChatListFilter] in
         let filtersState = preferences.values[PreferencesKeys.chatListFilters]?.get(ChatListFiltersState.self) ?? ChatListFiltersState.default
         var filters = filtersState.filters.filter { filter in
             if hiddenIds.contains(filter.id) {
@@ -1354,7 +1366,7 @@ func _internal_updatedChatListFilters(postbox: Postbox, hiddenIds: Signal<Set<In
             }
         }
         // MARK: Regram
-        if filters.count > 1 && RGSimpleSettings.shared.allChatsHidden {
+        if filters.count > 1 && hideAllChats {
             filters.removeAll { $0 == .allChats }
         }
         return filters

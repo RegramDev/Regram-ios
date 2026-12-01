@@ -236,17 +236,20 @@ private func synchronizePinnedChats(transaction: Transaction, postbox: Postbox, 
                 // MARK: Regram — merge with the latest local order on the Postbox queue. A new
                 // local pin may have been made while the remote pinned list was being fetched.
                 let latestLocalOrder = transaction.getPinnedItemIds(groupId: groupId)
-                // MARK: Regram — a stale pin response must not undo an archive/unarchive made in flight.
+                // MARK: Regram — a stale pin response must not undo an archive/unarchive/removal made in flight.
                 resultingItemIds.removeAll { item in
                     guard case let .peer(peerId) = item else { return false }
                     guard pendingPlacements.contains(peerId) || rgChatListPlacementChanged(transaction: transaction, peerId: peerId, after: placementRevision) || rgPendingChatListPlacements(transaction: transaction).contains(peerId) else { return false }
-                    if let currentGroup = transaction.getPeerChatListInclusion(peerId).groupId {
-                        return currentGroup != groupId
-                    }
-                    return false
+                    return transaction.getPeerChatListInclusion(peerId).groupId != groupId
                 }
-                let localOverflow = rgLocalOverflowPinnedItemIds(transaction: transaction, accountPeerId: accountPeerId, groupId: groupId).intersection(latestLocalOrder).subtracting(resultingItemIds)
-                let mergedItemIds = rgMergeLocalPinnedItemIds(resultingItemIds, previousOrder: latestLocalOrder, keep: localOverflow)
+                var keepItems = rgLocalOverflowPinnedItemIds(transaction: transaction, accountPeerId: accountPeerId, groupId: groupId).intersection(latestLocalOrder).subtracting(resultingItemIds)
+                // MARK: Regram — preserve locally pinned secret chats even when initialRemoteItemIds == localItemIds.
+                for item in latestLocalOrder where !resultingItemIds.contains(item) {
+                    if case let .peer(peerId) = item, peerId.namespace == Namespaces.Peer.SecretChat {
+                        keepItems.insert(item)
+                    }
+                }
+                let mergedItemIds = rgMergeLocalPinnedItemIds(resultingItemIds, previousOrder: latestLocalOrder, keep: keepItems)
                 let resultingSplit = rgSplitPinnedItemIds(mergedItemIds, limit: serverPinnedLimit)
                 rgSetLocalOverflowPinnedItemIds(transaction: transaction, resultingSplit.overflow, accountPeerId: accountPeerId, groupId: groupId)
                 resultingItemIds = resultingSplit.server

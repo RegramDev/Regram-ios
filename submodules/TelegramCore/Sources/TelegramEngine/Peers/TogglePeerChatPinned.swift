@@ -15,7 +15,8 @@ public enum TogglePeerChatPinnedResult {
 
 func _internal_toggleItemPinned(postbox: Postbox, accountPeerId: PeerId, location: TogglePeerChatPinnedLocation, itemId: PinnedItemId) -> Signal<TogglePeerChatPinnedResult, NoError> {
     return postbox.transaction { transaction -> TogglePeerChatPinnedResult in
-        let isPremium = transaction.getPeer(accountPeerId)?.isPremium ?? false
+        // MARK: Regram — check real server Premium flag so Local Premium does not bypass server pin quota when unlimitedPinnedChats is off.
+        let isPremium = (transaction.getPeer(accountPeerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
         
         let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue
         let userLimitsConfiguration = UserLimitsConfiguration(appConfiguration: appConfiguration, isPremium: isPremium)

@@ -4076,6 +4076,10 @@ final class PostboxImpl {
             }
         }
         chatPeerIds.append(contentsOf: additionalChatPeerIds)
+        // MARK: Regram — include direct numeric peer-ID hits before predicate filtering and deduplicate.
+        if let peerId = self.searchLocalPeerId(query: query), !chatPeerIds.contains(peerId) {
+            chatPeerIds.append(peerId)
+        }
         
         if let predicate {
             let globalNotificationSettings = self.getGlobalNotificationSettings(transaction: transaction)
@@ -4100,11 +4104,6 @@ final class PostboxImpl {
             chatPeerIds = chatPeerIds.filter(filterImpl)
             contactPeerIds = contactPeerIds.filter(filterImpl)
         }
-        // MARK: Regram
-        if let peerId = self.searchLocalPeerId(query: query) {
-            chatPeerIds.append(peerId)
-        }
-        //
         
         for peerId in chatPeerIds {
             if let peer = self.peerTable.get(peerId) {
@@ -5524,42 +5523,43 @@ public class Postbox {
 extension PostboxImpl {
     func searchLocalPeerId(query: String) -> PeerId? {
         var result: PeerId? = nil
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
         let minus100Prefix = "-100"
-        var query = query
-        if query.hasPrefix(minus100Prefix) {
-            query = String(query.dropFirst(minus100Prefix.count))
+        let hasChannelPrefix = trimmed.hasPrefix(minus100Prefix)
+        let normalizedQuery = hasChannelPrefix ? String(trimmed.dropFirst(minus100Prefix.count)) : trimmed
+        guard let queryInt64 = Int64(normalizedQuery) else { return nil }
+
+        // Direct O(1) lookup across Bot-API / internal peer-ID forms before falling back to table scan.
+        var candidates: [PeerId] = []
+        if hasChannelPrefix && queryInt64 > 0 {
+            candidates.append(PeerId(namespace: PeerId.Namespace._internalFromInt32Value(2), id: PeerId.Id._internalFromInt64Value(queryInt64)))
+        } else if queryInt64 < 0 {
+            let positive = -queryInt64
+            candidates.append(PeerId(namespace: PeerId.Namespace._internalFromInt32Value(1), id: PeerId.Id._internalFromInt64Value(positive)))
+            candidates.append(PeerId(queryInt64))
+        } else {
+            candidates.append(PeerId(queryInt64))
+            candidates.append(PeerId(namespace: PeerId.Namespace._internalFromInt32Value(2), id: PeerId.Id._internalFromInt64Value(queryInt64)))
+            candidates.append(PeerId(namespace: PeerId.Namespace._internalFromInt32Value(1), id: PeerId.Id._internalFromInt64Value(queryInt64)))
         }
-        guard let queryInt64 = Int64(query) else { return nil }
-        let possiblePeerId = PeerId(queryInt64)
-        
-        
-        if self.cachedPeerDataTable.get(possiblePeerId) != nil {
-            #if DEBUG
-            print("Found peer \(queryInt64) in cachedPeerDataTable")
-            #endif
-            return possiblePeerId
-        }
-        
-        if self.peerTable.get(possiblePeerId) != nil {
-            #if DEBUG
-            print("Found peer \(queryInt64) in peerTable")
-            #endif
-            return possiblePeerId
+        for candidate in candidates {
+            if self.peerTable.get(candidate) != nil || self.cachedPeerDataTable.get(candidate) != nil {
+                return candidate
+            }
         }
         
         // MARK: Regram — the scan below reads every chat list key, and search runs it on each keystroke
         // while a number is typed. Real peer ids have at least five digits, so shorter input (a phone
         // number or an id being typed) skips it.
-        if query.count < 5 {
+        if normalizedQuery.count < 5 {
             return nil
         }
+        let targetId = abs(queryInt64)
         self.valueBox.scanInt64(self.chatListIndexTable.table, keys: { key in
             let peerId = PeerId(key)
             let peerIdInt64 = peerId.id._internalGetInt64Value()
-            if queryInt64 == peerIdInt64 /* /* For basic groups */ || abs(queryInt64) == peerIdInt64 */ {
-                #if DEBUG
-                print("Found peer \(queryInt64) in chatListIndexTable")
-                #endif
+            if targetId == peerIdInt64 {
                 result = peerId
                 return false
             }
