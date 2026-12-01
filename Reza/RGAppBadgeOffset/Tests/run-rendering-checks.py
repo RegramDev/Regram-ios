@@ -200,10 +200,13 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
             themedWindow.updateAppBadgeAppearance(isDark: false)
             results[name + "_both_app_theme_appearances"] = dark && background(themedBadge.image, matches: [243, 234, 220])
         }
-        for name in ["RGCatOrangePreview", "RGCatCalicoPreview", "RGCatSiamesePreview", "RGCatTuxedoPreview", "RezaPro", "RezaSettings"] {
+        for name in ["RGCatFluffyMintPreview", "RGCatFluffySkyPreview", "RGCatFluffyNightPreview",
+                     "RGCatSitOrangePreview", "RGCatSitSilverPreview", "RGCatSitBlackPreview", "RGCatSitCalicoPreview", "RGCatSitMidnightPreview",
+                     "RGCatLoafCalicoPreview", "RGCatLoafSiamesePreview", "RGCatLoafWhitePreview", "RGCatLoafOrangePreview", "RGCatLoafBlackPreview",
+                     "RGCatOrangePreview", "RGCatCalicoPreview", "RGCatSiamesePreview", "RGCatTuxedoPreview", "RezaPro", "RezaSettings"] {
             let light = UIImage(named: name, in: Bundle.main, compatibleWith: UITraitCollection(userInterfaceStyle: .light))
             let dark = UIImage(named: name, in: Bundle.main, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))
-            results[name + "_original_art_in_both_appearances"] = light != nil && dark != nil && light?.pngData() == dark?.pngData()
+            results[name + "_distinct_appearances"] = light != nil && dark != nil && light?.pngData() != dark?.pngData()
         }
         for name in ["RegramAppBadge", "ZhiqiuAppBadge"] {
             RGSimpleSettings.shared.customAppBadge = name

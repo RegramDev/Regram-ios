@@ -12,7 +12,7 @@ import Foundation
             expect(RGAppIconNames.canonicalName(name) == nil, "Removed artwork must resolve to primary instead of retaining a missing asset")
         }
 
-        for name in ["RGCatCalico", "RGCatSiamese", "RGCatTuxedo", "RGConversation", "RGAzure", "RGIris", "RGMint", "RGGathering", "RGAmber", "RGNebula", "RGJade", "RGClassic", "RGXChat", "RGTelegram"] {
+        for name in ["RGCatFluffySky", "RGCatFluffyNight", "RGCatSitOrange", "RGCatSitSilver", "RGCatSitBlack", "RGCatSitCalico", "RGCatSitMidnight", "RGCatLoafCalico", "RGCatLoafSiamese", "RGCatLoafWhite", "RGCatLoafOrange", "RGCatLoafBlack", "RGCatOrange", "RGCatCalico", "RGCatSiamese", "RGCatTuxedo", "RGConversation", "RGAzure", "RGIris", "RGMint", "RGGathering", "RGAmber", "RGNebula", "RGJade", "RGClassic", "RGXChat", "RGTelegram"] {
             expect(RGAppIconNames.canonicalName(name) == name, "A selected alternate must survive an upgrade: \(name)")
         }
 

@@ -305,18 +305,36 @@ if CommandLine.arguments.contains("--legacy") {
 
 }
 
-// The four user-selected originals join the existing icon catalogs.
-let primaryCat = "RGCatOrange"
-let cats = [primaryCat, "RGCatCalico", "RGCatSiamese", "RGCatTuxedo"]
+// The 17 cat icons (with explicit light and dark variants) join the existing icon catalogs.
+let primaryCat = "RGCatFluffyMint"
+let cats = [
+    primaryCat,
+    "RGCatFluffySky",
+    "RGCatFluffyNight",
+    "RGCatSitOrange",
+    "RGCatSitSilver",
+    "RGCatSitBlack",
+    "RGCatSitCalico",
+    "RGCatSitMidnight",
+    "RGCatLoafCalico",
+    "RGCatLoafSiamese",
+    "RGCatLoafWhite",
+    "RGCatLoafOrange",
+    "RGCatLoafBlack",
+    "RGCatOrange",
+    "RGCatCalico",
+    "RGCatSiamese",
+    "RGCatTuxedo"
+]
 // actool embeds multiple device renditions. Rounding each 8-bit component by at most
 // three levels keeps the nearly uniform backgrounds compact across those renditions.
 let iconColorLevels = (0...255).map { UInt8(min(255, (($0 + 3) / 6) * 6)) }
 for iconName in cats {
-    let source = branding.appendingPathComponent("Artwork/\(iconName)-original.png")
-    let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(source as CFURL, nil)!, 0, nil)!
     for (catalog, size) in [("AppIcons.xcassets/\(iconName).appiconset", 1024), ("Images.xcassets/\(iconName)Preview.imageset", 256)] {
         var images: [[String: Any]] = []
         for appearance in Appearance.allCases {
+            let source = branding.appendingPathComponent("Artwork/\(iconName)-\(appearance.rawValue).png")
+            let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(source as CFURL, nil)!, 0, nil)!
             let name = "\(iconName)-\(appearance.rawValue).png"
             var entry: [String: Any] = ["filename": name, "idiom": "universal"]
             if size == 1024 { entry["platform"] = "ios"; entry["size"] = "1024x1024" }
@@ -325,7 +343,7 @@ for iconName in cats {
             try raster(to: branding.appendingPathComponent(catalog + "/" + name), size: CGSize(width: size, height: size)) { context in
                 context.translateBy(x: 0, y: CGFloat(size)); context.scaleBy(x: 1, y: -1)
                 let rect = CGRect(x: 0, y: 0, width: size, height: size)
-                context.setFillColor(color("FFFFFF")); context.fill(rect)
+                context.setFillColor(color(appearance == .dark ? "000000" : "FFFFFF")); context.fill(rect)
                 context.draw(image, in: rect)
                 context.flush()
                 let bytes = UnsafeMutableBufferPointer(start: context.data!.assumingMemoryBound(to: UInt8.self), count: context.bytesPerRow * context.height)

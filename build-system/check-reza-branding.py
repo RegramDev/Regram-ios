@@ -15,7 +15,25 @@ ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / 'Reza/RGBranding'
 VECTOR_NAMES = ('RGConversation', 'RGAzure', 'RGIris', 'RGMint', 'RGGathering', 'RGAmber', 'RGNebula', 'RGJade')
 LEGACY_NAMES = VECTOR_NAMES + ('RGClassic', 'RGXChat', 'RGTelegram')
-CAT_NAMES = ('RGCatOrange', 'RGCatCalico', 'RGCatSiamese', 'RGCatTuxedo')
+CAT_NAMES = (
+    'RGCatFluffyMint',
+    'RGCatFluffySky',
+    'RGCatFluffyNight',
+    'RGCatSitOrange',
+    'RGCatSitSilver',
+    'RGCatSitBlack',
+    'RGCatSitCalico',
+    'RGCatSitMidnight',
+    'RGCatLoafCalico',
+    'RGCatLoafSiamese',
+    'RGCatLoafWhite',
+    'RGCatLoafOrange',
+    'RGCatLoafBlack',
+    'RGCatOrange',
+    'RGCatCalico',
+    'RGCatSiamese',
+    'RGCatTuxedo',
+)
 NAMES = CAT_NAMES + LEGACY_NAMES
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--compiled-icons-plist', type=Path, help='Optional actool partial Info.plist to validate iPhone/iPad icon declarations')
@@ -66,12 +84,13 @@ for entry in peek_slots:
     assert png(reza_badge / entry['filename']) == (48 * scale, 28 * scale, 8, 6)
 
 for name in CAT_NAMES:
-    assert (BRAND / 'Artwork' / f'{name}-original.png').is_file()
+    for mode in ('light', 'dark'):
+        assert (BRAND / 'Artwork' / f'{name}-{mode}.png').is_file()
     for folder, size in [(f'AppIcons.xcassets/{name}.appiconset', 1024), (f'Images.xcassets/{name}Preview.imageset', 256)]:
         path = BRAND / folder
         for image in catalog(path, {'light', 'dark'}):
             assert png(path / image['filename']) == (size, size, 8, 2), (name, image)
-        assert (path / f'{name}-light.png').read_bytes() == (path / f'{name}-dark.png').read_bytes(), path
+        assert (path / f'{name}-light.png').read_bytes() != (path / f'{name}-dark.png').read_bytes(), path
 
 for name in LEGACY_NAMES:
     iconset = BRAND / 'AppIcons.xcassets' / (name + '.appiconset')
@@ -116,9 +135,14 @@ for folder in ('Reza/RGSettingsUI/Images.xcassets/RezaPro.imageset',
                'Reza/RGSettingsUI/Images.xcassets/RezaSettings.imageset',
                'Telegram/WidgetKitWidget/WidgetImages.xcassets/RezaUpdateIcon.imageset'):
     for entry in catalog(ROOT / folder, {'light', 'dark'}):
-        role = 'AppIcons.xcassets/RGCatOrange.appiconset' if folder.endswith('/RezaPro.imageset') else 'Images.xcassets/RGCatOrangePreview.imageset'
-        primary = BRAND / role / f'RGCatOrange-{appearance(entry)}.png'
+        role = f'AppIcons.xcassets/{NAMES[0]}.appiconset' if folder.endswith('/RezaPro.imageset') else f'Images.xcassets/{NAMES[0]}Preview.imageset'
+        primary = BRAND / role / f'{NAMES[0]}-{appearance(entry)}.png'
         assert (ROOT / folder / entry['filename']).read_bytes() == primary.read_bytes(), folder
+
+primary_light = (BRAND / f'AppIcons.xcassets/{NAMES[0]}.appiconset' / f'{NAMES[0]}-light.png').read_bytes()
+for watch_icon in ('Telegram/Watch/App/Assets.xcassets/AppIcon.appiconset/Reza.png',
+                   'Telegram/WatchApp/tgwatch Watch App/Assets.xcassets/AppIcon.appiconset/Reza.png'):
+    assert (ROOT / watch_icon).read_bytes() == primary_light, watch_icon
 
 assert not list((ROOT / 'Telegram/Telegram-iOS').glob('*.alticon'))
 for retired in ('Telegram/Telegram-iOS/DefaultAppIcon.xcassets', 'Telegram/Telegram-iOS/Regram.icon',
@@ -127,7 +151,7 @@ for retired in ('Telegram/Telegram-iOS/DefaultAppIcon.xcassets', 'Telegram/Teleg
     assert not (ROOT / retired).exists(), retired
 
 build = (ROOT / 'Telegram/BUILD').read_text()
-assert 'primary_app_icon = "RGCatOrange"' in build and '"//Reza/RGBranding:AppIcons"' in build
+assert f'primary_app_icon = "{NAMES[0]}"' in build and '"//Reza/RGBranding:AppIcons"' in build
 assert '"//Reza/RGBranding:Images"' in build
 assert 'rg_renamed_icon_folders' not in build and 'alternate_icon_folders' not in build
 plist = plistlib.loads((ROOT / 'Telegram/Telegram-iOS/Info.plist').read_bytes())
@@ -160,7 +184,10 @@ for lang in ('en', 'zh-hans', 'zh-hant'):
         assert f'"AppIcon.Name.{kind}"' in strings and f'"AppBadge.Name.{kind}"' in strings
     for key in ('AppIcon.Name.classic', 'AppIcon.Name.xchat', 'AppIcon.Name.telegram', 'AppBadge.Name.regram', 'AppBadge.Name.zhiqiu', 'AppBadge.Enable', 'AppBadge.Preview'):
         assert f'"{key}"' in strings
-    for key in ('AppIcon.Name.orangeTabby', 'AppIcon.Name.calico', 'AppIcon.Name.siamese', 'AppIcon.Name.tuxedo',
+    for key in ('AppIcon.Name.fluffyGingerMint', 'AppIcon.Name.fluffyGingerSky', 'AppIcon.Name.fluffyGingerNight',
+                'AppIcon.Name.sitOrange', 'AppIcon.Name.sitSilver', 'AppIcon.Name.sitBlack', 'AppIcon.Name.sitCalico', 'AppIcon.Name.sitMidnight',
+                'AppIcon.Name.loafCalico', 'AppIcon.Name.loafSiamese', 'AppIcon.Name.loafWhite', 'AppIcon.Name.loafOrange', 'AppIcon.Name.loafBlack',
+                'AppIcon.Name.orangeTabby', 'AppIcon.Name.calico', 'AppIcon.Name.siamese', 'AppIcon.Name.tuxedo',
                 'AppBadge.Name.reza', 'AdSamples.PerChat.Records', 'AdSamples.PerChat.Empty'):
         assert f'"{key}"' in strings
     assert '"AppBadge.Name.default"' not in strings

@@ -110,7 +110,7 @@ final class ApplicationBindings {
     struct Icon { let name: String; let imageName: String; let isDefault: Bool }
     var name: String?
     func getAlternateIconName() -> String? { name }
-    func getAvailableAlternateIcons() -> [Icon] { [Icon(name: "RGCatOrange", imageName: "RGCatOrangePreview", isDefault: true), Icon(name: "RGCatCalico", imageName: "RGCatCalicoPreview", isDefault: false), Icon(name: "RGCatSiamese", imageName: "RGCatSiamesePreview", isDefault: false), Icon(name: "RGCatTuxedo", imageName: "RGCatTuxedoPreview", isDefault: false)] }
+    func getAvailableAlternateIcons() -> [Icon] { [Icon(name: "RGCatFluffyMint", imageName: "RGCatFluffyMintPreview", isDefault: true), Icon(name: "RGCatOrange", imageName: "RGCatOrangePreview", isDefault: false), Icon(name: "RGCatCalico", imageName: "RGCatCalicoPreview", isDefault: false), Icon(name: "RGCatSiamese", imageName: "RGCatSiamesePreview", isDefault: false), Icon(name: "RGCatTuxedo", imageName: "RGCatTuxedoPreview", isDefault: false)] }
 }
 public final class AccountContext { let sharedContext: Shared; init(_ language: String) { sharedContext = Shared(language) } }
 ICONS

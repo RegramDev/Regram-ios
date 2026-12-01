@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import AppBundle // MARK: Regram
 import AsyncDisplayKit
 import SwiftSignalKit
 import TelegramCore
@@ -265,7 +266,8 @@ class UpdateInfoItemNode: ListViewItemNode {
                         strongSelf.overlayNode.image = generateBorderImage(theme: item.theme, bordered: bordered)
                     }
                     
-                    if let appIcon = updatedAppIcon, let image = UIImage(named: appIcon.imageName, in: Bundle.main, compatibleWith: nil) {
+                    // MARK: Regram — resolve adaptive app icon previews using the active in-app appearance.
+                    if let appIcon = updatedAppIcon ?? (updatedTheme != nil ? item.appIcon : nil), let image = UIImage(named: appIcon.imageName, in: getAppBundle(), compatibleWith: UITraitCollection(userInterfaceStyle: item.theme.overallDarkAppearance ? .dark : .light)) {
                         strongSelf.iconNode.image = image
                     }
                     
