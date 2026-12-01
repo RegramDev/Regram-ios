@@ -283,6 +283,20 @@ static NSMutableArray<CALayerSpringParametersOverride *> *currentSpringParameter
             }
         }
     }
+    // MARK: Regram — preserve or promote ProMotion frame-rate range on overridden navigation animations.
+    if (updatedAnimation != anim) {
+        if (@available(iOS 15.0, *)) {
+            CAFrameRateRange sourceRange = anim.preferredFrameRateRange;
+            if (sourceRange.preferred > 0.0f) {
+                updatedAnimation.preferredFrameRateRange = sourceRange;
+            } else {
+                NSInteger maxFps = UIScreen.mainScreen.maximumFramesPerSecond;
+                if (maxFps > 61) {
+                    updatedAnimation.preferredFrameRateRange = CAFrameRateRangeMake(80.0f, (float)maxFps, (float)maxFps);
+                }
+            }
+        }
+    }
     [self _65087dc8_addAnimation:updatedAnimation forKey:key];
 }
 

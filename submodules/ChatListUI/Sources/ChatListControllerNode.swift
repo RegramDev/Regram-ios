@@ -83,9 +83,12 @@ public enum ChatListContainerNodeFilter: Equatable {
 }
 
 public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDelegate {
+    private var rgTopSearchVisible: Bool = RGSimpleSettings.shared.bottomBarSettings.topSearchVisible
+    private var rgBottomBarSettingsObserver: NSObjectProtocol?
+
     func currentSearchScrollHeight() -> CGFloat {
         let visible: Bool
-        if case .chatList(.root) = self.location { visible = RGSimpleSettings.shared.bottomBarSettings.topSearchVisible }
+        if case .chatList(.root) = self.location { visible = self.rgTopSearchVisible }
         else { visible = true }
         return visible ? ChatListNavigationBar.searchScrollHeight : 0.0
     }
@@ -637,10 +640,18 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         self.view.addGestureRecognizer(panRecognizer)
         
         self.view.layer.addSublayer(self.leftSeparatorLayer)
+
+        // MARK: Regram — cache top-search visibility across 120Hz scroll frames.
+        self.rgBottomBarSettingsObserver = NotificationCenter.default.addObserver(forName: RGTabBarLayoutPolicy.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.rgTopSearchVisible = RGSimpleSettings.shared.bottomBarSettings.topSearchVisible
+        }
     }
     
     deinit {
         self.pendingItemNode?.2.dispose()
+        if let observer = self.rgBottomBarSettingsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
     
     public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -1137,7 +1148,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
 
         
         // MARK: Regram — apply top-search visibility to existing and pending lists.
-        let rgSearchHeight: CGFloat = self.location == .chatList(groupId: .root) && !RGSimpleSettings.shared.bottomBarSettings.topSearchVisible ? 0.0 : ChatListNavigationBar.searchScrollHeight
+        let rgSearchHeight: CGFloat = self.currentSearchScrollHeight()
         for itemNode in self.itemNodes.values { itemNode.listNode.scrollHeightTopInset = rgSearchHeight }
         self.pendingItemNode?.1.listNode.scrollHeightTopInset = rgSearchHeight
 
@@ -1240,9 +1251,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
 }
 
 final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
-    // MARK: Regram — hidden home search reserves no scroll offset.
+    // MARK: Regram — hidden home search reserves no scroll offset; read cached value from mainContainerNode.
     private var rgSearchScrollHeight: CGFloat {
-        self.location == .chatList(groupId: .root) && !RGSimpleSettings.shared.bottomBarSettings.topSearchVisible ? 0.0 : ChatListNavigationBar.searchScrollHeight
+        self.mainContainerNode.currentSearchScrollHeight()
     }
 
     private let context: AccountContext
@@ -2029,16 +2040,21 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         let rgComponentTransition = ComponentTransition(transition)
         let rgDisplayTabsAtBottom = self.controller?.tabContainerData?.1 ?? false
         let rgShouldDisplayBottomFolders = rgDisplayTabsAtBottom && self.isSearchDisplayControllerActive == nil
-        let rgFoldersSize = self.rgFoldersView.update(
-            transition: rgComponentTransition,
-            component: AnyComponent(HeaderPanelContainerComponent(
-                theme: self.presentationData.theme,
-                tabs: navigationBarLayout.tabs,
-                panels: []
-            )),
-            environment: {},
-            containerSize: layout.size
-        )
+        let rgFoldersSize: CGSize
+        if rgShouldDisplayBottomFolders {
+            rgFoldersSize = self.rgFoldersView.update(
+                transition: rgComponentTransition,
+                component: AnyComponent(HeaderPanelContainerComponent(
+                    theme: self.presentationData.theme,
+                    tabs: navigationBarLayout.tabs,
+                    panels: []
+                )),
+                environment: {},
+                containerSize: layout.size
+            )
+        } else {
+            rgFoldersSize = .zero
+        }
         
         var insets = layout.insets(options: [.input])
         insets.top += navigationBarHeight
@@ -2248,7 +2264,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 //
                 // TODO(regram):
                 rgComponentTransition.setFrame(view: rgFoldersView, frame: CGRect(origin: CGPoint(x: 0.0, y: layout.size.height - bottomInset - rgFoldersSize.height - 16.0), size: rgFoldersSize))
-            } else {
+            } else if rgFoldersView.superview != nil {
                 rgFoldersView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak rgFoldersView] completed in
                     if completed {
                         rgFoldersView?.removeFromSuperview()

@@ -3,36 +3,130 @@ import Foundation
 
 public final class RGFeaturePreferences {
     public static let shared = RGFeaturePreferences()
+    public static let didChange = Notification.Name("RGFeaturePreferencesDidChange")
+    public static let changedKeyUserInfoKey = "key"
+
+    private static let knownSimpleSettingsKeys: Set<String> = Set(RGSimpleSettings.Keys.allCases.map(\.rawValue))
+
+    private let cacheLock = NSLock()
+    private var boolCache: [String: Bool?] = [:]
+    private var stringCache: [String: String?] = [:]
+    private var suppressExternalNotificationCount = 0
+    private var defaultsObserver: NSObjectProtocol?
+
+    private init() {
+        self.defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            self.cacheLock.lock()
+            let shouldPost = self.suppressExternalNotificationCount == 0
+            self.boolCache.removeAll(keepingCapacity: true)
+            self.stringCache.removeAll(keepingCapacity: true)
+            self.cacheLock.unlock()
+            if shouldPost {
+                NotificationCenter.default.post(name: Self.didChange, object: self)
+            }
+        }
+    }
+
+    deinit {
+        if let observer = self.defaultsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    public func invalidateCache(notify: Bool = false) {
+        self.cacheLock.lock()
+        self.boolCache.removeAll(keepingCapacity: true)
+        self.stringCache.removeAll(keepingCapacity: true)
+        self.cacheLock.unlock()
+        if notify {
+            NotificationCenter.default.post(name: Self.didChange, object: self)
+        }
+    }
+
     public static func key(_ value: String) -> String {
         let suffix = value.hasPrefix("features.") ? String(value.dropFirst(9)) : value
-        if RGSimpleSettings.Keys.allCases.contains(where: { $0.rawValue == suffix }) { return suffix }
+        if Self.knownSimpleSettingsKeys.contains(suffix) { return suffix }
         return value.hasPrefix("features.") ? value : "features." + value
     }
+
     public func set(_ value: Any, forKey key: String) {
         let resolvedKey = Self.key(key)
         let storage = UserDefaults.standard
-        let oldValue = storage.object(forKey: resolvedKey) as? Bool
+        let oldValue = Self.bool(resolvedKey, default: false)
+        self.cacheLock.lock()
+        self.suppressExternalNotificationCount += 1
+        self.cacheLock.unlock()
         storage.set(value, forKey: resolvedKey)
+        self.cacheLock.lock()
+        self.suppressExternalNotificationCount -= 1
+        if let boolValue = value as? Bool {
+            self.boolCache[resolvedKey] = boolValue
+            self.stringCache.removeValue(forKey: resolvedKey)
+        } else if let stringValue = value as? String {
+            self.stringCache[resolvedKey] = stringValue
+            self.boolCache.removeValue(forKey: resolvedKey)
+        } else {
+            self.boolCache.removeValue(forKey: resolvedKey)
+            self.stringCache.removeValue(forKey: resolvedKey)
+        }
+        self.cacheLock.unlock()
         if resolvedKey == "features.showFoldersInShareSheet" {
             NotificationCenter.default.post(name: RGSimpleSettings.shareSettingsDidChange, object: nil)
         }
         if resolvedKey == "features.enablePanguOnReceiving", oldValue != value as? Bool {
             NotificationCenter.default.post(name: RGSimpleSettings.featureMessagePresentationDidChange, object: nil)
         }
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.changedKeyUserInfoKey: resolvedKey])
     }
+
     public func removeObject(forKey key: String) {
-        UserDefaults.standard.removeObject(forKey: Self.key(key))
-        if Self.key(key) == "features.showFoldersInShareSheet" {
+        let resolvedKey = Self.key(key)
+        self.cacheLock.lock()
+        self.suppressExternalNotificationCount += 1
+        self.cacheLock.unlock()
+        UserDefaults.standard.removeObject(forKey: resolvedKey)
+        self.cacheLock.lock()
+        self.suppressExternalNotificationCount -= 1
+        self.boolCache[resolvedKey] = .some(nil)
+        self.stringCache[resolvedKey] = .some(nil)
+        self.cacheLock.unlock()
+        if resolvedKey == "features.showFoldersInShareSheet" {
             NotificationCenter.default.post(name: RGSimpleSettings.shareSettingsDidChange, object: nil)
         }
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.changedKeyUserInfoKey: resolvedKey])
     }
+
     public static func bool(_ key: String, default defaultValue: Bool = false) -> Bool {
-        return UserDefaults.standard.object(forKey: Self.key(key)) as? Bool ?? defaultValue
+        let resolvedKey = Self.key(key)
+        let prefs = Self.shared
+        prefs.cacheLock.lock()
+        if let cached = prefs.boolCache[resolvedKey] {
+            prefs.cacheLock.unlock()
+            return cached ?? defaultValue
+        }
+        prefs.cacheLock.unlock()
+        let stored = UserDefaults.standard.object(forKey: resolvedKey) as? Bool
+        prefs.cacheLock.lock()
+        prefs.boolCache[resolvedKey] = .some(stored)
+        prefs.cacheLock.unlock()
+        return stored ?? defaultValue
     }
+
     public static func string(_ key: String, default defaultValue: String) -> String {
-        return UserDefaults.standard.string(forKey: Self.key(key)) ?? defaultValue
+        let resolvedKey = Self.key(key)
+        let prefs = Self.shared
+        prefs.cacheLock.lock()
+        if let cached = prefs.stringCache[resolvedKey] {
+            prefs.cacheLock.unlock()
+            return cached ?? defaultValue
+        }
+        prefs.cacheLock.unlock()
+        let stored = UserDefaults.standard.string(forKey: resolvedKey)
+        prefs.cacheLock.lock()
+        prefs.stringCache[resolvedKey] = .some(stored)
+        prefs.cacheLock.unlock()
+        return stored ?? defaultValue
     }
 }
 

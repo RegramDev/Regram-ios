@@ -2507,6 +2507,19 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     public override func displayNodeDidLoad() {
         super.displayNodeDidLoad()
+
+        // MARK: Regram — observe folder tab layout prefs once on load instead of forcing relayout on every viewDidAppear.
+        if self.rgFeatureLayoutSettingsDisposable == nil {
+            self.rgFeatureLayoutSettingsDisposable = (combineLatest(
+                rgFeatureBoolSignal("features.hideFolderUnreadCount", defaultValue: false),
+                rgFeatureBoolSignal("compactFolderNames", defaultValue: false),
+                rgFeatureStringSignal("features.chatListFolderTabDisplayMode", defaultValue: "text")
+            )
+            |> skip(1)
+            |> deliverOnMainQueue).start(next: { [weak self] _ in
+                self?.requestLayout(transition: .immediate)
+            })
+        }
         
         Queue.mainQueue().after(1.0) {
             self.context.prefetchManager?.prepareNextGreetingSticker()
@@ -2517,12 +2530,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        self.rgFeatureLayoutSettingsDisposable?.dispose()
-        self.rgFeatureLayoutSettingsDisposable = (combineLatest(
-            rgFeatureBoolSignal("features.hideFolderUnreadCount", defaultValue: false),
-            rgFeatureBoolSignal("compactFolderNames", defaultValue: false),
-            rgFeatureStringSignal("features.chatListFolderTabDisplayMode", defaultValue: "text"))
-        |> deliverOnMainQueue).start(next: { [weak self] _ in self?.requestLayout(transition: .immediate) })
 
                 
         if self.powerSavingMonitoringDisposable == nil {

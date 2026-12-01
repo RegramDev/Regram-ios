@@ -1656,7 +1656,7 @@ func peerInfoScreenData(
                 premiumGiftOptions,
                 webAppPermissions,
                 savedMusicContext.state,
-                combineLatest(businessConnectedBot, walletBalance, rgLocalAppearanceState(context: context), agentState)
+                combineLatest(businessConnectedBot, walletBalance, rgLocalAppearanceState(context: context, peerId: peerId), agentState)
             )
             |> mapToSignal { regDate, peerView, availablePanes, globalNotificationSettings, encryptionKeyFingerprint, status, hasStories, hasStoryArchive, recommendedBots, accountIsPremium, savedMessagesPeer, hasSavedMessagesChats, hasSavedMessages, hasSavedMessageTags, hasBotPreviewItems, personalChannel, privacySettings, starsRevenueContextAndState, revenueContextAndState, premiumGiftOptions, webAppPermissions, savedMusicState, businessConnectedBotAndWalletBalance -> Signal<PeerInfoScreenData, NoError> in
                 let (businessConnectedBot, walletBalance, localGifts, agentState) = businessConnectedBotAndWalletBalance

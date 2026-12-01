@@ -474,6 +474,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
     private var reorderInProgress: Bool = false
     private var reorderingItemsCompleted: (() -> Void)?
     private var reorderScrollStartTimestamp: Double?
+    private var reorderScrollLastTimestamp: Double? // MARK: Regram
     private var reorderScrollUpdateTimestamp: Double?
     private var reorderLastTimestamp: Double?
     public var reorderedItemHasShadow = true
@@ -495,7 +496,9 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                         if self.debugView == nil {
                             let debugView = UIView(frame: CGRect(origin: CGPoint(), size: CGSize(width: 1.0, height: 1.0)))
                             debugView.backgroundColor = .black
-                            debugView.alpha = 0.0001
+                            // MARK: Regram — keep alpha above Core Animation's 0.01 culling threshold so ProMotion stays at 120Hz.
+                            debugView.alpha = 0.011
+                            debugView.isUserInteractionEnabled = false
                             self.debugView = debugView
                             self.view.addSubview(debugView)
                         }
@@ -637,16 +640,31 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         self.displayLink.add(to: RunLoop.main, forMode: RunLoop.Mode.common)
         
         if #available(iOS 15.0, iOSApplicationExtension 15.0, *) {
-            self.displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 60.0, maximum: 120.0, preferred: 120.0)
+            let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+            // MARK: Regram — sustain 80–120Hz on ProMotion displays instead of dropping to 60Hz.
+            self.displayLink?.preferredFrameRateRange = maxFps > 61.0
+                ? CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+                : CAFrameRateRange(minimum: 60.0, maximum: 120.0, preferred: 120.0)
         }
         
         self.displayLink.isPaused = true
     }
     
+    override open func didExitHierarchy() {
+        super.didExitHierarchy()
+        // MARK: Regram — release auxiliary 120Hz link if the list leaves the hierarchy mid-scroll.
+        self.isDeceleratingAfterTracking = false
+        self.lastContentOffsetTimestamp = 0.0
+        self.isAuxiliaryDisplayLinkEnabled = false
+        self.decelerationAnimator?.isPaused = true
+        self.decelerationAnimator = nil
+    }
+
     deinit {
         let _ = { () -> Void in
             self.pauseAnimations()
             self.displayLink.invalidate()
+            self.auxiliaryDisplayLinkHandle?.invalidate() // MARK: Regram
             
             for i in (0 ..< self.itemNodes.count).reversed() {
                 var itemNode: AnyObject? = self.itemNodes[i]
@@ -949,6 +967,8 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
 
         self.scroller.forceDecelerating = false
         self.isDragging = true
+        // MARK: Regram — self.scroller is hidden, so engage the auxiliary 120Hz link during active dragging too.
+        self.isAuxiliaryDisplayLinkEnabled = true
         
         self.beganInteractiveDragging(self.touchesPosition)
         
@@ -1017,15 +1037,21 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
     public func transferVelocity(_ velocity: CGFloat) {
         self.decelerationAnimator?.isPaused = true
         let startTime = CACurrentMediaTime()
+        var lastTimestamp = startTime
         let decelerationRate: CGFloat = 0.998
         self.scroller.forceDecelerating = true
-        self.decelerationAnimator = ConstantDisplayLinkAnimator(update: { [weak self] in
+        // MARK: Regram — drive velocity transfer at ProMotion .max with delta-time scaling.
+        self.decelerationAnimator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] in
             guard let strongSelf = self else {
                 return
             }
-            let t = CACurrentMediaTime() - startTime
-            var currentVelocity = velocity * 15.0 * CGFloat(pow(Double(decelerationRate), 1000.0 * t))
-            strongSelf.accumulatedTransferVelocityOffset += currentVelocity
+            let now = CACurrentMediaTime()
+            let dt = min(1.0 / 20.0, max(1.0 / 240.0, now - lastTimestamp))
+            lastTimestamp = now
+            let t = now - startTime
+            var baseVelocity = velocity * 15.0 * CGFloat(pow(Double(decelerationRate), 1000.0 * t))
+            let stepVelocity = baseVelocity * CGFloat(dt * 60.0)
+            strongSelf.accumulatedTransferVelocityOffset += stepVelocity
             let signFactor: CGFloat = strongSelf.accumulatedTransferVelocityOffset >= 0.0 ? 1.0 : -1.0
             let remainder = abs(strongSelf.accumulatedTransferVelocityOffset).remainder(dividingBy: UIScreenPixel)
             //print("accumulated \(strongSelf.accumulatedTransferVelocityOffset), \(remainder), resulting accumulated \(strongSelf.accumulatedTransferVelocityOffset - remainder * signFactor) add delta \(strongSelf.accumulatedTransferVelocityOffset - remainder * signFactor)")
@@ -1036,14 +1062,14 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
             let maxOffset = strongSelf.scroller.contentSize.height - strongSelf.scroller.bounds.height
             if currentOffset.y >= maxOffset {
                 currentOffset.y = maxOffset
-                currentVelocity = 0.0
+                baseVelocity = 0.0
             }
             if currentOffset.y < 0.0 {
                 currentOffset.y = 0.0
-                currentVelocity = 0.0
+                baseVelocity = 0.0
             }
             
-            if abs(currentVelocity) < 0.1 {
+            if abs(baseVelocity) < 0.1 {
                 strongSelf.scroller.forceDecelerating = false
                 strongSelf.decelerationAnimator?.isPaused = true
                 strongSelf.decelerationAnimator = nil
@@ -1520,6 +1546,12 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         self.ignoreScrollingEvents = true
         self.scroller.setContentOffset(self.scroller.contentOffset, animated: false)
         self.ignoreScrollingEvents = wasIgnoringScrollingEvents
+        // MARK: Regram — programmatic stop skips scrollViewDidEndDecelerating; release the auxiliary 120Hz link.
+        self.isDeceleratingAfterTracking = false
+        self.lastContentOffsetTimestamp = 0.0
+        self.isAuxiliaryDisplayLinkEnabled = false
+        self.decelerationAnimator?.isPaused = true
+        self.decelerationAnimator = nil
     }
     
     public func cancelTracking() {
@@ -3455,6 +3487,8 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                     }
                     
                     if customAnimationTransition == nil {
+                        // MARK: Regram — request ProMotion high refresh for inset/layout animations.
+                        rgApplyHighRefreshFrameRate(animation)
                         deferredUpdateVisible = true
                         animation.completion = { [weak self] _ in
                             self?.updateItemNodesVisibilities(onlyPositive: false)
@@ -3502,6 +3536,8 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                 springAnimation.speed = rgScaledAnimationSpeed(speed, springAnimation.duration, duration)
                 
                 springAnimation.isAdditive = true
+                // MARK: Regram
+                rgApplyHighRefreshFrameRate(springAnimation)
                 self.layer.add(springAnimation, forKey: nil)
 
                 if !completeOffset.isZero {
@@ -3764,6 +3800,8 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             reverseSpringAnimation.fillMode = CAMediaTimingFillMode.forwards
                             
                             reverseSpringAnimation.speed = rgScaledAnimationSpeed(speed, reverseSpringAnimation.duration, duration)
+                            // MARK: Regram
+                            rgApplyHighRefreshFrameRate(reverseSpringAnimation)
                             
                             animation = springAnimation
                             reverseAnimation = reverseSpringAnimation
@@ -4875,7 +4913,9 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         if self.autoScrollWhenReordering, let reorderOffset = self.reorderNode?.currentOffset(), !self.itemNodes.isEmpty {
             let effectiveInsets = self.visualInsets ?? self.insets
             
-            var offset: CGFloat = 6.0
+            // MARK: Regram — scale reorder auto-scroll by elapsed frame time so 120Hz matches 60Hz speed.
+            let dt = self.reorderScrollLastTimestamp.map { min(1.0 / 20.0, max(1.0 / 240.0, timestamp - $0)) } ?? (1.0 / 60.0)
+            var offset: CGFloat = 6.0 * CGFloat(dt * 60.0)
             if let reorderScrollStartTimestamp = self.reorderScrollStartTimestamp, reorderScrollStartTimestamp + 2.0 < timestamp {
                 offset *= 1.5
             }
@@ -4897,11 +4937,13 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
             }
         }
         if scrollingForReorder {
+            self.reorderScrollLastTimestamp = timestamp
             if self.reorderScrollStartTimestamp == nil {
                 self.reorderScrollStartTimestamp = timestamp
             }
         } else {
             self.reorderScrollStartTimestamp = nil
+            self.reorderScrollLastTimestamp = nil
         }
         
         var requestUpdateVisibleItems = false
@@ -5597,5 +5639,16 @@ private func makeCustomSpringSublayerTransformAnimation(layer: CALayer, curve: C
     animation.duration = duration * UIView.animationDurationFactor()
     animation.isRemovedOnCompletion = true
     animation.isAdditive = true
+    rgApplyHighRefreshFrameRate(animation)
     return animation
+}
+
+// MARK: Regram
+private func rgApplyHighRefreshFrameRate(_ animation: CAAnimation) {
+    if #available(iOS 15.0, *) {
+        let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+        if maxFps > 61.0 {
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+        }
+    }
 }

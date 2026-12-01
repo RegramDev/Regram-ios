@@ -99,22 +99,41 @@ public final class RGLocalGiftsStore {
     public static let maximumRatingLevel: Int32 = 999
     private let defaults: UserDefaults
     private let notifications: NotificationCenter
-    private let lock = NSLock()
-    private var cached: [String: (data: Data, state: RGLocalGiftsState)] = [:]
+    private let lock = NSRecursiveLock()
+    private var cached: [String: RGLocalGiftsState] = [:]
+    private var missingAccounts: Set<String> = []
+    private var internalWriteCount = 0
+    private var defaultsObserver: NSObjectProtocol?
 
     public init(defaults: UserDefaults = .standard, notifications: NotificationCenter = .default) {
         self.defaults = defaults
         self.notifications = notifications
+        self.defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            self.lock.lock()
+            if self.internalWriteCount == 0 {
+                self.cached.removeAll(keepingCapacity: true)
+                self.missingAccounts.removeAll(keepingCapacity: true)
+            }
+            self.lock.unlock()
+        }
+    }
+
+    deinit {
+        if let observer = self.defaultsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     private func key(_ account: String) -> String { "regram.localGifts.v1." + account }
 
     private func read(_ account: String) throws -> RGLocalGiftsState {
+        if let state = cached[account] { return state }
+        if missingAccounts.contains(account) { return RGLocalGiftsState() }
         guard let data = defaults.data(forKey: key(account)) else {
-            cached.removeValue(forKey: account)
+            missingAccounts.insert(account)
             return RGLocalGiftsState()
         }
-        if let entry = cached[account], entry.data == data { return entry.state }
         guard data.count <= 16 * 1024 * 1024,
               let state = try? JSONDecoder().decode(RGLocalGiftsState.self, from: data),
               (0...Self.maximumBalance).contains(state.balance), (0...Self.maximumBalance).contains(state.tonBalance), state.purchases.count <= Self.maximumGifts,
@@ -127,7 +146,7 @@ public final class RGLocalGiftsStore {
               state.purchases.allSatisfy({ $0.price > 0 && $0.price <= Self.maximumBalance && !$0.gift.isEmpty && $0.gift.count <= 1024 * 1024 }) else {
             throw RGLocalGiftsError.storage
         }
-        cached[account] = (data, state)
+        cached[account] = state
         return state
     }
 
@@ -145,8 +164,11 @@ public final class RGLocalGiftsStore {
             try change(&state)
             let encoded = try JSONEncoder().encode(state)
             guard encoded.count <= 16 * 1024 * 1024 else { throw RGLocalGiftsError.limitReached }
+            internalWriteCount += 1
             defaults.set(encoded, forKey: key(account))
-            cached[account] = (encoded, state)
+            internalWriteCount -= 1
+            missingAccounts.remove(account)
+            cached[account] = state
             result = .success(state)
         } catch let error as RGLocalGiftsError { result = .failure(error) }
         catch { result = .failure(.storage) }

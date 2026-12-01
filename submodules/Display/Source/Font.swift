@@ -137,9 +137,20 @@ public struct Font {
         }
     }
     
+    // MARK: Regram — value-typed cache key keyed by snapshot revision to eliminate per-call string allocations.
+    private struct FontCacheKey: Hashable {
+        let sizeBits: UInt64
+        let design: Design
+        let weight: Weight
+        let width: Width
+        let traits: Int32
+        let area: RGFontArea
+    }
+
     private final class Cache {
         private var lock: pthread_rwlock_t
-        private var fonts: [String: UIFont] = [:]
+        private var revision: UInt64 = 0
+        private var fonts: [FontCacheKey: UIFont] = [:]
         
         init() {
             self.lock = pthread_rwlock_t()
@@ -147,16 +158,20 @@ public struct Font {
             assert(status == 0)
         }
         
-        func get(_ key: String) -> UIFont? {
+        func get(_ key: FontCacheKey, revision: UInt64) -> UIFont? {
             let font: UIFont?
             pthread_rwlock_rdlock(&self.lock)
-            font = self.fonts[key]
+            font = self.revision == revision ? self.fonts[key] : nil
             pthread_rwlock_unlock(&self.lock)
             return font
         }
         
-        func set(_ font: UIFont, key: String) {
+        func set(_ font: UIFont, key: FontCacheKey, revision: UInt64) {
             pthread_rwlock_wrlock(&self.lock)
+            if self.revision != revision {
+                self.fonts.removeAll(keepingCapacity: true)
+                self.revision = revision
+            }
             self.fonts[key] = font
             pthread_rwlock_unlock(&self.lock)
         }
@@ -165,22 +180,32 @@ public struct Font {
     private static let cache = Cache()
     
     public static func with(size: CGFloat, design: Design = .regular, weight: Weight = .regular, width: Width = .standard, traits: Traits = [], area: RGFontArea = .interface) -> UIFont {
+        let snapshot = RGSimpleSettings.shared.fontConfigurationSnapshot
+        return self.with(size: size, design: design, weight: weight, width: width, traits: traits, area: area, snapshot: snapshot)
+    }
+
+    private static func with(size: CGFloat, design: Design = .regular, weight: Weight = .regular, width: Width = .standard, traits: Traits = [], area: RGFontArea = .interface, snapshot: RGFontConfigurationSnapshot) -> UIFont {
         // MARK: Regram — both script choices participate in the font cache and scope selection.
-        let configuration = RGSimpleSettings.shared.fontConfiguration
         let fontArea: RGFontArea = design == .regular && width == .standard ? area : .system
-        let key = "\(size)_\(design.key)_\(weight.key)_\(width.key)_\(traits.rawValue)_\(configuration.cacheKey(for: fontArea))"
+        let key = FontCacheKey(sizeBits: Double(size).bitPattern, design: design, weight: weight, width: width, traits: traits.rawValue, area: fontArea)
         
-        if let cachedFont = self.cache.get(key) {
+        if let cachedFont = self.cache.get(key, revision: snapshot.revision) {
             return cachedFont
         }
-        if let custom = RGTypography.font(configuration: configuration, area: fontArea, size: size, weight: weight.weight, italic: traits.contains(.italic)) {
+        let usesCustom: Bool
+        switch fontArea {
+        case .interface: usesCustom = snapshot.usesInterface
+        case .messages: usesCustom = snapshot.usesMessages
+        case .system: usesCustom = false
+        }
+        if usesCustom, let custom = RGTypography.font(configuration: snapshot.configuration, area: fontArea, size: size, weight: weight.weight, italic: traits.contains(.italic)) {
             var font = custom
             if traits.contains(.monospacedNumbers) {
                 font = UIFont(descriptor: custom.fontDescriptor.addingAttributes([.featureSettings: [
                     [UIFontDescriptor.FeatureKey.type.rawValue: kNumberSpacingType, UIFontDescriptor.FeatureKey.selector.rawValue: kMonospacedNumbersSelector]
                 ]]), size: size)
             }
-            self.cache.set(font, key: key)
+            self.cache.set(font, key: key, revision: snapshot.revision)
             return font
         }
         if #available(iOS 13.0, *), design != .camera {
@@ -246,7 +271,7 @@ public struct Font {
                 font = UIFont(descriptor: descriptor, size: size)
             }
             
-            self.cache.set(font, key: key)
+            self.cache.set(font, key: key, revision: snapshot.revision)
             
             return font
         } else {
@@ -300,7 +325,7 @@ public struct Font {
                     }
             }
             
-            self.cache.set(font, key: key)
+            self.cache.set(font, key: key, revision: snapshot.revision)
             
             return font
         }
@@ -308,8 +333,9 @@ public struct Font {
     
     // MARK: Regram — most interface text uses these convenience factories rather than `with`.
     private static func customInterfaceFont(_ size: CGFloat, weight: Weight = .regular, traits: Traits = []) -> UIFont? {
-        guard RGSimpleSettings.shared.fontConfiguration.usesCustomFonts(for: .interface) else { return nil }
-        return self.with(size: size, weight: weight, traits: traits)
+        let snapshot = RGSimpleSettings.shared.fontConfigurationSnapshot
+        guard snapshot.usesInterface else { return nil }
+        return self.with(size: size, weight: weight, traits: traits, snapshot: snapshot)
     }
 
     public static func regular(_ size: CGFloat) -> UIFont {

@@ -177,7 +177,7 @@ public struct RGSwiftUIView<Content: View>: View {
             .buttonStyle(RGListActionButtonStyle(theme: themeModel.value))
             .menuStyle(.borderlessButton)
             .modifier(RGSettingsListSurface(theme: themeModel.value))
-            .font(RGTypography.font(configuration: RGSimpleSettings.shared.fontConfiguration, area: .interface, size: UIFont.preferredFont(forTextStyle: .body).pointSize).map { SwiftUI.Font($0) })
+            .font(RGSimpleSettings.shared.fontConfigurationSnapshot.usesInterface ? SwiftUI.Font(Font.regular(UIFont.preferredFont(forTextStyle: .body).pointSize)) : nil)
 //            .environment(\.containerViewLayoutUpdateCount, containerViewLayoutUpdateCount)
 //            .onReceive(containerViewLayoutUpdateCount.$value) { _ in
 //                // Make sure View is updated when containerViewLayoutUpdateCount changes,

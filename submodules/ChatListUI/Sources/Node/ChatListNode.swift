@@ -399,7 +399,14 @@ public struct ChatListNodeState: Equatable {
     }
 }
 
-private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatListNodeInteraction, location: ChatListControllerLocation, isPremium: Bool, filterData: ChatListItemFilterData?, chatListFilters: [ChatListFilter]?, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)?, entries: [ChatListNodeViewTransitionInsertEntry], presentationData: ChatListPresentationData) -> [ListViewInsertItem] {
+private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatListNodeInteraction, location: ChatListControllerLocation, isPremium: Bool, filterData: ChatListItemFilterData?, compiledChatListFilters: [RGCompiledChatListFilter]?, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)?, entries: [ChatListNodeViewTransitionInsertEntry], presentationData: ChatListPresentationData) -> [ListViewInsertItem] {
+    // MARK: Regram — precompile mode peer-picker filters once per transition instead of per row.
+    let compiledModeFilters: [RGCompiledChatListFilter]?
+    if case let .peers(_, _, _, _, filters, _, _) = mode {
+        compiledModeFilters = rgCompileChatListFilters(filters, accountPeerId: context.account.peerId)
+    } else {
+        compiledModeFilters = nil
+    }
     return entries.map { entry -> ListViewInsertItem in
         switch entry.entry {
         case .HeaderEntry:
@@ -507,7 +514,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                             },
                             requiresPremiumForMessaging: peerEntry.requiresPremiumForMessaging,
                             displayAsTopicList: peerEntry.displayAsTopicList,
-                            tags: chatListItemTags(location: location, accountPeerId: context.account.peerId, isPremium: isPremium, peer: peer.chatMainPeer, isUnread: combinedReadState?.isUnread ?? false, isMuted: isRemovedFromTotalUnreadCount, isContact: isContact, hasUnseenMentions: hasUnseenMentions, chatListFilters: chatListFilters),
+                            tags: rgChatListItemTags(location: location, peer: peer.chatMainPeer, isUnread: combinedReadState?.isUnread ?? false, isMuted: isRemovedFromTotalUnreadCount, isContact: isContact, hasUnseenMentions: hasUnseenMentions, compiledFilters: compiledChatListFilters),
                             isSideListAllThreadsItem: peerEntry.isSideListAllThreadsItem
                         )),
                         editing: editing,
@@ -627,7 +634,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                     if isSelecting, let itemPeer = itemPeer {
                         if displayPresence, let presence = presence {
                             status = .presence(presence, presentationData.dateTimeFormat)
-                        } else if let (string, multiline, isActive, icon) = statusStringForPeerType(accountPeerId: context.account.peerId, strings: presentationData.strings, peer: itemPeer, isMuted: isRemovedFromTotalUnreadCount, isUnread: combinedReadState?.isUnread ?? false, isContact: isContact, hasUnseenMentions: hasUnseenMentions, chatListFilters: filters, displayAutoremoveTimeout: displayAutoremoveTimeout, autoremoveTimeout: peerEntry.autoremoveTimeout) {
+                        } else if let (string, multiline, isActive, icon) = statusStringForPeerType(accountPeerId: context.account.peerId, strings: presentationData.strings, peer: itemPeer, isMuted: isRemovedFromTotalUnreadCount, isUnread: combinedReadState?.isUnread ?? false, isContact: isContact, hasUnseenMentions: hasUnseenMentions, compiledFilters: compiledModeFilters, displayAutoremoveTimeout: displayAutoremoveTimeout, autoremoveTimeout: peerEntry.autoremoveTimeout) {
                             status = .custom(string: string, multiline: multiline, isActive: isActive, icon: icon)
                         } else {
                             status = .none
@@ -817,7 +824,14 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
     }
 }
 
-private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatListNodeInteraction, location: ChatListControllerLocation, isPremium: Bool, filterData: ChatListItemFilterData?, chatListFilters: [ChatListFilter]?, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)?, entries: [ChatListNodeViewTransitionUpdateEntry], presentationData: ChatListPresentationData) -> [ListViewUpdateItem] {
+private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatListNodeInteraction, location: ChatListControllerLocation, isPremium: Bool, filterData: ChatListItemFilterData?, compiledChatListFilters: [RGCompiledChatListFilter]?, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)?, entries: [ChatListNodeViewTransitionUpdateEntry], presentationData: ChatListPresentationData) -> [ListViewUpdateItem] {
+    // MARK: Regram — precompile mode peer-picker filters once per transition instead of per row.
+    let compiledModeFilters: [RGCompiledChatListFilter]?
+    if case let .peers(_, _, _, _, filters, _, _) = mode {
+        compiledModeFilters = rgCompileChatListFilters(filters, accountPeerId: context.account.peerId)
+    } else {
+        compiledModeFilters = nil
+    }
     return entries.map { entry -> ListViewUpdateItem in
         switch entry.entry {
             case let .PeerEntry(peerEntry):
@@ -880,7 +894,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                                 },
                                 requiresPremiumForMessaging: peerEntry.requiresPremiumForMessaging,
                                 displayAsTopicList: peerEntry.displayAsTopicList,
-                                tags: chatListItemTags(location: location, accountPeerId: context.account.peerId, isPremium: isPremium, peer: peer.chatMainPeer, isUnread: combinedReadState?.isUnread ?? false, isMuted: isRemovedFromTotalUnreadCount, isContact: isContact, hasUnseenMentions: hasUnseenMentions, chatListFilters: chatListFilters),
+                                tags: rgChatListItemTags(location: location, peer: peer.chatMainPeer, isUnread: combinedReadState?.isUnread ?? false, isMuted: isRemovedFromTotalUnreadCount, isContact: isContact, hasUnseenMentions: hasUnseenMentions, compiledFilters: compiledChatListFilters),
                                 isSideListAllThreadsItem: peerEntry.isSideListAllThreadsItem
                             )),
                             editing: editing,
@@ -950,7 +964,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                         if isSelecting, let itemPeer = itemPeer {
                             if displayPresence, let presence = presence {
                                 status = .presence(presence, presentationData.dateTimeFormat)
-                            } else if let (string, multiline, isActive, icon) = statusStringForPeerType(accountPeerId: context.account.peerId, strings: presentationData.strings, peer: itemPeer, isMuted: isRemovedFromTotalUnreadCount, isUnread: combinedReadState?.isUnread ?? false, isContact: isContact, hasUnseenMentions: hasUnseenMentions, chatListFilters: filters, displayAutoremoveTimeout: displayAutoremoveTimeout, autoremoveTimeout: peerEntry.autoremoveTimeout) {
+                            } else if let (string, multiline, isActive, icon) = statusStringForPeerType(accountPeerId: context.account.peerId, strings: presentationData.strings, peer: itemPeer, isMuted: isRemovedFromTotalUnreadCount, isUnread: combinedReadState?.isUnread ?? false, isContact: isContact, hasUnseenMentions: hasUnseenMentions, compiledFilters: compiledModeFilters, displayAutoremoveTimeout: displayAutoremoveTimeout, autoremoveTimeout: peerEntry.autoremoveTimeout) {
                                 status = .custom(string: string, multiline: multiline, isActive: isActive, icon: icon)
                             } else {
                                 status = .none
@@ -1197,7 +1211,14 @@ private func mappedChatListNodeViewListTransition(
     presentationData: ChatListPresentationData,
     transition: ChatListNodeViewTransition
 ) -> ChatListNodeListViewTransition {
-    return ChatListNodeListViewTransition(chatListView: transition.chatListView, deleteItems: transition.deleteItems, insertItems: mappedInsertEntries(context: context, nodeInteraction: nodeInteraction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, isPeerEnabled: isPeerEnabled, entries: transition.insertEntries, presentationData: presentationData), updateItems: mappedUpdateEntries(context: context, nodeInteraction: nodeInteraction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, isPeerEnabled: isPeerEnabled, entries: transition.updateEntries, presentationData: presentationData), options: transition.options, scrollToItem: transition.scrollToItem, stationaryItemRange: transition.stationaryItemRange, adjustScrollToFirstItem: transition.adjustScrollToFirstItem, animateCrossfade: transition.animateCrossfade)
+    // MARK: Regram — precompile folder predicates once per list transition instead of per row.
+    let compiledChatListFilters: [RGCompiledChatListFilter]?
+    if case .chatList = location {
+        compiledChatListFilters = rgCompileChatListFilters(chatListFilters, accountPeerId: context.account.peerId)
+    } else {
+        compiledChatListFilters = nil
+    }
+    return ChatListNodeListViewTransition(chatListView: transition.chatListView, deleteItems: transition.deleteItems, insertItems: mappedInsertEntries(context: context, nodeInteraction: nodeInteraction, location: location, isPremium: isPremium, filterData: filterData, compiledChatListFilters: compiledChatListFilters, mode: mode, isPeerEnabled: isPeerEnabled, entries: transition.insertEntries, presentationData: presentationData), updateItems: mappedUpdateEntries(context: context, nodeInteraction: nodeInteraction, location: location, isPremium: isPremium, filterData: filterData, compiledChatListFilters: compiledChatListFilters, mode: mode, isPeerEnabled: isPeerEnabled, entries: transition.updateEntries, presentationData: presentationData), options: transition.options, scrollToItem: transition.scrollToItem, stationaryItemRange: transition.stationaryItemRange, adjustScrollToFirstItem: transition.adjustScrollToFirstItem, animateCrossfade: transition.animateCrossfade)
 }
 
 private final class ChatListOpaqueTransactionState {
@@ -3802,11 +3823,13 @@ public final class ChatListNode: ListViewImpl {
             var options = transition.options
             //options.insert(.Synchronous)
             if self.view.window != nil || self.synchronousDrawingWhenNotAnimated {
-                if !options.contains(.AnimateInsertion) {
+                // MARK: Regram — avoid forcing synchronous main-thread drawing/resource loads during active 120Hz scrolling.
+                let isScrolling = self.isTracking || self.isDeceleratingAfterTracking
+                if !options.contains(.AnimateInsertion) && !isScrolling {
                     options.insert(.PreferSynchronousDrawing)
                     options.insert(.PreferSynchronousResourceLoading)
                 }
-                if options.contains(.AnimateCrossfade) && !self.isDeceleratingAfterTracking {
+                if options.contains(.AnimateCrossfade) && !isScrolling {
                     options.insert(.PreferSynchronousDrawing)
                 }
             }
@@ -4422,10 +4445,15 @@ public final class ChatListNode: ListViewImpl {
     
     private var selectionScrollSkipUpdate = false
     private func setupSelectionScrolling() {
-        self.selectionScrollDisplayLink = ConstantDisplayLinkAnimator(update: { [weak self] in
+        // MARK: Regram — drive selection auto-scroll at ProMotion .max with delta-time scaling.
+        var lastTimestamp = CACurrentMediaTime()
+        self.selectionScrollDisplayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] in
             self?.selectionScrollActivationTimer = nil
             if let strongSelf = self, let delta = strongSelf.selectionScrollDelta {
-                let distance: CGFloat = 15.0 * min(1.0, 0.15 + abs(delta * delta))
+                let now = CACurrentMediaTime()
+                let dt = min(1.0 / 20.0, max(1.0 / 240.0, now - lastTimestamp))
+                lastTimestamp = now
+                let distance: CGFloat = 15.0 * CGFloat(dt * 60.0) * min(1.0, 0.15 + abs(delta * delta))
                 let direction: ListViewScrollDirection = delta > 0.0 ? .up : .down
                 let _ = strongSelf.scrollWithDirection(direction, distance: distance)
                 
@@ -4441,7 +4469,31 @@ public final class ChatListNode: ListViewImpl {
     }
 }
 
-private func statusStringForPeerType(accountPeerId: EnginePeer.Id, strings: PresentationStrings, peer: EnginePeer, isMuted: Bool, isUnread: Bool, isContact: Bool, hasUnseenMentions: Bool, chatListFilters: [ChatListFilter]?, displayAutoremoveTimeout: Bool, autoremoveTimeout: Int32?) -> (NSAttributedString, Bool, Bool, ContactsPeerItemStatus.Icon?)? {
+private struct RGCompiledChatListFilter {
+    let id: Int32
+    let title: ChatFolderTitle
+    let colorId: Int32
+    let predicate: ChatListFilterPredicate
+}
+
+private func rgCompileChatListFilters(_ chatListFilters: [ChatListFilter]?, accountPeerId: EnginePeer.Id) -> [RGCompiledChatListFilter]? {
+    guard let chatListFilters, !chatListFilters.isEmpty else {
+        return nil
+    }
+    var compiled: [RGCompiledChatListFilter] = []
+    compiled.reserveCapacity(chatListFilters.count)
+    for case let .filter(id, title, _, data) in chatListFilters {
+        compiled.append(RGCompiledChatListFilter(
+            id: id,
+            title: title,
+            colorId: data.color?.rawValue ?? abs(id % 8),
+            predicate: chatListFilterPredicate(filter: data, accountPeerId: accountPeerId)
+        ))
+    }
+    return compiled.isEmpty ? nil : compiled
+}
+
+private func statusStringForPeerType(accountPeerId: EnginePeer.Id, strings: PresentationStrings, peer: EnginePeer, isMuted: Bool, isUnread: Bool, isContact: Bool, hasUnseenMentions: Bool, compiledFilters: [RGCompiledChatListFilter]?, displayAutoremoveTimeout: Bool, autoremoveTimeout: Int32?) -> (NSAttributedString, Bool, Bool, ContactsPeerItemStatus.Icon?)? {
     if accountPeerId == peer.id {
         return nil
     }
@@ -4454,15 +4506,14 @@ private func statusStringForPeerType(accountPeerId: EnginePeer.Id, strings: Pres
         }
     }
     
-    if let chatListFilters = chatListFilters {
+    if let compiledFilters {
         let result = NSMutableAttributedString(string: "")
-        for case let .filter(_, title, _, data) in chatListFilters {
-            let predicate = chatListFilterPredicate(filter: data, accountPeerId: accountPeerId)
-            if predicate.includes(peer: peer._asPeer(), groupId: .root, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasUnseenMentions) {
+        for filter in compiledFilters {
+            if filter.predicate.includes(peer: peer._asPeer(), groupId: .root, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasUnseenMentions) {
                 if result.length != 0 {
                     result.append(NSAttributedString(string: ", "))
                 }
-                result.append(title.rawAttributedString)
+                result.append(filter.title.rawAttributedString)
             }
         }
         
@@ -4569,33 +4620,41 @@ func hideChatListContacts(context: AccountContext) {
     let _ = ApplicationSpecificNotice.setDisplayChatListContacts(accountManager: context.sharedContext.accountManager).startStandalone()
 }
 
-func chatListItemTags(location: ChatListControllerLocation, accountPeerId: EnginePeer.Id, isPremium: Bool, peer: EnginePeer?, isUnread: Bool, isMuted: Bool, isContact: Bool, hasUnseenMentions: Bool, chatListFilters: [ChatListFilter]?) -> [ChatListItemContent.Tag] {
-    // MARK: Regram — local folder tags do not require a server Premium entitlement.
-    if case .chatList = location {
-    } else {
+private func rgChatListItemTags(location: ChatListControllerLocation, peer: EnginePeer?, isUnread: Bool, isMuted: Bool, isContact: Bool, hasUnseenMentions: Bool, compiledFilters: [RGCompiledChatListFilter]?) -> [ChatListItemContent.Tag] {
+    guard case let .chatList(groupId) = location else {
         return []
     }
-    guard let chatListFilters, !chatListFilters.isEmpty else {
+    guard let compiledFilters, !compiledFilters.isEmpty else {
         return []
     }
     guard let peer else {
         return []
     }
     
+    let peerGroupId = groupId._asGroup()
     var result: [ChatListItemContent.Tag] = []
-    for case let .filter(id, title, _, data) in chatListFilters {
-        do { // MARK: Regram — remote non-Premium filters may omit their tag color.
-            let predicate = chatListFilterPredicate(filter: data, accountPeerId: accountPeerId)
-            if predicate.pinnedPeerIds.contains(peer.id) || predicate.includes(peer: peer._asPeer(), groupId: .root, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasUnseenMentions) {
-                result.append(ChatListItemContent.Tag(
-                    id: id,
-                    title: title,
-                    colorId: data.color?.rawValue ?? abs(id % 8)
-                ))
-            }
+    for filter in compiledFilters {
+        if filter.predicate.pinnedPeerIds.contains(peer.id) || filter.predicate.includes(peer: peer._asPeer(), groupId: peerGroupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasUnseenMentions) {
+            result.append(ChatListItemContent.Tag(
+                id: filter.id,
+                title: filter.title,
+                colorId: filter.colorId
+            ))
         }
     }
     return result
+}
+
+func chatListItemTags(location: ChatListControllerLocation, accountPeerId: EnginePeer.Id, isPremium: Bool, peer: EnginePeer?, isUnread: Bool, isMuted: Bool, isContact: Bool, hasUnseenMentions: Bool, chatListFilters: [ChatListFilter]?) -> [ChatListItemContent.Tag] {
+    return rgChatListItemTags(
+        location: location,
+        peer: peer,
+        isUnread: isUnread,
+        isMuted: isMuted,
+        isContact: isContact,
+        hasUnseenMentions: hasUnseenMentions,
+        compiledFilters: rgCompileChatListFilters(chatListFilters, accountPeerId: accountPeerId)
+    )
 }
 
 /// The account's premium for the rows, and the chat side list's parent peer for its "All Messages" row.
