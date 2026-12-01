@@ -933,15 +933,15 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         
         self.popToRoot(animated: false)
-    
-        if let index = rootTabController.controllers.firstIndex(where: { $0 is PeerInfoScreenImpl }) {
-            rootTabController.selectedIndex = index
-        }
-        
-        // MARK: Regram — reuse the root tab when present; never replace it with a pushed controller.
+
+        // MARK: Regram — reuse the root tab when present; never replace it with a pushed controller or needlessly flip through Settings first.
         if let contactsController = self.contactsController, let index = rootTabController.controllers.firstIndex(where: { $0 === contactsController }) {
             rootTabController.selectedIndex = index
             return
+        }
+
+        if let index = rootTabController.controllers.firstIndex(where: { $0 is PeerInfoScreenImpl }) {
+            rootTabController.selectedIndex = index
         }
         let contactsController = ContactsController(context: self.context, rgFeatureIsPushed: true)
         self.pushedContactsController = contactsController

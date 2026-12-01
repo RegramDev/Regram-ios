@@ -94,7 +94,6 @@ public enum RGSettingsCatalog {
 
         .init("settings.appearance", "nyStyleSnow", "Settings.NY.Style.snow"),
         .init("settings.appearance", "nyStyleLightning", "Settings.NY.Style.lightning"),
-        .init("settings.appearance", "nyStyle", "Settings.NY.Style"),
         .init("settings.app", "contentSettings", "Settings.ContentSettings"),
         .init("settings.appearance", "bottomBarLayout", "Settings.Tabs.Customize"),
         .init("settings.folders", "foldersAtBottom", "Settings.Folders.BottomTab"),

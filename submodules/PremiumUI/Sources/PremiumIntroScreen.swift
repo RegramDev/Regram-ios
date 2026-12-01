@@ -2277,7 +2277,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                     buttonText = strings.Premium_SubscribeFor(state?.price ?? "–").string
                                 }
                                 // MARK: Regram
-                                buttonText = i18n("Common.OpenTelegram", strings.baseLanguageCode)
+                                buttonText = i18n("Common.OpenTelegram", strings.rgLanguageCode)
                             }
                             
                             var dismissImpl: (() -> Void)?
@@ -3276,7 +3276,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
 
             // MARK: Regram
             if let context = self.screenContext.context {
-                let alertController = textAlertController(context: context, title: i18n("Common.OpenTelegram", presentationData.strings.baseLanguageCode), text: i18n("Common.UseTelegramForPremium", presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})])
+                let alertController = textAlertController(context: context, title: i18n("Common.OpenTelegram", presentationData.strings.rgLanguageCode), text: i18n("Common.UseTelegramForPremium", presentationData.strings.rgLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})])
                 self.present(alertController)
             }
             
@@ -3919,7 +3919,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                     buttonTitle = environment.strings.Premium_Gift_ApplyLink
                 } else if state.isPremium == true && state.canUpgrade {
                     // MARK: Regram
-                    buttonTitle = i18n("Common.OpenTelegram", environment.strings.baseLanguageCode)
+                    buttonTitle = i18n("Common.OpenTelegram", environment.strings.rgLanguageCode)
                 } else {
                     if state.isAnnual {
                         buttonTitle = environment.strings.Premium_SubscribeForAnnual(state.price ?? "—").string
@@ -3929,7 +3929,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                         buttonTitle = environment.strings.Premium_SubscribeFor(state.price ?? "–").string
                     }
                     // MARK: Regram
-                    buttonTitle = i18n("Common.OpenTelegram", environment.strings.baseLanguageCode)
+                    buttonTitle = i18n("Common.OpenTelegram", environment.strings.rgLanguageCode)
                 }
                 
                 let controller = environment.controller

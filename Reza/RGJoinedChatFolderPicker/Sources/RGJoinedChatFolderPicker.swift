@@ -72,7 +72,7 @@ public func rgPresentChatFolderPicker(context: AccountContext, peerId: EnginePee
         }
 
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let lang = presentationData.strings.baseLanguageCode
+        let lang = presentationData.strings.rgLanguageCode
         let chatTitle = peer.compactDisplayTitle
 
         let controller = ActionSheetController(presentationData: presentationData)
@@ -129,7 +129,7 @@ private func rgAddJoinedPeer(context: AccountContext, peerId: EnginePeer.Id, cha
             let alert = ActionSheetController(presentationData: presentationData)
             alert.setItemGroups([
                 ActionSheetItemGroup(items: [
-                    ActionSheetTextItem(title: i18n("JoinFolder.Unavailable", presentationData.strings.baseLanguageCode), parseMarkdown: false),
+                    ActionSheetTextItem(title: i18n("JoinFolder.Unavailable", presentationData.strings.rgLanguageCode), parseMarkdown: false),
                     ActionSheetButtonItem(title: presentationData.strings.Common_OK, color: .accent, font: .bold, action: { [weak alert] in
                         alert?.dismissAnimated()
                     })
@@ -203,7 +203,7 @@ private func rgFolderAlreadyShows(data: ChatListFilterData, peer: EnginePeer, is
 // MARK: Regram — keep the manual empty state outside the typed engine-data closure.
 private func rgPresentEmptyFolderPicker(presentationData: PresentationData, present: @escaping (ViewController) -> Void) {
     let controller = ActionSheetController(presentationData: presentationData)
-    let title = "features.ChatFolderNoneAvailable".i18n(presentationData.strings.baseLanguageCode)
+    let title = "features.ChatFolderNoneAvailable".i18n(presentationData.strings.rgLanguageCode)
     let items: [ActionSheetItem] = [
         ActionSheetTextItem(title: title),
         ActionSheetButtonItem(title: presentationData.strings.Common_OK, color: .accent, action: { [weak controller] in controller?.dismissAnimated() })

@@ -5,6 +5,7 @@ import RGSwiftUI
 import RGStrings
 import AccountContext
 import Display
+import LocalizedPeerData
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -79,6 +80,7 @@ private final class RGRevokedHistory: ObservableObject {
 private struct RGRevokedMessagesView: View {
     @Environment(\.lang) private var lang
     @ObservedObject var history: RGRevokedHistory
+    let displayTitle: (EnginePeer) -> String
     let select: (@escaping (EnginePeer) -> Void) -> Void
     let open: (Message) -> Void
     let clear: (@escaping () -> Void) -> Void
@@ -87,7 +89,7 @@ private struct RGRevokedMessagesView: View {
     var body: some View {
         RGSettingsList {
             RGSettingsSection(footer: Text("Revoked.Notice".i18n(lang))) {
-                Button(history.peer?.debugDisplayTitle ?? "ChatPreferences.SelectChat".i18n(lang)) { select { history.select($0) } }
+                Button(history.peer.map(displayTitle) ?? "ChatPreferences.SelectChat".i18n(lang)) { select { history.select($0) } }
                 TextField("Revoked.Search".i18n(lang), text: $query)
             }
             ForEach(visible, id: \.id) { message in
@@ -120,7 +122,10 @@ func rgRevokedMessagesController(context: AccountContext) -> ViewController {
     controller.title = "Revoked.Title".i18n(data.strings.rgLanguageCode)
     let history = RGRevokedHistory(context: context)
     let content = RGSwiftUIView(legacyController: controller, manageSafeArea: true, content: {
-        RGRevokedMessagesView(history: history, select: { [weak controller] completion in
+        RGRevokedMessagesView(history: history, displayTitle: { peer in
+            let current = context.sharedContext.currentPresentationData.with { $0 }
+            return peer.displayTitle(strings: current.strings, displayOrder: current.nameDisplayOrder)
+        }, select: { [weak controller] completion in
             guard let controller else { return }; rgSelectSettingsChat(context: context, controller: controller, completion: completion)
         }, open: { [weak controller] message in
             guard let navigation = controller?.navigationController as? NavigationController, let peer = history.peer, peer.id == message.id.peerId else { return }

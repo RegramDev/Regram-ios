@@ -845,7 +845,7 @@ public final class TextSelectionNode: ASDisplayNode {
         // the selection rather than the whole message: a keyword is usually a phrase inside a
         // message, so filtering on the entire body would only ever match that one message.
         if self.enableAddToMessageFilter {
-            let rgTitle = "MessageFilter.CopyAsKeyword".i18n(self.strings.baseLanguageCode)
+            let rgTitle = "MessageFilter.CopyAsKeyword".i18n(self.strings.rgLanguageCode)
             actions.append(ContextMenuAction(content: .text(title: rgTitle, accessibilityLabel: rgTitle), action: { [weak self] in
                 self?.performAction(string, .rgAddToMessageFilter)
                 self?.cancelSelection()

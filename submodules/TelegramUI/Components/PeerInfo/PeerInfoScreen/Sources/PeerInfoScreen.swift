@@ -2345,7 +2345,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         // MARK: Regram
         self.headerNode.displayRGProfileBadgeInfo = { [weak self] sourceView, badge in
             guard let self, let controller = self.controller else { return }
-            let language = self.presentationData.strings.baseLanguageCode
+            let language = self.presentationData.strings.rgLanguageCode
             let text = NSMutableAttributedString(string: badge.title(language: language), attributes: [
                 .font: Font.semibold(13.0),
                 .foregroundColor: UIColor.white
@@ -6927,7 +6927,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
             isTopController: navigation.viewControllers.last === tabs,
             editing: self.controllerNode.state.isEditing,
             avatarExpanded: self.controllerNode.headerNode.isAvatarExpanded
-        )
+        ) && self.controllerNode.searchDisplayController == nil
     }
     @objc private func rgRootBackSwiped(_ gesture: UIPanGestureRecognizer) {
         let width = max(1, gesture.view?.bounds.width ?? self.view.bounds.width)
@@ -7429,7 +7429,15 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
     deinit {
         self.readyInternalDisposable?.dispose()
         // MARK: Regram — the pan lives on the tab container, so remove it with its owner.
-        if let gesture = self.rgRootBackGesture { gesture.view?.removeGestureRecognizer(gesture) }
+        if let gesture = self.rgRootBackGesture {
+            if Thread.isMainThread {
+                gesture.view?.removeGestureRecognizer(gesture)
+            } else {
+                Queue.mainQueue().async {
+                    gesture.view?.removeGestureRecognizer(gesture)
+                }
+            }
+        }
         self.presentationDataDisposable?.dispose()
         self.accountsAndPeersDisposable?.dispose()
         self.tabBarItemDisposable?.dispose()
@@ -7491,7 +7499,9 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
         if self.isSettings {
             if viewController == nil {
                 self.movingInHierarchy = false
-                Queue.mainQueue().after(0.1) {
+                Queue.mainQueue().after(0.1) { [weak self] in
+                    // MARK: Regram — skip reset if re-parented (e.g., interactive back cancelled).
+                    guard let self, self.parent == nil else { return }
                     self.controllerNode.resetHeaderExpansion()
                 }
             } else {
@@ -7724,7 +7734,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
             if !rgRecentItems.isEmpty {
                 items.append(.separator)
                 let noAction: ((ContextMenuActionItem.Action) -> Void)? = nil
-                items.append(.action(ContextMenuActionItem(text: "RecentChats.Title".i18n(presentationData.strings.baseLanguageCode), textColor: .disabled, textLayout: .singleLine, icon: { _ in nil }, action: noAction)))
+                items.append(.action(ContextMenuActionItem(text: "RecentChats.Title".i18n(presentationData.strings.rgLanguageCode), textColor: .disabled, textLayout: .singleLine, icon: { _ in nil }, action: noAction)))
                 items.append(contentsOf: rgRecentItems)
             }
             let contextController = makeContextController(presentationData: presentationData, source: .reference(PeerInfoControllerContextReferenceContentSource(controller: parentController, sourceView: backButtonView, insets: UIEdgeInsets(), contentInsets: UIEdgeInsets(top: 0.0, left: -15.0, bottom: 0.0, right: -15.0))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)

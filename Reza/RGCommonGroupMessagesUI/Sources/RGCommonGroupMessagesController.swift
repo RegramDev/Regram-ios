@@ -65,11 +65,13 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
     private var refreshAllRows = false
     private var changedMessages = Set<MessageId>()
     private var sortedMessages: [Message]?
+    private var cachedFilteredMessages: [Message]?
     private var primaryActionKey: String?
     private var presentationData: PresentationData
     private var presentationDisposable: Disposable?
     private var filtersDisposable: Disposable?
     private var backgroundObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
     private var resourceObservers: [NSObjectProtocol] = []
     private var groupsContext: GroupsInCommonContext?
     private let groupsDisposable = MetaDisposable()
@@ -86,6 +88,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
     private var previousGroupPageCount: Int?
     private var active = false
     private var pausedByUser = false
+    private var pausedForBackground = false
     private var visibleLimit = RGCommonGroupSearchPolicy.displayPageSize
     private let dateFormatter = DateFormatter()
     private let fullDateFormatter = DateFormatter()
@@ -110,7 +113,16 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
             if self.isNodeLoaded { self.updateAppearance() }
         })
         self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.pausedByUser = true; self?.pause()
+            guard let self, self.active else { return }
+            self.pausedForBackground = true
+            self.pause()
+        }
+        self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.pausedForBackground else { return }
+            self.pausedForBackground = false
+            guard self.isNodeLoaded, self.view.window != nil else { return }
+            self.active = true
+            if !self.pausedByUser { self.resume() }
         }
         for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
             self.resourceObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -120,6 +132,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
             })
         }
         self.filtersDisposable = (rgContentFiltersDidChange() |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.cachedFilteredMessages = nil
             self?.refreshAllRows = true; self?.reloadRows(); self?.enqueueSearch()
         })
     }
@@ -129,6 +142,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
         requests.values.forEach { $0.dispose() }
         rowUpdate?.cancel(); scheduledSearch?.cancel()
         if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = foregroundObserver { NotificationCenter.default.removeObserver(observer) }
         resourceObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
     override func loadDisplayNode() {
@@ -150,10 +164,10 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
         self.displayNodeDidLoad(); self.updateAppearance()
     }
     override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated); active = true
+        super.viewDidAppear(animated); active = true; pausedForBackground = false
         if !pausedByUser { resume() }
     }
-    override func viewWillDisappear(_ animated: Bool) { pause(); super.viewWillDisappear(animated) }
+    override func viewWillDisappear(_ animated: Bool) { pausedForBackground = false; pause(); super.viewWillDisappear(animated) }
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         let top = navigationLayout(layout: layout).navigationFrame.maxY
@@ -240,7 +254,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
                 self.groupTimer?.invalidate()
                 self.groupTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { [weak self] _ in
                     guard let self, self.generation == token, self.active else { return }
-                    self.groupsFailed = true; self.groupsDisposable.set(nil); self.groupsContext = nil; self.enqueueSearch()
+                    self.groupsFailed = true; self.groupsDisposable.set(nil); self.groupsContext = nil; self.enqueueSearch(); self.reloadRows()
                 }
             case let .ready(canLoadMore):
                 self.groupTimer?.invalidate(); self.groupTimer = nil
@@ -259,11 +273,14 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
         }))
     }
     private func filteredMessages() -> [Message] {
+        if let cached = cachedFilteredMessages { return cached }
         if sortedMessages == nil { sortedMessages = messages.values.sorted { messageOrder($0) > messageOrder($1) } }
         let filter = RGContentFilterState(accountPeerId: context.account.peerId)
-        return (sortedMessages ?? []).filter {
+        let filtered = (sortedMessages ?? []).filter {
             (selectedGroup == nil || messageGroups[$0.id] == selectedGroup) && !filter.shouldHide(message: EngineMessage($0))
         }
+        cachedFilteredMessages = filtered
+        return filtered
     }
     private func enqueueSearch() {
         guard active, !pausedByUser, !cooling, scheduledSearch == nil else { return }
@@ -310,7 +327,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
                         self.changedMessages.insert(message.id)
                         updated = true
                     }
-                    if updated { self.sortedMessages = nil }
+                    if updated { self.sortedMessages = nil; self.cachedFilteredMessages = nil }
                 }
             } else { group.status.failed = true }
             self.enqueueSearch()
@@ -465,8 +482,8 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
         else { refresh() }
     }
     private func refresh() {
-        pause(endRefreshing: false); groups.removeAll(); messages.removeAll(); messageGroups.removeAll(); sortedMessages = nil; changedMessages.removeAll(); groupsComplete = false; groupsFailed = false
-        selectedGroup = nil; visibleLimit = RGCommonGroupSearchPolicy.displayPageSize; active = true; pausedByUser = false; resume()
+        pause(endRefreshing: false); groups.removeAll(); messages.removeAll(); messageGroups.removeAll(); sortedMessages = nil; cachedFilteredMessages = nil; changedMessages.removeAll(); groupsComplete = false; groupsFailed = false
+        selectedGroup = nil; visibleLimit = RGCommonGroupSearchPolicy.displayPageSize; active = true; pausedByUser = false; pausedForBackground = false; resume()
     }
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard active, !busy, !pausedByUser, !rows.isEmpty, scrollView.isDragging || scrollView.isDecelerating,
@@ -481,7 +498,7 @@ private final class RGCommonGroupMessagesController: ViewController, UITableView
         guard !groups.isEmpty, let navigation = navigationController as? NavigationController else { return }
         let choices = groups.values.map(\.peer).sorted { groupTitle($0).localizedStandardCompare(groupTitle($1)) == .orderedAscending }
         let picker = RGCommonGroupPicker(context: context, choices: choices, selected: selectedGroup, select: { [weak self] id in
-            guard let self else { return }; self.selectedGroup = id; self.visibleLimit = RGCommonGroupSearchPolicy.displayPageSize; self.reloadRows()
+            guard let self else { return }; self.selectedGroup = id; self.cachedFilteredMessages = nil; self.visibleLimit = RGCommonGroupSearchPolicy.displayPageSize; self.reloadRows()
         })
         navigation.pushViewController(picker)
     }

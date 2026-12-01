@@ -6542,7 +6542,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             
             // MARK: Regram — recently opened chats.
             if RGSimpleSettings.shared.recentChatsEnabled {
-                items.append(.action(ContextMenuActionItem(text: "RecentChats.Title".i18n(strongSelf.presentationData.strings.baseLanguageCode), icon: { theme in
+                items.append(.action(ContextMenuActionItem(text: "RecentChats.Title".i18n(strongSelf.presentationData.strings.rgLanguageCode), icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Time"), color: theme.contextMenu.primaryColor)
                 }, action: { c, f in
                     c?.dismiss(completion: {

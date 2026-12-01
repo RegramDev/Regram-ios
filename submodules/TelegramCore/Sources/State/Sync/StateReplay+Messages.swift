@@ -310,7 +310,9 @@ extension ReplayContext {
     
     func applyUpdateMinAvailableMessage(_ id: MessageId) {
         // MARK: Regram
-        if rgRetainDeletedMessageRange(transaction: transaction, peerId: id.peerId, namespace: id.namespace, maxId: id.id) { return }
+        if rgRetainDeletedMessageRange(transaction: transaction, peerId: id.peerId, namespace: id.namespace, maxId: id.id, deleteExcluded: { excludedIds in
+            _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: excludedIds)
+        }) { return }
         if let message = transaction.getMessage(id) {
             updatePeerChatInclusionWithMinTimestamp(transaction: transaction, id: id.peerId, minTimestamp: message.timestamp, forceRootGroupIfNotExists: false)
         }

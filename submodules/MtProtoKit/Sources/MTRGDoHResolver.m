@@ -64,7 +64,7 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
 + (NSMutableURLRequest *)jsonRequestForHostname:(NSString *)hostname type:(uint16_t)type endpoint:(NSString *)endpoint {
     if (type != 1 && type != 16 && type != 28) return nil;
     NSString *normalized = [self normalizedEndpoint:endpoint];
-    if (!normalized || ![MTRGDNSMessage queryForHost:hostname type:type == 16 ? 1 : type]) return nil;
+    if (!normalized || ![MTRGDNSMessage queryForHost:hostname type:type]) return nil;
     NSURLComponents *url = [NSURLComponents componentsWithString:normalized];
     static const char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     NSMutableString *padding = [NSMutableString string];
@@ -88,7 +88,7 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
 }
 + (MTSignal *)queryHostname:(NSString *)hostname type:(uint16_t)type endpoint:(NSString *)endpoint useCache:(bool)useCache {
     NSString *host = [[hostname lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"."]];
-    if ((type != 1 && type != 16 && type != 28) || ![MTRGDNSMessage queryForHost:host type:type == 16 ? 1 : type]) return [MTSignal fail:nil];
+    if ((type != 1 && type != 16 && type != 28) || ![MTRGDNSMessage queryForHost:host type:type]) return [MTSignal fail:nil];
     NSString *custom = endpoint.length ? [self normalizedEndpoint:endpoint] : nil;
     if (endpoint.length && !custom) return [MTSignal fail:nil];
     NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%u", custom ?: @"builtin", host, type];
@@ -99,7 +99,10 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
         [resolver.queue dispatchOnQueue:^{
             if ([[cancelled value] boolValue]) return;
             NSDictionary *cached = useCache ? [resolver.cache objectForKey:cacheKey] : nil;
-            if ([cached[@"expires"] doubleValue] > NSProcessInfo.processInfo.systemUptime) { [subscriber putNext:cached[@"answer"]]; [subscriber putCompletion]; return; }
+            if ([cached[@"expires"] doubleValue] > NSProcessInfo.processInfo.systemUptime) {
+                if ([cached[@"negative"] boolValue]) { [subscriber putError:nil]; return; }
+                [subscriber putNext:cached[@"answer"]]; [subscriber putCompletion]; return;
+            }
             MTRGDoHLookup *lookup = resolver.inflight[key];
             if (lookup) { lookup.subscribers[token] = subscriber; return; }
             if (resolver.inflight.count >= 128) { [subscriber putError:nil]; return; }
@@ -138,6 +141,8 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
     if (answer && lookup.useCache) {
         double ttl = MAX(10, MIN(300, [answer[@"ttl"] doubleValue]));
         [self.cache setObject:@{@"answer": answer, @"expires": @(NSProcessInfo.processInfo.systemUptime + ttl)} forKey:lookup.cacheKey];
+    } else if (!answer && lookup.useCache && [lookup.failure isEqualToString:@"noAddress"]) {
+        [self.cache setObject:@{@"negative": @YES, @"expires": @(NSProcessInfo.processInfo.systemUptime + 15.0)} forKey:lookup.cacheKey];
     }
     [self setFailure:answer || [lookup.failure isEqualToString:@"noAddress"] ? nil : lookup.failure endpoint:lookup.endpoint];
     [self disposeLookup:lookup];
@@ -156,9 +161,10 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
         [self.queue dispatchOnQueue:^{
             if (self.inflight[lookup.key] != lookup) return;
             NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
-            NSURLComponents *expected = [NSURLComponents componentsWithString:provider]; NSURL *final = http.URL;
-            bool sameEndpoint = [final.scheme.lowercaseString isEqualToString:@"https"] && [final.host.lowercaseString isEqualToString:expected.host.lowercaseString] && [final.path isEqualToString:expected.path] && (final.port ?: @443).integerValue == (expected.port ?: @443).integerValue;
-            NSDictionary *answer = !error && http.statusCode == 200 && sameEndpoint ? (wire ? [MTRGDNSMessage addressesFromResponse:data host:lookup.host type:lookup.type] : (lookup.type == 16 ? [MTRGDNSMessage textRecordsFromJSONResponse:data host:lookup.host] : [MTRGDNSMessage addressesFromJSONResponse:data host:lookup.host type:lookup.type])) : nil;
+            NSURLComponents *expected = [NSURLComponents componentsWithString:provider];
+            NSURLComponents *finalComponents = http.URL ? [NSURLComponents componentsWithURL:http.URL resolvingAgainstBaseURL:false] : nil;
+            bool sameEndpoint = [finalComponents.scheme.lowercaseString isEqualToString:@"https"] && [finalComponents.host.lowercaseString isEqualToString:expected.host.lowercaseString] && [finalComponents.path isEqualToString:expected.path] && (finalComponents.port ?: @443).integerValue == (expected.port ?: @443).integerValue;
+            NSDictionary *answer = !error && http.statusCode == 200 && sameEndpoint ? (wire ? (lookup.type == 16 ? [MTRGDNSMessage textRecordsFromResponse:data host:lookup.host] : [MTRGDNSMessage addressesFromResponse:data host:lookup.host type:lookup.type]) : (lookup.type == 16 ? [MTRGDNSMessage textRecordsFromJSONResponse:data host:lookup.host] : [MTRGDNSMessage addressesFromJSONResponse:data host:lookup.host type:lookup.type])) : nil;
             if ([answer[lookup.type == 16 ? @"records" : @"addresses"] count]) {
                 NSMutableDictionary *metadata = [answer mutableCopy];
                 metadata[@"headers"] = http.allHeaderFields ?: @{};
@@ -166,7 +172,7 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
                 [self finishLookup:lookup answer:metadata]; return;
             }
             // Existing RFC 8484-only custom endpoints remain usable; never change providers or downgrade to native DNS here.
-            if (!wire && lookup.type != 16 && lookup.endpoint.length && !error && sameEndpoint && !answer) {
+            if (!wire && lookup.endpoint.length && !error && sameEndpoint && !answer) {
                 NSMutableURLRequest *fallback = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:provider]];
                 fallback.HTTPMethod = @"POST"; fallback.HTTPBody = [MTRGDNSMessage queryForHost:lookup.host type:lookup.type];
                 [fallback setValue:@"application/dns-message" forHTTPHeaderField:@"Content-Type"]; [fallback setValue:@"application/dns-message" forHTTPHeaderField:@"Accept"];
@@ -174,7 +180,12 @@ NSNotificationName const MTRGDNSFailureChangedNotification = @"Regram.DNS.Failur
             }
             lookup.failure = error ? @"network" : answer ? @"noAddress" : @"response";
             lookup.finished++;
-            if (lookup.finished >= lookup.providers.count) [self finishLookup:lookup answer:nil];
+            if (lookup.finished >= lookup.providers.count) {
+                [self finishLookup:lookup answer:nil];
+            } else if (lookup.started < lookup.providers.count) {
+                [lookup.timer invalidate]; lookup.timer = nil;
+                [self startProvider:lookup];
+            }
         }];
     }];
     [lookup.tasks addObject:task]; [task resume];

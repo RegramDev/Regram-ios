@@ -38,8 +38,15 @@ public struct RGUpdateRelease: Equatable, Codable, Sendable {
 
     public func isNewer(version: String, build: String) -> Bool {
         guard let installedBuild = Int64(build) else { return false }
-        let comparison = self.version.compare(version, options: .numeric)
-        return comparison == .orderedDescending || (comparison == .orderedSame && self.build > installedBuild)
+        let lhs = self.version.split(separator: ".").map { Int($0) ?? 0 }
+        let rhs = version.split(separator: ".").map { Int($0) ?? 0 }
+        let count = max(lhs.count, rhs.count)
+        for index in 0 ..< count {
+            let a = index < lhs.count ? lhs[index] : 0
+            let b = index < rhs.count ? rhs[index] : 0
+            if a != b { return a > b }
+        }
+        return self.build > installedBuild
     }
 
     public func hasSameArtifact(as other: RGUpdateRelease) -> Bool {

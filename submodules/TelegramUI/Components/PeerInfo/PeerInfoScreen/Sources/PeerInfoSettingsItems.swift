@@ -247,7 +247,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         let selectedName = context.sharedContext.applicationBindings.getAlternateIconName()
         let selectedIcon = appIcons.first(where: { selectedName == nil ? $0.isDefault : $0.name == selectedName })
         let proIcon = PresentationResourcesSettings.rezaProIcon(imageName: selectedIcon?.imageName ?? RGAppIconNames.previewName(nil), dark: presentationData.theme.overallDarkAppearance)
-        items[.reza]!.append(PeerInfoScreenDisclosureItem(id: 0, label: rezaProLabel, text: "Settings.Pro.Title".i18n(presentationData.strings.primaryComponent.languageCode), icon: proIcon, action: {
+        items[.reza]!.append(PeerInfoScreenDisclosureItem(id: 0, label: rezaProLabel, text: "Settings.Pro.Title".i18n(presentationData.strings.rgLanguageCode), icon: proIcon, action: {
             interaction.openSettings(.rezaPro)
         }))
     }

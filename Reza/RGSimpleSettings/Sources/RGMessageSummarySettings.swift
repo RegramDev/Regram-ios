@@ -2,6 +2,46 @@
 import Foundation
 import Security
 
+private final class RGSummaryLLMKeychainCache {
+    static let shared = RGSummaryLLMKeychainCache()
+    private let lock = NSLock()
+    private var cachedValue: String?
+
+    func get(query: [String: Any]) -> String {
+        self.lock.lock()
+        if let cached = self.cachedValue {
+            self.lock.unlock()
+            return cached
+        }
+        self.lock.unlock()
+        var readQuery = query
+        readQuery[kSecReturnData as String] = true
+        readQuery[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        let status = SecItemCopyMatching(readQuery as CFDictionary, &result)
+        let value: String
+        if status == errSecSuccess, let data = result as? Data {
+            value = String(data: data, encoding: .utf8) ?? ""
+        } else {
+            value = ""
+        }
+        if status == errSecSuccess || status == errSecItemNotFound {
+            self.lock.lock()
+            if self.cachedValue == nil {
+                self.cachedValue = value
+            }
+            self.lock.unlock()
+        }
+        return value
+    }
+
+    func set(_ value: String) {
+        self.lock.lock()
+        self.cachedValue = value
+        self.lock.unlock()
+    }
+}
+
 public extension RGSimpleSettings {
     static let summarySettingsDidChange = Notification.Name("Regram.SummarySettingsDidChange")
     var messageSummaryEnabled: Bool {
@@ -23,18 +63,22 @@ public extension RGSimpleSettings {
     var summaryLLMTemperatureTenths: Int32 { get { Int32(max(0, min(10, UserDefaults.standard.object(forKey: "summaryLLMTemperatureTenths") as? Int ?? 2))) } set { UserDefaults.standard.set(max(0, min(10, newValue)), forKey: "summaryLLMTemperatureTenths") } }
     var summaryLLMTemperatureTenthsValue: Int32 { max(0, min(10, summaryLLMTemperatureTenths)) }
     var summaryLLMAPIKey: String {
-        var query = Self.summaryKeyQuery; query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
-        return String(data: data, encoding: .utf8) ?? ""
+        return RGSummaryLLMKeychainCache.shared.get(query: Self.summaryKeyQuery)
     }
     @discardableResult func setSummaryLLMAPIKey(_ value: String) -> Bool {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines), query = Self.summaryKeyQuery
-        if value.isEmpty { let status = SecItemDelete(query as CFDictionary); return status == errSecSuccess || status == errSecItemNotFound }
+        if value.isEmpty {
+            let status = SecItemDelete(query as CFDictionary)
+            let ok = status == errSecSuccess || status == errSecItemNotFound
+            if ok { RGSummaryLLMKeychainCache.shared.set("") }
+            return ok
+        }
         let update: [String: Any] = [kSecValueData as String: Data(value.utf8), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(query.merging(update, uniquingKeysWith: { _, new in new }) as CFDictionary, nil) }
-        return status == errSecSuccess
+        let ok = status == errSecSuccess
+        if ok { RGSummaryLLMKeychainCache.shared.set(value) }
+        return ok
     }
     private static var summaryKeyQuery: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "Regram") + ".summary.llm", kSecAttrAccount as String: "api-key", kSecAttrSynchronizable as String: false] }
 }

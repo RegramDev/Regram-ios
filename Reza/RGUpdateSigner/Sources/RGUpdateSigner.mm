@@ -140,11 +140,12 @@ static BOOL RGAllowed(id value, id allowed) {
 }
 
 static NSArray<NSString *> *RGBundles(NSString *app) {
-    NSMutableArray *result = [NSMutableArray arrayWithObject:app];
-    NSDirectoryEnumerator *enumerator = [NSFileManager.defaultManager enumeratorAtPath:app];
+    NSString *base = [app stringByStandardizingPath];
+    NSMutableArray *result = [NSMutableArray arrayWithObject:base];
+    NSDirectoryEnumerator *enumerator = [NSFileManager.defaultManager enumeratorAtPath:base];
     for (NSString *relative in enumerator) {
         if ([relative.pathExtension isEqual:@"appex"] || [relative.pathExtension isEqual:@"app"]) {
-            [result addObject:[app stringByAppendingPathComponent:relative]];
+            [result addObject:[base stringByAppendingPathComponent:relative]];
         }
     }
     return [result sortedArrayUsingSelector:@selector(compare:)];
@@ -160,6 +161,7 @@ static NSString *RGUnsupportedEntitlement(NSDictionary *entitlements, NSDictiona
 }
 
 static NSArray<NSDictionary *> *RGSigningPlan(NSString *app, NSData *cert, NSArray<NSData *> *imported, NSError **error) {
+    app = [app stringByStandardizingPath];
     NSArray<NSString *> *bundles = RGBundles(app);
     NSMutableArray<NSData *> *data = [imported mutableCopy];
     for (NSString *bundle in bundles) {
@@ -261,8 +263,10 @@ static NSString *RGUnpackUpdate(NSString *ipa, NSString *work, NSString *version
     NSString *work = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     if (![fm createDirectoryAtPath:work withIntermediateDirectories:YES attributes:@{NSFileProtectionKey:NSFileProtectionComplete} error:nil]) return RGFail(error, 4);
     @try {
+        installedApp = [installedApp stringByStandardizingPath];
         NSString *app = RGUnpackUpdate(ipa, work, version, build, error);
         if (!app) return NO;
+        app = [app stringByStandardizingPath];
         NSArray<NSString *> *installed = RGBundles(installedApp), *downloaded = RGBundles(app);
         if (installed.count != downloaded.count) return RGFail(error, 5);
         for (NSString *bundle in installed) {
@@ -344,14 +348,21 @@ static NSString *RGUnpackUpdate(NSString *ipa, NSString *work, NSString *version
     const unsigned char *p = (const unsigned char *)cert.bytes;
     X509 *x509 = d2i_X509(nullptr, &p, (long)cert.length);
     char name[512] = {0};
-    X509_NAME_get_text_by_NID(X509_get_subject_name(x509), NID_commonName, name, sizeof(name));
-    X509_free(x509);
-    return [NSString stringWithUTF8String:name] ?: @"Certificate";
+    if (x509) {
+        X509_NAME *subject = X509_get_subject_name(x509);
+        if (subject) {
+            X509_NAME_get_text_by_NID(subject, NID_commonName, name, sizeof(name));
+        }
+        X509_free(x509);
+    }
+    NSString *commonName = name[0] != '\0' ? [NSString stringWithUTF8String:name] : nil;
+    return commonName.length > 0 ? commonName : @"Certificate";
 }
 
 + (BOOL)prepareIPA:(NSString *)ipa output:(NSString *)output installedApp:(NSString *)installedApp certificate:(NSData *)p12 password:(NSString *)password profiles:(NSArray<NSData *> *)profiles expectedVersion:(NSString *)version expectedBuild:(NSString *)build error:(NSError **)error {
     std::lock_guard<std::mutex> lock(signerMutex);
     ZLog::SetLogLever(ZLog::E_NONE);
+    installedApp = [installedApp stringByStandardizingPath];
     NSData *cert = RGCertificate(p12, password);
     if (!cert) return RGFail(error, 1);
     NSString *work = [output.stringByDeletingLastPathComponent stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -360,6 +371,7 @@ static NSString *RGUnpackUpdate(NSString *ipa, NSString *work, NSString *version
     @try {
         NSString *app = RGUnpackUpdate(ipa, work, version, build, error);
         if (!app) return NO;
+        app = [app stringByStandardizingPath];
         NSString *payload = [work stringByAppendingPathComponent:@"Payload"];
         NSArray<NSString *> *installed = RGBundles(installedApp), *downloaded = RGBundles(app);
         if (installed.count != downloaded.count) return RGFail(error, 5);

@@ -23,11 +23,11 @@ private struct RGRevokedMarkerView: View {
                     ForEach(RGRevokedMarker.Style.allCases, id: \.self) { style in Text(style.titleKey.i18n(lang)).tag(style) }
                 }.pickerStyle(.menu).rgSettingsLink("style")
                 if marker.style == .text {
-                    TextField("RevokedMarker.Text".i18n(lang), text: $marker.text, prompt: Text("RevokedMarker.DefaultText".i18n(lang)))
+                    RGSettingsTextField("RevokedMarker.Text".i18n(lang), text: $marker.text, placeholder: "RevokedMarker.DefaultText".i18n(lang))
                         .onChange(of: marker.text) { value in marker.text = RGRevokedMarker.normalizedText(value) }.rgSettingsLink("text")
                 }
                 if marker.style != .none {
-                    TextField("RevokedMarker.Color".i18n(lang), text: $marker.color, prompt: Text("#RRGGBB"))
+                    RGSettingsTextField("RevokedMarker.Color".i18n(lang), text: $marker.color, placeholder: "#RRGGBB")
                         .textInputAutocapitalization(.characters).autocorrectionDisabled().rgSettingsLink("color")
                     if invalidColor { Text("RevokedMarker.InvalidColor".i18n(lang)).font(.footnote).rgSecondaryText() }
                 }

@@ -408,7 +408,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     public func rgBeginInteractiveReturnToChats() -> Bool {
         guard self.rgBackState == nil, self.isNodeLoaded, self.view.window != nil,
               let source = self.currentController,
-              let destinationIndex = self.controllers.firstIndex(where: { $0.tabBarItem.animationName == "TabChats" }),
+              let destinationIndex = self.controllers.firstIndex(where: { $0.tabBarItem.tag == 0x524703 || $0.tabBarItem.animationName == "TabChats" }),
               destinationIndex != self.selectedIndex,
               let snapshot = source.view.snapshotView(afterScreenUpdates: false) else { return false }
         let sourceIndex = self.selectedIndex

@@ -18,6 +18,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
     private var task: URLSessionDownloadTask?
     private var job: Job?
     private var waiter: CheckedContinuation<URL, Error>?
+    private var waiterToken: UUID?
     private var progress: (@Sendable (Double, Int64) -> Void)?
     private var backgroundCompletion: (() -> Void)?
     private var restoring = false
@@ -48,6 +49,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
 
     func download(release: RGUpdateRelease, onProgress: @escaping @Sendable (Double, Int64) -> Void) async throws -> URL {
         try release.validateCachedMetadata()
+        let callToken = UUID()
         return try await withTaskCancellationHandler(operation: {
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
@@ -64,15 +66,16 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
                     var values = URLResourceValues(); values.isExcludedFromBackup = true
                     var excludedDirectory = directory; try excludedDirectory.setResourceValues(values)
                     if job == nil { job = Job(release: release); try persist() }
-                    waiter = continuation; progress = onProgress
+                    waiter = continuation; waiterToken = callToken; progress = onProgress
                     if task != nil || restoring { return }
                     restoring = true
                     let token = generation
                     getSession().getAllTasks { [weak self] tasks in
                         guard let self else { return }
                         self.lock.lock(); defer { self.lock.unlock() }
-                        guard token == self.generation, self.job?.release.hasSameArtifact(as: release) == true else { return }
+                        guard token == self.generation else { return }
                         self.restoring = false
+                        guard self.job?.release.hasSameArtifact(as: release) == true else { return }
                         if self.job?.complete == true { self.complete(.success(self.package)); return }
                         let matches = tasks.compactMap { $0 as? URLSessionDownloadTask }.filter { $0.originalRequest?.url == release.downloadURL && $0.taskDescription == self.job?.token.uuidString }
                         for task in tasks where !matches.contains(where: { $0.taskIdentifier == task.taskIdentifier }) { task.cancel() }
@@ -86,9 +89,9 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
                         self.progress?(min(1, Double(bytes) / Double(max(1, release.size))), bytes)
                         self.task?.resume()
                     }
-                } catch { job = nil; waiter = nil; progress = nil; continuation.resume(throwing: error) }
+                } catch { job = nil; waiter = nil; waiterToken = nil; progress = nil; continuation.resume(throwing: error) }
             }
-        }, onCancel: { self.cancel() })
+        }, onCancel: { self.cancel(waiterToken: callToken) })
     }
 
     func attachBackgroundEvents(identifier: String, completion: @escaping () -> Void) -> Bool {
@@ -108,6 +111,11 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
     }
 
     func cancel() { lock.lock(); defer { lock.unlock() }; cancelLocked() }
+    private func cancel(waiterToken token: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        guard waiterToken == token else { return }
+        cancelLocked()
+    }
     private func cancelLocked() {
         let oldToken = job?.token.uuidString
         if let oldToken {
@@ -117,7 +125,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
         }
         generation = UUID(); restoring = false
         task?.cancel(); task = nil; job = nil
-        let continuation = waiter; waiter = nil; progress = nil
+        let continuation = waiter; waiter = nil; waiterToken = nil; progress = nil
         try? FileManager.default.removeItem(at: directory)
         continuation?.resume(throwing: CancellationError())
     }
@@ -129,7 +137,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
     }
 
     private func complete(_ result: Result<URL, Error>) {
-        let continuation = waiter; waiter = nil; progress = nil; task = nil
+        let continuation = waiter; waiter = nil; waiterToken = nil; progress = nil; task = nil; restoring = false
         if case .failure = result { job = nil; try? FileManager.default.removeItem(at: directory) }
         continuation?.resume(with: result)
     }

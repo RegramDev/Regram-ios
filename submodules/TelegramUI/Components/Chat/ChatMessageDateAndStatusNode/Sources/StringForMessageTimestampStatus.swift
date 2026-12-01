@@ -174,7 +174,7 @@ public func stringForMessageTimestampStatus(
         let repeatString: String
         switch repeatPeriod {
         case rgStartupDailyRepeatPeriod: // MARK: Regram — keep native server repeat labels unchanged.
-            repeatString = "RecurringMessages.DailyStartup".i18n(strings.baseLanguageCode)
+            repeatString = "RecurringMessages.DailyStartup".i18n(strings.rgLanguageCode)
         case 60:
             repeatString = "1 min"
         case 300:

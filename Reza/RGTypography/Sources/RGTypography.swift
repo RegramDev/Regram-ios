@@ -8,8 +8,28 @@ import RGSimpleSettings
 public enum RGTypography {
     private static let registrationLock = NSLock()
     private static var registered: [RGFontFamily: [String: String]] = [:]
+    private static let removalObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: RGFontStore.didRemoveFontsNotification,
+        object: nil,
+        queue: nil
+    ) { notification in
+        let urls = notification.userInfo?["urls"] as? [URL] ?? []
+        Self.invalidateCaches(unregistering: urls)
+    }
+
+    public static func invalidateCaches(unregistering urls: [URL] = []) {
+        self.registrationLock.lock()
+        for url in urls {
+            CTFontManagerUnregisterFontsForURL(url as CFURL, .process, nil)
+        }
+        self.registered.removeAll()
+        self.notoName = nil
+        self.importedDescriptors.removeAll()
+        self.registrationLock.unlock()
+    }
 
     private static func register(_ family: RGFontFamily, prefix: String) -> [String: String] {
+        _ = self.removalObserver
         self.registrationLock.lock()
         defer { self.registrationLock.unlock() }
         if let faces = self.registered[family], !faces.isEmpty { return faces }
@@ -39,6 +59,7 @@ public enum RGTypography {
     }
 
     private static var notoSerifName: String? {
+        _ = self.removalObserver
         registrationLock.lock()
         defer { registrationLock.unlock() }
         if let name = notoName { return name }
@@ -48,6 +69,7 @@ public enum RGTypography {
     }
 
     private static func importedFont(id: String, size: CGFloat, weight: UIFont.Weight, italic: Bool) -> UIFont? {
+        _ = self.removalObserver
         guard let selection = RGFontSelection(id: id), let url = RGFontStore.importedURL(id: id, italic: italic) else { return nil }
         registrationLock.lock()
         let key = id + (italic ? ":italic" : ":regular")

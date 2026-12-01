@@ -7,6 +7,7 @@ import RGStrings
 import RGSimpleSettings
 import AccountContext
 import Display
+import LocalizedPeerData
 import TelegramCore
 
 func rgSelectSettingsChat(context: AccountContext, controller: ViewController, completion: @escaping (EnginePeer) -> Void) {
@@ -25,10 +26,16 @@ private struct RGChatPreferencesView: View {
     @State private var revealed = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
+    private var peerTitle: String {
+        guard let peer else { return "ChatPreferences.SelectChat".i18n(lang) }
+        let presentation = context.sharedContext.currentPresentationData.with { $0 }
+        return peer.displayTitle(strings: presentation.strings, displayOrder: presentation.nameDisplayOrder)
+    }
+
     var body: some View {
         RGSettingsList {
             RGSettingsSection(footer: Text("ChatPreferences.Notice".i18n(lang))) {
-                Button(peer?.debugDisplayTitle ?? "ChatPreferences.SelectChat".i18n(lang)) {
+                Button(peerTitle) {
                     selectChat { peer in
                         self.peer = peer
                         preferences = RGSimpleSettings.shared.chatPreferences(accountId: context.account.peerId.toInt64(), peerId: peer.id.toInt64())

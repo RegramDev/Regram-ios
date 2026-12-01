@@ -76,10 +76,10 @@ class UIView {
         guard canSnapshot else { return nil }; let value = UIView(); lastSnapshot = value; return value
     }
 }
-final class TabItem { var animationName: String; init(_ name: String) { animationName = name } }
+final class TabItem { var animationName: String; var tag: Int; init(_ name: String, tag: Int = 0) { animationName = name; self.tag = tag } }
 final class Child {
     let view = UIView(); let tabBarItem: TabItem
-    init(_ name: String) { tabBarItem = TabItem(name) }
+    init(_ name: String, tag: Int = 0) { tabBarItem = TabItem(name, tag: tag) }
 }
 TRANSITION
 final class Controller {
@@ -150,6 +150,11 @@ func close(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.0001 }
     expect(!controller.rgBeginInteractiveReturnToChats() && controller.selectedIndex == 1, "Snapshot failure leaves selection alone")
     settings.canSnapshot = true; controller.loseDestination = true
     expect(!controller.rgBeginInteractiveReturnToChats() && controller.selectedIndex == 1, "Missing destination rolls back")
+    controller.loseDestination = false
+    controller.controllers[0].tabBarItem.animationName = ""
+    controller.controllers[0].tabBarItem.tag = 0x524703
+    expect(controller.rgBeginInteractiveReturnToChats() && controller.selectedIndex == 0, "Fallback tag finds Chats when Reduce Motion clears animationName")
+    controller.interrupt()
     expect(controller.animationRequests == 4, "Only the four external selections may run the normal tab scale animation")
     print("Production root-tab transition passed: fixed shadow outline, finger tracking, cancellation, completion, interruption, stale callbacks and failed setup rollback.")
 } }

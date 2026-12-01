@@ -48,12 +48,7 @@ public final class RGConfigurableTabBarComponent: Component {
                 }
                 standaloneId = nil
                 standalone.view?.removeFromSuperview()
-                let naturalWidths = items.map { item -> Double in
-                    let title: String
-                    switch item.content { case let .tabBarItem(value): title = value.title ?? ""; case let .customItem(value): title = value.title }
-                    return component.showItemTitles ? Double((title as NSString).size(withAttributes: [.font: Font.semibold(10)]).width) + 20 : 64
-                }
-                let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: items.count, percent: component.rgWidthPercent ?? 0, searchButtonWidth: Double(accessoryWidth), searchActive: search.isActive, naturalItemWidths: naturalWidths))
+                let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: items.count, percent: component.rgWidthPercent ?? 0, searchButtonWidth: Double(accessoryWidth), searchActive: search.isActive))
                 let size = bar.update(transition: transition, component: AnyComponent(TabBarComponent(theme: component.theme, strings: component.strings, items: items, search: search, selectedId: component.selectedId, outerInsets: component.outerInsets, showItemTitles: component.showItemTitles, usesSystemLayout: false, rgBarHeight: component.height)), environment: {}, containerSize: CGSize(width: width, height: availableSize.height))
                 if let view = bar.view {
                     if view.superview == nil { addSubview(view) }
@@ -67,14 +62,9 @@ public final class RGConfigurableTabBarComponent: Component {
             if let item = component.externalItem {
                 switch item.content { case let .tabBarItem(value): standaloneId = AnyHashable(ObjectIdentifier(value)); case let .customItem(value): standaloneId = value.id }
             } else { standaloneId = nil }
-            let naturalWidths = component.items.map { item -> Double in
-                let title: String
-                switch item.content { case let .tabBarItem(value): title = value.title ?? ""; case let .customItem(value): title = value.title }
-                return component.showItemTitles ? Double((title as NSString).size(withAttributes: [.font: Font.semibold(10)]).width) + 20 : 64
-            }
             let percent = component.rgWidthPercent ?? 0
             let externalWidth = component.externalItem == nil ? 0.0 : accessoryWidth
-            let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: component.items.count, percent: percent, searchButtonWidth: Double(externalWidth), naturalItemWidths: naturalWidths))
+            let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: component.items.count, percent: percent, searchButtonWidth: Double(externalWidth)))
             var height: CGFloat = 0
             for (target, items, x, containerWidth) in [(bar, component.items, CGFloat(0), max(0, width - externalWidth)), (standalone, component.externalItem.map { [$0] } ?? [], max(0, width - barHeight), barHeight)] {
                 guard !items.isEmpty else { target.view?.removeFromSuperview(); continue }

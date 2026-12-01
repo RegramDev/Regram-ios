@@ -24,6 +24,7 @@ swift_library(
         "//submodules/TinyThumbnail:TinyThumbnail",
         "//submodules/FastBlur:FastBlur",
         "//Telegram:PresentationStrings",
+        "//Reza/RGStrings:RGStrings", # MARK: Regram
     ],
     visibility = [
         "//visibility:public",

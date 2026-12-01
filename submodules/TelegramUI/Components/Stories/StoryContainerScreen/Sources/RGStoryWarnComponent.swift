@@ -126,7 +126,7 @@ final class RGStoryWarningComponent: Component {
             let closeButtonSize = CGSize(width: 50.0, height: 64.0)
             self.closeButton.frame = CGRect(origin: CGPoint(x: availableSize.width - closeButtonSize.width, y: navigationStripTopInset + topInset), size: closeButtonSize)
             
-            var authorName = i18n("Stories.Warning.Author", component.strings.baseLanguageCode)
+            var authorName = i18n("Stories.Warning.Author", component.strings.rgLanguageCode)
             if let peer = component.peer {
                 authorName = peer.displayTitle(strings: component.strings, displayOrder: .firstLast)
             }
@@ -136,7 +136,7 @@ final class RGStoryWarningComponent: Component {
                 component: AnyComponent(
                     MultilineTextComponent(
                         text: .plain(NSAttributedString(
-                            string: i18n("Stories.Warning.ViewStory", component.strings.baseLanguageCode),
+                            string: i18n("Stories.Warning.ViewStory", component.strings.rgLanguageCode),
                             font: Font.semibold(20.0),
                             textColor: .white,
                             paragraphAlignment: .center
@@ -152,7 +152,7 @@ final class RGStoryWarningComponent: Component {
                 component: AnyComponent(
                     BalancedTextComponent(
                         text: .plain(NSAttributedString(
-                            string: i18n(component.isInStealthMode ? "Stories.Warning.NoticeStealth" : "Stories.Warning.Notice", component.strings.baseLanguageCode, authorName),
+                            string: i18n(component.isInStealthMode ? "Stories.Warning.NoticeStealth" : "Stories.Warning.Notice", component.strings.rgLanguageCode, authorName),
                             font: Font.regular(15.0),
                             textColor: UIColor(rgb: 0xffffff, alpha: 0.6),
                             paragraphAlignment: .center

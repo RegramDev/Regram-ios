@@ -895,11 +895,8 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                     
                                     transaction.updateMessage(id, update: { currentMessage in
                                         if updatedTimestamp != timestamp {
-                                            var updatedLocalTags = message.localTags
-                                            if currentMessage.localTags.contains(.OutgoingLiveLocation) {
-                                                updatedLocalTags.insert(.OutgoingLiveLocation)
-                                            }
-                                            return .update(message.withUpdatedLocalTags(updatedLocalTags))
+                                            // MARK: Regram — preserve local edit history, revoked state, translations, and paid media on reconciled edits.
+                                            return .update(mergedServerMessageUpdate(previous: currentMessage, updated: message, mediaBox: postbox.mediaBox))
                                         } else {
                                             var storeForwardInfo: StoreMessageForwardInfo?
                                             if let forwardInfo = currentMessage.forwardInfo {
@@ -1145,11 +1142,8 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                                 
                                 transaction.updateMessage(id, update: { currentMessage in
                                     if updatedTimestamp != timestamp {
-                                        var updatedLocalTags = message.localTags
-                                        if currentMessage.localTags.contains(.OutgoingLiveLocation) {
-                                            updatedLocalTags.insert(.OutgoingLiveLocation)
-                                        }
-                                        return .update(message.withUpdatedLocalTags(updatedLocalTags))
+                                        // MARK: Regram — preserve local edit history, revoked state, translations, and paid media on reconciled edits.
+                                        return .update(mergedServerMessageUpdate(previous: currentMessage, updated: message, mediaBox: postbox.mediaBox))
                                     } else {
                                         var storeForwardInfo: StoreMessageForwardInfo?
                                         if let forwardInfo = currentMessage.forwardInfo {

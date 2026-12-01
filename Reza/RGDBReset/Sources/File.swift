@@ -17,10 +17,19 @@ private func rgDefaultDataPath() -> String? {
     return (containerUrl.path as NSString).appendingPathComponent("telegram-data")
 }
 
+private func rgDismissAlertIfPresented(_ alert: UIAlertController, completion: @escaping () -> Void) {
+    if alert.presentingViewController != nil && !alert.isBeingDismissed {
+        alert.dismiss(animated: false, completion: completion)
+    } else {
+        DispatchQueue.main.async(execute: completion)
+    }
+}
+
 public func rgDBResetIfNeeded(databasePath: String, present: ((UIViewController) -> ())?) {
     guard UserDefaults.standard.bool(forKey: dbResetKey) else {
         return
     }
+    UserDefaults.standard.set(false, forKey: dbResetKey)
     NSLog("[RG.DBReset] Resetting DB with system settings")
     let alert = UIAlertController(
         title: "Metadata Reset.\nDO NOT CLOSE THE APP\nPlease wait...",
@@ -28,35 +37,41 @@ public func rgDBResetIfNeeded(databasePath: String, present: ((UIViewController)
         preferredStyle: .alert
     )
     present?(alert)
-    do {
-        let _ = try FileManager.default.removeItem(atPath: databasePath)
-        NSLog("[RG.DBReset] Done. Reset completed")
-        let successAlert = UIAlertController(
-            title: "Metadata Reset completed",
-            message: nil,
-            preferredStyle: .alert
-        )
-        successAlert.addAction(UIAlertAction(title: "Restart App", style: .cancel) { _ in
-            exit(0)
-        })
-        successAlert.addAction(UIAlertAction(title: "OK", style: .default))
-        alert.dismiss(animated: false) {
-            present?(successAlert)
+    DispatchQueue.global(qos: .userInitiated).async {
+        let resultError: Error?
+        do {
+            try FileManager.default.removeItem(atPath: databasePath)
+            NSLog("[RG.DBReset] Done. Reset completed")
+            resultError = nil
+        } catch {
+            NSLog("[RG.DBReset] ERROR. Failed to reset database: \(error)")
+            resultError = error
         }
-    } catch {
-        NSLog("[RG.DBReset] ERROR. Failed to reset database: \(error)")
-        let failAlert = UIAlertController(
-            title: "ERROR. Failed to Reset database",
-            message: "\(error)",
-            preferredStyle: .alert
-        )
-        alert.dismiss(animated: false) {
-            present?(failAlert)
+        DispatchQueue.main.async {
+            let resultAlert: UIAlertController
+            if let resultError {
+                resultAlert = UIAlertController(
+                    title: "ERROR. Failed to Reset database",
+                    message: "\(resultError)",
+                    preferredStyle: .alert
+                )
+                resultAlert.addAction(UIAlertAction(title: "OK", style: .default))
+            } else {
+                resultAlert = UIAlertController(
+                    title: "Metadata Reset completed",
+                    message: nil,
+                    preferredStyle: .alert
+                )
+                resultAlert.addAction(UIAlertAction(title: "Restart App", style: .cancel) { _ in
+                    exit(0)
+                })
+                resultAlert.addAction(UIAlertAction(title: "OK", style: .default))
+            }
+            rgDismissAlertIfPresented(alert) {
+                present?(resultAlert)
+            }
         }
     }
-    UserDefaults.standard.set(false, forKey: dbResetKey)
-//    let semaphore = DispatchSemaphore(value: 0)
-//    semaphore.wait()
 }
 
 // MARK: Regram
@@ -91,7 +106,12 @@ public func rgEraseAllLocalData() -> [String] {
             }
         }
     }
-    let _ = try? fileManager.removeItem(atPath: NSTemporaryDirectory())
+    let tempPath = NSTemporaryDirectory()
+    if let tempItems = try? fileManager.contentsOfDirectory(atPath: tempPath) {
+        for item in tempItems {
+            let _ = try? fileManager.removeItem(atPath: (tempPath as NSString).appendingPathComponent(item))
+        }
+    }
 
     // 3. Standard and group defaults — the group suite is gone with its directory, but the in-memory
     //    cache would otherwise write it straight back on exit.
@@ -145,20 +165,18 @@ public func rgFullWipeIfNeeded(present: @escaping (UIViewController, @escaping (
         RGLaunchResetCoordinator.resolve(.fullWipe)
         exit(0)
     })
-    confirm.addAction(UIAlertAction(title: "EraseData.Action".i18n(lang), style: .destructive) { [weak confirm] _ in
+    confirm.addAction(UIAlertAction(title: "EraseData.Action".i18n(lang), style: .destructive) { _ in
         RGLaunchResetCoordinator.resolve(.fullWipe)
-        confirm?.dismiss(animated: false) {
-            // Wait for UIKit's action dismissal before presenting another alert.
-            DispatchQueue.main.async {
-                let progress = UIAlertController(title: "EraseData.Progress".i18n(lang), message: nil, preferredStyle: .alert)
-                present(progress) {
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        let failures = rgEraseAllLocalData()
-                        DispatchQueue.main.async {
-                            let done = UIAlertController(title: (failures.isEmpty ? "EraseData.Done" : "EraseData.Errors").i18n(lang), message: failures.isEmpty ? "EraseData.DoneNotice".i18n(lang) : "EraseData.ErrorsNotice".i18n(lang, args: failures.joined(separator: ", ")), preferredStyle: .alert)
-                            done.addAction(UIAlertAction(title: "EraseData.Close".i18n(lang), style: .cancel) { _ in exit(0) })
-                            progress.dismiss(animated: false) { present(done, {}) }
-                        }
+        // UIKit has already dismissed `confirm` before invoking this action handler; present on next tick.
+        DispatchQueue.main.async {
+            let progress = UIAlertController(title: "EraseData.Progress".i18n(lang), message: nil, preferredStyle: .alert)
+            present(progress) {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let failures = rgEraseAllLocalData()
+                    DispatchQueue.main.async {
+                        let done = UIAlertController(title: (failures.isEmpty ? "EraseData.Done" : "EraseData.Errors").i18n(lang), message: failures.isEmpty ? "EraseData.DoneNotice".i18n(lang) : "EraseData.ErrorsNotice".i18n(lang, args: failures.joined(separator: ", ")), preferredStyle: .alert)
+                        done.addAction(UIAlertAction(title: "EraseData.Close".i18n(lang), style: .cancel) { _ in exit(0) })
+                        rgDismissAlertIfPresented(progress) { present(done, {}) }
                     }
                 }
             }
@@ -201,99 +219,104 @@ public func rgHardReset(dataPath: String? = nil, present: ((UIViewController) ->
             preferredStyle: .alert
         )
         
-        ensureAlert.addAction(UIAlertAction(title: "Cancel", style: .default) { _ in
-            RGLaunchResetCoordinator.resolve(.database)
-            exit(0)
-        })
         ensureAlert.addAction(UIAlertAction(title: "RESET NOW", style: .destructive) { _ in
             RGLaunchResetCoordinator.resolve(.database)
             NSLog("[RG.DBReset] Reset All with system settings")
-            let alert = UIAlertController(
-                title: "Reset All.\nDO NOT CLOSE THE APP\nPlease wait...",
-                message: nil,
-                preferredStyle: .alert
-            )
-            ensureAlert.dismiss(animated: false) {
-                present?(alert)
-            }
-            
-            do {
-                let fileManager = FileManager.default
-                for metadataItem in ["db", "guard_db", "media", "spotlight"] {
-                    let metadataItemPath = (dataPath as NSString).appendingPathComponent("accounts-metadata/\(metadataItem)")
-                    if fileManager.fileExists(atPath: metadataItemPath) {
-                        NSLog("[RG.DBReset] Trying to delete accounts-metadata/\(metadataItem)")
-                        try fileManager.removeItem(atPath: metadataItemPath)
-                        NSLog("[RG.DBReset] OK. Deleted accounts-metadata/\(metadataItem)")
-                    }
-                }
-                let contents = try fileManager.contentsOfDirectory(atPath: dataPath)
-
-                // Filter directories that match our criteria
-                let accountDirectories = contents.compactMap { filename in
-                    let fullPath = (dataPath as NSString).appendingPathComponent(filename)
-                    
-                    var isDirectory: ObjCBool = false
-                    if fileManager.fileExists(atPath: fullPath, isDirectory: &isDirectory), isDirectory.boolValue {
-                        if filename.hasPrefix("account-") {
-                            return fullPath
-                        }
-                    }
-                    return nil
-                }
-
-                NSLog("[RG.DBReset] Found \(accountDirectories.count) account dirs...")
-                var deletedPostboxCount = 0
-                for accountDir in accountDirectories {
-                    let accountName = (accountDir as NSString).lastPathComponent
-                    let postboxPath = (accountDir as NSString).appendingPathComponent("postbox")
-                    
-                    var isPostboxDir: ObjCBool = false
-                    if fileManager.fileExists(atPath: postboxPath, isDirectory: &isPostboxDir), isPostboxDir.boolValue {
-                        // Delete postbox/db
-                        let dbPath = (postboxPath as NSString).appendingPathComponent("db")
-                        var isDbDir: ObjCBool = false
-                        if fileManager.fileExists(atPath: dbPath, isDirectory: &isDbDir), isDbDir.boolValue {
-                            NSLog("[RG.DBReset] Trying to delete postbox/db in: \(accountName)")
-                            try fileManager.removeItem(atPath: dbPath)
-                            NSLog("[RG.DBReset] OK. Deleted postbox/db directory in: \(accountName)")
-                        }
-                        
-                        // Delete postbox/media
-                        let mediaPath = (postboxPath as NSString).appendingPathComponent("media")
-                        var isMediaDir: ObjCBool = false
-                        if fileManager.fileExists(atPath: mediaPath, isDirectory: &isMediaDir), isMediaDir.boolValue {
-                            NSLog("[RG.DBReset] Trying to delete postbox/media in: \(accountName)")
-                            try fileManager.removeItem(atPath: mediaPath)
-                            NSLog("[RG.DBReset] OK. Deleted postbox/media directory in: \(accountName)")
-                        }
-                        
-                        deletedPostboxCount += 1
-                    }
-                }
-
-
-                NSLog("[RG.DBReset] Done. Reset All completed")
-                let successAlert = UIAlertController(
-                    title: "Reset All completed",
+            DispatchQueue.main.async {
+                let alert = UIAlertController(
+                    title: "Reset All.\nDO NOT CLOSE THE APP\nPlease wait...",
                     message: nil,
                     preferredStyle: .alert
                 )
-                successAlert.addAction(UIAlertAction(title: "Restart App", style: .cancel) { _ in
-                    exit(0)
-                })
-                alert.dismiss(animated: false) {
-                    present?(successAlert)
-                }
-            } catch {
-                NSLog("[RG.DBReset] ERROR. Reset All failed: \(error)")
-                let failAlert = UIAlertController(
-                    title: "ERROR. Reset All failed",
-                    message: "\(error)",
-                    preferredStyle: .alert
-                )
-                alert.dismiss(animated: false) {
-                    present?(failAlert)
+                present?(alert)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let resultError: Error?
+                    do {
+                        let fileManager = FileManager.default
+                        for metadataItem in ["db", "guard_db", "media", "spotlight"] {
+                            let metadataItemPath = (dataPath as NSString).appendingPathComponent("accounts-metadata/\(metadataItem)")
+                            if fileManager.fileExists(atPath: metadataItemPath) {
+                                NSLog("[RG.DBReset] Trying to delete accounts-metadata/\(metadataItem)")
+                                try fileManager.removeItem(atPath: metadataItemPath)
+                                NSLog("[RG.DBReset] OK. Deleted accounts-metadata/\(metadataItem)")
+                            }
+                        }
+                        let contents = try fileManager.contentsOfDirectory(atPath: dataPath)
+
+                        // Filter directories that match our criteria
+                        let accountDirectories = contents.compactMap { filename in
+                            let fullPath = (dataPath as NSString).appendingPathComponent(filename)
+
+                            var isDirectory: ObjCBool = false
+                            if fileManager.fileExists(atPath: fullPath, isDirectory: &isDirectory), isDirectory.boolValue {
+                                if filename.hasPrefix("account-") {
+                                    return fullPath
+                                }
+                            }
+                            return nil
+                        }
+
+                        NSLog("[RG.DBReset] Found \(accountDirectories.count) account dirs...")
+                        var deletedPostboxCount = 0
+                        for accountDir in accountDirectories {
+                            let accountName = (accountDir as NSString).lastPathComponent
+                            let postboxPath = (accountDir as NSString).appendingPathComponent("postbox")
+
+                            var isPostboxDir: ObjCBool = false
+                            if fileManager.fileExists(atPath: postboxPath, isDirectory: &isPostboxDir), isPostboxDir.boolValue {
+                                // Delete postbox/db
+                                let dbPath = (postboxPath as NSString).appendingPathComponent("db")
+                                var isDbDir: ObjCBool = false
+                                if fileManager.fileExists(atPath: dbPath, isDirectory: &isDbDir), isDbDir.boolValue {
+                                    NSLog("[RG.DBReset] Trying to delete postbox/db in: \(accountName)")
+                                    try fileManager.removeItem(atPath: dbPath)
+                                    NSLog("[RG.DBReset] OK. Deleted postbox/db directory in: \(accountName)")
+                                }
+
+                                // Delete postbox/media
+                                let mediaPath = (postboxPath as NSString).appendingPathComponent("media")
+                                var isMediaDir: ObjCBool = false
+                                if fileManager.fileExists(atPath: mediaPath, isDirectory: &isMediaDir), isMediaDir.boolValue {
+                                    NSLog("[RG.DBReset] Trying to delete postbox/media in: \(accountName)")
+                                    try fileManager.removeItem(atPath: mediaPath)
+                                    NSLog("[RG.DBReset] OK. Deleted postbox/media directory in: \(accountName)")
+                                }
+
+                                deletedPostboxCount += 1
+                            }
+                        }
+
+                        NSLog("[RG.DBReset] Done. Reset All completed")
+                        resultError = nil
+                    } catch {
+                        NSLog("[RG.DBReset] ERROR. Reset All failed: \(error)")
+                        resultError = error
+                    }
+                    DispatchQueue.main.async {
+                        let resultAlert: UIAlertController
+                        if let resultError {
+                            resultAlert = UIAlertController(
+                                title: "ERROR. Reset All failed",
+                                message: "\(resultError)",
+                                preferredStyle: .alert
+                            )
+                            resultAlert.addAction(UIAlertAction(title: "Close", style: .cancel) { _ in
+                                exit(0)
+                            })
+                        } else {
+                            resultAlert = UIAlertController(
+                                title: "Reset All completed",
+                                message: nil,
+                                preferredStyle: .alert
+                            )
+                            resultAlert.addAction(UIAlertAction(title: "Restart App", style: .cancel) { _ in
+                                exit(0)
+                            })
+                        }
+                        rgDismissAlertIfPresented(alert) {
+                            present?(resultAlert)
+                        }
+                    }
                 }
             }
         })

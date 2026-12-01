@@ -261,7 +261,7 @@ final class ContactsControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 return
             }
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-            self.controller?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: rgFeatureI18n("features.MutualContact.Description", presentationData.strings.baseLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
+            self.controller?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: rgFeatureI18n("features.MutualContact.Description", presentationData.strings.rgLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
         }
     }
     

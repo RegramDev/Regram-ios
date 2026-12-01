@@ -49,12 +49,17 @@ func rgRemoveStartupDailyMessages(transaction: Transaction, ids: [MessageId]) {
     if previousCount != state.tasks.count { rgSaveDailyState(transaction, state) }
 }
 
-private func rgEnqueueStartupDailyMessage(transaction: Transaction, account: Account, task: RGStartupDailyTask, now: Date, calendar: Calendar, force: Bool) -> MessageId? {
+private enum RGStartupDailyEnqueueOutcome {
+    case enqueued(MessageId)
+    case reusedPending
+}
+
+private func rgEnqueueStartupDailyMessage(transaction: Transaction, account: Account, task: RGStartupDailyTask, now: Date, calendar: Calendar, force: Bool) -> RGStartupDailyEnqueueOutcome? {
     guard let message = transaction.getMessage(task.messageId), force || RGRecurringSchedulePolicy.shouldRun(start: message.timestamp, lastSentDay: task.lastSentDay, now: now, calendar: calendar) else { return nil }
     // An offline outbox entry already owns this occurrence; resuming must not add a second copy.
     if !force, let pendingId = task.lastRunMessageId, let pending = transaction.getMessage(pendingId),
        pending.flags.contains(.Unsent) || pending.flags.contains(.Sending) {
-        return pendingId
+        return .reusedPending
     }
     var attributes = filterMessageAttributesForOutgoingMessage(message.attributes)
     attributes.removeAll { $0 is OutgoingScheduleInfoMessageAttribute || $0 is OutgoingQuickReplyMessageAttribute || $0 is NotificationInfoMessageAttribute || $0 is PaidStarsMessageAttribute }
@@ -68,12 +73,19 @@ private func rgEnqueueStartupDailyMessage(transaction: Transaction, account: Acc
         return .standalone(media: media)
     }
     let enqueue = EnqueueMessage.message(text: message.text, attributes: attributes, inlineStickers: [:], mediaReference: mediaReference, threadId: message.threadId, replyToMessageId: reply, replyToStoryId: replyStory, localGroupingKey: message.groupingKey.map { $0 &+ Int64(RGRecurringSchedulePolicy.dayKey(now, calendar: calendar)) }, correlationId: nil, bubbleUpEmojiOrStickersets: [])
-    return enqueueMessages(transaction: transaction, account: account, peerId: message.id.peerId, messages: [(false, enqueue)]).first ?? nil
+    guard let id = enqueueMessages(transaction: transaction, account: account, peerId: message.id.peerId, messages: [(false, enqueue)]).first ?? nil else { return nil }
+    return .enqueued(id)
 }
 
 /// The outbox insertion and day marker commit together, including when the app exits offline.
 func rgRunStartupDailyMessages(transaction: Transaction, account: Account, now: Date, calendar: Calendar, only messageId: MessageId? = nil, force: Bool = false) -> Bool {
     var state = rgDailyState(transaction)
+    var changed = false
+    let beforePruneCount = state.tasks.count
+    state.tasks.removeAll { transaction.getMessage($0.messageId) == nil }
+    if state.tasks.count != beforePruneCount {
+        changed = true
+    }
     // b34635 used the native daily value. Only registered local tasks migrate; server schedules stay intact.
     for task in state.tasks where task.messageId.namespace == Namespaces.Message.ScheduledLocal {
         guard transaction.getMessage(task.messageId)?.scheduleRepeatPeriod == 86400 else { continue }
@@ -87,11 +99,10 @@ func rgRunStartupDailyMessages(transaction: Transaction, account: Account, now: 
             return .update(rgDailyStoreMessage(current, attributes: attributes))
         })
     }
-    var changed = false
     var found = false
     for index in state.tasks.indices where messageId == nil || state.tasks[index].messageId == messageId {
         found = true
-        if let id = rgEnqueueStartupDailyMessage(transaction: transaction, account: account, task: state.tasks[index], now: now, calendar: calendar, force: force) {
+        if case let .enqueued(id) = rgEnqueueStartupDailyMessage(transaction: transaction, account: account, task: state.tasks[index], now: now, calendar: calendar, force: force) {
             state.tasks[index].lastSentDay = RGRecurringSchedulePolicy.dayKey(now, calendar: calendar)
             state.tasks[index].lastRunMessageId = id
             changed = true
@@ -147,7 +158,18 @@ func rgEditStartupDailyMessage(transaction: Transaction, messageId: MessageId, t
         }
     }
     let mediaList: [Media]
-    switch media { case .keep: mediaList = message.media; case let .update(reference): mediaList = [augmentMediaWithReference(reference)] }
+    switch media {
+    case .keep:
+        mediaList = message.media
+    case let .update(reference):
+        mediaList = [augmentMediaWithReference(reference)]
+        // Clear any previous sent message reference so the next run uploads the newly chosen media.
+        var state = rgDailyState(transaction)
+        if let index = state.tasks.firstIndex(where: { $0.messageId == messageId }), state.tasks[index].lastRunMessageId != nil {
+            state.tasks[index].lastRunMessageId = nil
+            rgSaveDailyState(transaction, state)
+        }
+    }
     transaction.updateMessage(messageId, update: { current in
         .update(rgDailyStoreMessage(current, timestamp: scheduleInfoAttribute?.scheduleTime, flags: flags, text: text, attributes: attributes, media: mediaList))
     })

@@ -895,9 +895,8 @@ struct ctr_state {
 {
     // MARK: Regram — hostname proxies rotate complete connections; literal addresses and WEB carriers keep their native path.
     MTSocksProxySettings *proxy = context.apiEnvironment.socksProxySettings;
-    struct in_addr v4; struct in6_addr v6;
     if (self.class == MTTcpConnection.class && proxy != nil && !proxy.webProxy
-        && inet_pton(AF_INET, proxy.ip.UTF8String, &v4) != 1 && inet_pton(AF_INET6, proxy.ip.UTF8String, &v6) != 1) {
+        && proxy.ip.length > 0 && !MTRGIsNumericIP(proxy.ip)) {
         return [[MTRGProxyConnection alloc] initWithContext:context datacenterId:datacenterId scheme:scheme interface:interface usageCalculationInfo:usageCalculationInfo getLogPrefix:getLogPrefix];
     }
     return [self initRGWithContext:context datacenterId:datacenterId scheme:scheme interface:interface usageCalculationInfo:usageCalculationInfo getLogPrefix:getLogPrefix proxyOverride:nil];

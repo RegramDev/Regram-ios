@@ -246,9 +246,37 @@ private func rgStoreLocalGift(context: AccountContext, gift: StarGift, price: In
         } else {
             result = RGLocalGiftsStore.shared.purchase(account: rgLocalGiftsAccount(context), title: title, price: price, gift: data, currency: currency)
         }
-        if case .success = result { committed = true }
+        if case .success = result {
+            committed = true
+            if let upgrading {
+                removeLocalGiftAssets(context: context, giftData: upgrading.gift)
+            }
+        }
         return result
     } catch { return .failure(.storage) }
+}
+
+private func removeLocalGiftAssets(context: AccountContext, giftData: Data) {
+    guard let gift = try? JSONDecoder().decode(StarGift.self, from: giftData), let directory = localAssets(context: context) else { return }
+    let files: [TelegramMediaFile]
+    switch gift {
+    case let .generic(generic):
+        files = [generic.file]
+    case let .unique(unique):
+        files = unique.attributes.compactMap { attribute in
+            switch attribute {
+            case let .model(_, file, _, _), let .pattern(_, file, _): return file
+            default: return nil
+            }
+        }
+    }
+    // Every purchase owns a unique snapshot. Only remove a file inside this account's asset directory.
+    for file in files {
+        guard let resource = file.resource as? LocalFileReferenceMediaResource else { continue }
+        let path = directory.appendingPathComponent(URL(fileURLWithPath: resource.localFilePath).lastPathComponent)
+        guard path.lastPathComponent != "empty-pattern.asset" else { continue }
+        try? FileManager.default.removeItem(at: path)
+    }
 }
 
 public func rgLocalGift(context: AccountContext, purchase: RGLocalGiftPurchase) -> StarGift? {
@@ -300,24 +328,8 @@ public func rgRemoveLocalGift(context: AccountContext, purchase: RGLocalGiftPurc
         }
     }
     let result = RGLocalGiftsStore.shared.remove(account: rgLocalGiftsAccount(context), id: purchase.id, mediaIds: mediaIds)
-    if case .success = result, let gift = try? JSONDecoder().decode(StarGift.self, from: purchase.gift), let directory = localAssets(context: context) {
-        let files: [TelegramMediaFile]
-        switch gift {
-        case let .generic(generic): files = [generic.file]
-        case let .unique(unique): files = unique.attributes.compactMap { attribute in
-            switch attribute {
-            case let .model(_, file, _, _), let .pattern(_, file, _): return file
-            default: return nil
-            }
-        }
-        }
-        // Every purchase owns a unique snapshot. Only remove a file inside this account's asset directory.
-        for file in files {
-            guard let resource = file.resource as? LocalFileReferenceMediaResource else { continue }
-            let path = directory.appendingPathComponent(URL(fileURLWithPath: resource.localFilePath).lastPathComponent)
-            guard path.lastPathComponent != "empty-pattern.asset" else { continue }
-            try? FileManager.default.removeItem(at: path)
-        }
+    if case .success = result {
+        removeLocalGiftAssets(context: context, giftData: purchase.gift)
     }
     return result
 }

@@ -177,9 +177,10 @@ public func rgEditHistoryController(context: AccountContext, message: Message) -
     let content = RGSwiftUIView(legacyController: controller, manageSafeArea: true, content: {
         RGEditHistoryView(context: context, messageId: message.id, versions: versions, copy: { UIPasteboard.general.string = $0 }, showImage: { [weak controller] image in
             guard let controller else { return }
-            let detail = LegacySwiftUIController(presentation: .navigation, theme: data.theme, strings: data.strings)
+            let current = context.sharedContext.currentPresentationData.with { $0 }
+            let detail = LegacySwiftUIController(presentation: .navigation, theme: current.theme, strings: current.strings)
             detail.bindAppearance(context.sharedContext.presentationData)
-            detail.title = "EditHistory.ViewPhoto".i18n(data.strings.rgLanguageCode)
+            detail.title = "EditHistory.ViewPhoto".i18n(current.strings.rgLanguageCode)
             let view = RGSwiftUIView(legacyController: detail, manageSafeArea: true, content: { RGHistoryImageDetailView(image: image) })
             detail.bind(controller: UIHostingController(rootView: view, ignoreSafeArea: true))
             (controller.navigationController as? NavigationController)?.pushViewController(detail)

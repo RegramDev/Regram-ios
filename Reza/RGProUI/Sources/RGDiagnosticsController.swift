@@ -25,9 +25,10 @@ private struct RGDiagnosticsView: View {
 
             RGSettingsSection(header: Text("Diagnostics.Download".i18n(lang)), footer: Text("Diagnostics.Download.Notice".i18n(lang))) {
                 HStack { Text("Diagnostics.Speed".i18n(lang)); Spacer(); Text(ByteCountFormatter.string(fromByteCount: snapshot.roundedBytesPerSecond, countStyle: .file) + "/s").monospacedDigit() }
+                    .rgSettingsLink("transfer")
                 HStack { Text("Diagnostics.Received".i18n(lang)); Spacer(); Text(ByteCountFormatter.string(fromByteCount: snapshot.receivedBytes, countStyle: .file)).monospacedDigit() }
                 Text((RGSimpleSettings.DownloadSpeedBoostValues(rawValue: RGSimpleSettings.shared.downloadSpeedBoost) == .enabled ? "Diagnostics.Boost.On" : "Diagnostics.Boost.Off").i18n(lang))
-            }.rgSettingsLink("transfer")
+            }
             RGSettingsSection(header: Text("Diagnostics.Filter".i18n(lang)), footer: Text("Diagnostics.Filter.Notice".i18n(lang))) {
                 HStack {
                     Button((testing ? "Common.Cancel" : "Diagnostics.Filter.Run").i18n(lang)) {
@@ -47,13 +48,14 @@ private struct RGDiagnosticsView: View {
                     Spacer()
                     ProgressView().opacity(testing ? 1 : 0).accessibilityHidden(!testing)
                 }
+                .rgSettingsLink("filter")
                 HStack {
                     Text("Diagnostics.Filter.Average".i18n(lang))
                     Spacer()
                     Text(timing.map { String(format: "%.2f ms", $0) } ?? "—").monospacedDigit()
                 }
                 Text("\(RGSimpleSettings.shared.messageFilterRules.count) " + "Diagnostics.Rules".i18n(lang))
-            }.rgSettingsLink("filter")
+            }
             RGSettingsSection(footer: Text("Diagnostics.Media.Notice".i18n(lang))) {
                 Text((RGSimpleSettings.shared.mediaLoadingExperiment ? "Diagnostics.Media.On" : "Diagnostics.Media.Off").i18n(lang))
             }

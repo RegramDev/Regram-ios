@@ -102,8 +102,27 @@ public struct RGFontSettingsView: SwiftUI.View {
             }
         }
     }
-    private func importedRows(chinese: Bool) -> some SwiftUI.View {
-        ForEach(self.store.imported.filter { (chinese ? $0.chinese : $0.latin) && self.matches($0.title) }) { option in
+    private func filteredImported(chinese: Bool) -> [RGImportedFont] {
+        self.store.imported.filter { (chinese ? $0.chinese : $0.latin) && self.matches($0.title) }
+    }
+    private func downloadingTitle(for prefix: String) -> String {
+        if let family = RGFontFamily.allCases.first(where: { $0.bundledPrefix == prefix }) {
+            return family.title.i18n(self.lang)
+        }
+        if let additional = RGFontStore.additionalFamilies.first(where: { $0.id == prefix }) {
+            return additional.title
+        }
+        switch prefix {
+        case "IBMPlexSansSC":
+            return RGChineseFontFamily.ibmPlexSansSC.title.i18n(self.lang)
+        case "NotoSerifSC":
+            return RGChineseFontFamily.notoSerifSC.title.i18n(self.lang)
+        default:
+            return prefix
+        }
+    }
+    private func importedRows(chinese: Bool, items: [RGImportedFont]) -> some SwiftUI.View {
+        ForEach(items) { option in
             Button {
                 if chinese { self.importedChinese = option.id } else { self.importedLatin = option.id }
             } label: {
@@ -201,8 +220,8 @@ public struct RGFontSettingsView: SwiftUI.View {
                         .font(self.previewFont())
                         .foregroundColor(self.secondaryColor)
                     HStack(spacing: 18) {
-                        Text("Bold 粗体").font(self.previewFont(weight: .bold))
-                        Text("Italic 斜体").font(self.previewFont(italic: true))
+                        Text("OutgoingFormatting.bold".i18n(self.lang)).font(self.previewFont(weight: .bold))
+                        Text("OutgoingFormatting.italic".i18n(self.lang)).font(self.previewFont(italic: true))
                     }
                     Divider()
                     Text("0123456789   →  ≠  <=")
@@ -224,7 +243,7 @@ public struct RGFontSettingsView: SwiftUI.View {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.down.circle")
                             .foregroundColor(self.accentColor)
-                        Text(downloading)
+                        Text(self.downloadingTitle(for: downloading))
                             .foregroundColor(self.primaryColor)
                         Spacer()
                         Text("\(Int(self.store.progress * 100))%")
@@ -297,9 +316,10 @@ public struct RGFontSettingsView: SwiftUI.View {
                 }
             }
 
-            if !self.store.imported.isEmpty {
+            let visibleImported = self.filteredImported(chinese: self.script == 1)
+            if !visibleImported.isEmpty {
                 RGSettingsSection(header: Text("Fonts.Imported".i18n(self.lang))) {
-                    self.importedRows(chinese: self.script == 1)
+                    self.importedRows(chinese: self.script == 1, items: visibleImported)
                 }
             }
 
@@ -355,6 +375,7 @@ public struct RGFontSettingsView: SwiftUI.View {
                             try self.store.clearDownloads()
                             self.family = .system; self.chineseFamily = .system
                             self.importedLatin = RGSimpleSettings.shared.fontImportedLatin
+                            self.importedChinese = RGSimpleSettings.shared.fontImportedChinese
                         } catch { self.showError("Fonts.Management.Error") }
                     }
                 }

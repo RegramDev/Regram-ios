@@ -43,7 +43,7 @@ final class Strings {
     struct Component { let languageCode: String }
     var primaryComponent: Component { Component(languageCode: rgLanguageCode) }
     let secondaryComponent: Component? = nil
-    let Common_Search = "Search", Notifications_Title = "Notifications", Appearance_AppIcon = "App Icon"
+    let Common_Search = "Search", Notifications_Title = "Notifications", Appearance_AppIcon = "App Icon", ChatList_Tabs_AllChats = "All Chats", Conversation_SendMesageAs = "Send As"
     init(rgLanguageCode: String) { self.rgLanguageCode = rgLanguageCode }
 }
 final class RGLocalizationManager {

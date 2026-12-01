@@ -240,11 +240,11 @@ private final class RGSliderItemNode: ListViewItemNode, ItemListItemNode {
 
                 if item.title != nil {
                     strongSelf.leftTextNode.frame = CGRect(origin: CGPoint(x: params.leftInset + sideInset, y: 13.0 + verticalInset), size: leftTextSize)
-                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.leftInset - sideInset - rightTextSize.width, y: 13.0 + verticalInset), size: rightTextSize)
+                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.rightInset - sideInset - rightTextSize.width, y: 13.0 + verticalInset), size: rightTextSize)
                     strongSelf.centerTextNode.frame = CGRect()
                 } else {
                     strongSelf.leftTextNode.frame = CGRect(origin: CGPoint(x: params.leftInset + sideInset, y: 15.0 + verticalInset), size: leftTextSize)
-                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.leftInset - sideInset - rightTextSize.width, y: 15.0 + verticalInset), size: rightTextSize)
+                    strongSelf.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.rightInset - sideInset - rightTextSize.width, y: 15.0 + verticalInset), size: rightTextSize)
                     strongSelf.centerTextNode.frame = CGRect(origin: CGPoint(x: floor((params.width - centerMeasureTextSize.width) / 2.0), y: 11.0 + verticalInset), size: centerTextSize)
                 }
 
@@ -304,7 +304,7 @@ private final class RGSliderItemNode: ListViewItemNode, ItemListItemNode {
             self.rightTextNode.attributedText = NSAttributedString(string: item.valueText(value), font: Font.regular(17.0), textColor: item.theme.list.itemSecondaryTextColor)
             let rightTextSize = self.rightTextNode.updateLayout(CGSize(width: 100.0, height: 100.0))
             let sideInset: CGFloat = 18.0
-            self.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.leftInset - sideInset - rightTextSize.width, y: 13.0 + verticalInset), size: rightTextSize)
+            self.rightTextNode.frame = CGRect(origin: CGPoint(x: params.width - params.rightInset - sideInset - rightTextSize.width, y: 13.0 + verticalInset), size: rightTextSize)
         } else {
             self.centerTextNode.attributedText = NSAttributedString(string: item.valueText(value), font: Font.regular(16.0), textColor: item.theme.list.itemPrimaryTextColor)
             let centerTextSize = self.centerTextNode.updateLayout(CGSize(width: 200.0, height: 100.0))

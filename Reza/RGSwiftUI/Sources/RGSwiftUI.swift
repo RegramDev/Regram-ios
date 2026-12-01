@@ -10,11 +10,6 @@ import RGTypography
 import RGStrings
 
 
-// MARK: Regram — use the selected language before Telegram's secondary fallback language.
-public extension PresentationStrings {
-    var rgLanguageCode: String { RGLocalizationManager.shared.preferredLocale(primary: self.primaryComponent.languageCode, secondary: self.secondaryComponent?.languageCode) }
-}
-
 @available(iOS 13.0, *)
 public class ObservedValue<T>: ObservableObject {
     @Published public var value: T

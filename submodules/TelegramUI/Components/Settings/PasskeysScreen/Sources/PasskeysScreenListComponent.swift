@@ -288,7 +288,7 @@ final class PasskeysScreenListComponent: Component {
                     title: AnyComponent(VStack([
                         AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
-                                string: "Common.OpenTelegram".i18n(component.strings.baseLanguageCode),
+                                string: "Common.OpenTelegram".i18n(component.strings.rgLanguageCode),
                                 font: Font.regular(17.0),
                                 textColor: component.theme.list.itemAccentColor
                             )),
