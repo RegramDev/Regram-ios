@@ -1,5 +1,6 @@
 {
-  "modelVersion": "2026-11-18.2",
+  "modelVersion": "2026-11-30.1",
+  "releaseVersion": "1.4.0",
   "purpose": "Chinese channel and group text under reviewed promotional-intent policy. Preserve normal sharing, official benefits, and reviewed channel-related service/package information. No general channel-topic inference or ad-free guarantee.",
   "base": {
     "repository": "https://huggingface.co/hfl/minirbt-h256",
@@ -780,11 +781,11 @@
     },
     "nativeConversion": {
       "parity": {
-        "maxProbabilityError": 0,
+        "maxProbabilityError": 0.0031456351280212402,
         "vectors": 100
       },
       "windowBoundaryVectors": 12,
-      "modelSHA256": "cc22ed4e6b12635a72ebed20c407cd53d8a5af0d498884eb73ec9c082b401e10"
+      "modelSHA256": "dbd553efc057d0638ca7c42fa4c342af1290ef289565af65d14c8cfaa49780a4"
     },
     "linkedUserExamples": {
       "posts": 8,
@@ -839,7 +840,7 @@
   ],
   "inference": {
     "computeUnits": "cpuOnly for exact scores and promotional decisions; cpuAndNeuralEngine for conservative content gating",
-    "spanThreshold": 0.9835,
+    "spanThreshold": 0.96,
     "wholeCardConsensusFloor": 0.99,
     "wholeCardConsensus": "Complete text and every meaningful blank-line block >= .99, at least two blocks >= span threshold, no substantive normal content or protected code. Only complete-card cuts use this floor.",
     "privacy": "On-device, bounded background inference; no network requests.",

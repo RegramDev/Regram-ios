@@ -49,7 +49,11 @@ private struct RGChatPreferencesView: View {
                         Text("ChatPreferences.On".i18n(lang)).tag("on")
                         Text("ChatPreferences.Off".i18n(lang)).tag("off")
                     }.pickerStyle(.menu).rgSettingsLink("panguSpacing")
-                    Button("ChatPreferences.Reset".i18n(lang)) { preferences = RGChatPreferences() }.rgSettingsLink("reset")
+                    Button("ChatPreferences.Reset".i18n(lang)) {
+                        var reset = RGChatPreferences()
+                        reset.adFiltering = preferences.adFiltering
+                        preferences = reset
+                    }.rgSettingsLink("reset")
                 }
                 RGSettingsSection(footer: Text("ChatPreferences.Reveal.Notice".i18n(lang))) {
                     Button((revealed ? "ChatPreferences.Reveal.End" : "ChatPreferences.Reveal").i18n(lang)) {

@@ -618,4 +618,24 @@ final class AdFilterTests: XCTestCase {
         }
     }
 
+    func testDisclosureStaysLinearAndInlineSeparatorPreservesNewline() throws {
+        let manyTags = String(repeating: "#tag\n", count: 800) + "#ad\n赞助推广内容"
+        let start = ProcessInfo.processInfo.systemUptime
+        _ = RGAdDisclosure.ranges(RGAdInput(text: manyTags))
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 1.0)
+
+        let text = "正常正文 ---\n推广内容需要删除\n下一段正常正文"
+        let adNS = (text as NSString).range(of: "推广内容需要删除\n")
+        let adRange = RGAdRange(adNS.location, NSMaxRange(adNS))
+        let result = try RGAdFilter.project(RGAdInput(text: text), predictions: [RGAdPrediction(range: adRange, confidence: 0.999)])
+        XCTAssertTrue(result.text.contains("正常正文") && result.text.contains("\n下一段正常正文"), "Inline separator removal must not glue adjacent paragraphs: \(result.text)")
+
+        let disclosed = "正常正文\n---\n#ad 优惠码 SAVE50 限时福利"
+        let codeNS = (disclosed as NSString).range(of: "SAVE50")
+        let codeEntity = RGAdEntity(range: RGAdRange(codeNS.location, NSMaxRange(codeNS)), kind: .code)
+        let disclosedResult = try RGAdPolicy.project(RGAdInput(text: disclosed, entities: [codeEntity]))
+        XCTAssertEqual(disclosedResult.disposition, .trim)
+        XCTAssertEqual(disclosedResult.text.trimmingCharacters(in: .whitespacesAndNewlines), "正常正文")
+    }
+
 }

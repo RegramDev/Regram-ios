@@ -820,14 +820,24 @@ public class RGSimpleSettings {
     }
 
     public func setChatPreferences(_ value: RGChatPreferences, accountId: Int64, peerId: Int64) {
-        var values = self.chatPreferencesSnapshot
         let key = RGChatPreferences.key(accountId: accountId, peerId: peerId)
-        let adFilteringChanged = values[key]?.adFiltering != value.adFiltering
+        let adFilteringChanged: Bool
+        self.chatPreferencesLock.lock()
+        let currentJSON = self.chatPreferencesJSON
+        if self.cachedChatPreferencesJSON != currentJSON {
+            self.cachedChatPreferences = (try? JSONDecoder().decode([String: RGChatPreferences].self, from: Data(currentJSON.utf8))) ?? [:]
+            self.cachedChatPreferencesJSON = currentJSON
+        }
+        var values = self.cachedChatPreferences
+        adFilteringChanged = values[key]?.adFiltering != value.adFiltering
         if value.isEmpty { values.removeValue(forKey: key) } else { values[key] = value }
         if let data = try? JSONEncoder().encode(values), let json = String(data: data, encoding: .utf8) {
             self.chatPreferencesJSON = json
-            if adFilteringChanged { self.notifyContentFiltersChanged() }
+            self.cachedChatPreferences = values
+            self.cachedChatPreferencesJSON = json
         }
+        self.chatPreferencesLock.unlock()
+        if adFilteringChanged { self.notifyContentFiltersChanged() }
     }
 
     public func defaultOutgoingFormat(accountId: Int64, peerId: Int64) -> DefaultOutgoingFormat {
@@ -1328,6 +1338,54 @@ public class RGSimpleSettings {
         self.contentFilterCacheLock.lock()
         defer { self.contentFilterCacheLock.unlock() }
         return self.contentFilterGenerationValue
+    }
+
+    // MARK: Regram — atomic snapshot preventing generation/rule skew in RGContentFilterVerdictCache.
+    public func contentFilterSnapshot(accountId: Int64) -> (
+        generation: Int,
+        rules: [RGMessageFilterRule],
+        blockedPeerIds: Set<Int64>,
+        groupHiddenSenders: RGGroupMemberSelection,
+        filterDisabledPeerIds: Set<Int64>,
+        temporarilyVisiblePeerIds: Set<Int64>
+    ) {
+        self.contentFilterCacheLock.lock()
+        let generation = self.contentFilterGenerationValue
+        let rules: [RGMessageFilterRule]
+        if let cached = self.cachedMessageFilterRules {
+            rules = cached
+        } else {
+            let decoded = RGMessageFilter.decode(self.messageFilterRulesJSON)
+            self.cachedMessageFilterRules = decoded
+            rules = decoded
+        }
+        let blocked: Set<Int64>
+        if let cached = self.cachedBlockedPeerIds {
+            blocked = cached
+        } else {
+            let decoded = Set(self.blockedPeerIdsRaw.compactMap { Int64($0) })
+            self.cachedBlockedPeerIds = decoded
+            blocked = decoded
+        }
+        let groupHidden: RGGroupMemberSelection
+        if let cached = self.cachedGroupHiddenSenders {
+            groupHidden = cached
+        } else {
+            let decoded = RGGroupMemberSelection.decode(self.groupHiddenSendersJSON)
+            self.cachedGroupHiddenSenders = decoded
+            groupHidden = decoded
+        }
+        let disabled: Set<Int64>
+        if let cached = self.cachedMessageFilterDisabledPeerIds {
+            disabled = cached
+        } else {
+            let decoded = Set(self.messageFilterDisabledPeersRaw.compactMap { Int64($0) })
+            self.cachedMessageFilterDisabledPeerIds = decoded
+            disabled = decoded
+        }
+        self.contentFilterCacheLock.unlock()
+        let revealed = self.temporarilyVisiblePeerIds(accountId: accountId)
+        return (generation, rules, blocked, groupHidden, disabled, revealed)
     }
 
     /// The decoded rules and hidden-sender set are read once per chat-history rebuild, which happens

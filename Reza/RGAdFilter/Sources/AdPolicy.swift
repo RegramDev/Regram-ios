@@ -41,6 +41,7 @@ public enum RGAdPolicy {
     public struct Knowledge {
         private var exact: [String: [RGAdInput: RGAdSample]] = [:]
         private var reviewedMedia: [String: RGAdSample] = [:]
+        private var reviewedMediaGroups: Set<String> = []
         private var snippets: [String: [String]] = [:]
         private var buttons: [String: [ButtonKey: RGAdLabel]] = [:]
         public init(samples: [RGAdSample] = []) {
@@ -51,7 +52,7 @@ public enum RGAdPolicy {
                 for sample in local {
                     // Media labels apply to the reviewed snapshot, never every captionless image
                     // (or a different attachment carrying the same caption) in that conversation.
-                    if sample.input.hasMedia { reviewedMedia[sample.id] = sample }
+                    if sample.input.hasMedia { reviewedMedia[sample.id] = sample; reviewedMediaGroups.insert(group) }
                     else if known[sample.input] == nil { known[sample.input] = sample }
                     for button in sample.input.buttons.flatMap({ $0 }) {
                         guard let key = ButtonKey(button), let label = sample.buttonLabels[button.id] else { continue }
@@ -97,7 +98,11 @@ public enum RGAdPolicy {
             return sample.mediaLabel != .ad || sample.hasUncertainty
         }
 
-        public func requiresSnapshot(for input: RGAdInput) -> Bool { input.hasMedia && !reviewedMedia.isEmpty }
+        public func requiresSnapshot(for input: RGAdInput, sourceGroup: String? = nil) -> Bool {
+            guard input.hasMedia else { return false }
+            if let sourceGroup { return reviewedMediaGroups.contains(sourceGroup) }
+            return !reviewedMedia.isEmpty
+        }
 
         /// Human corrections and deterministic whole-message disclosures are already final.
         /// Mixed/unknown messages still use the same semantic model and projection thresholds.

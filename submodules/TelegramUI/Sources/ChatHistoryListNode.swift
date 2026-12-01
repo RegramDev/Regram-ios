@@ -3453,6 +3453,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     for i in (wideIndexRange.0 ... wideIndexRange.1) {
                         switch historyView.filteredEntries[i] {
                         case let .MessageEntry(message, _, _, _, _, _):
+                            // MARK: Regram — skip auto-translation for ReSieve-trimmed bodies (displayBody strips translations).
+                            if rgAdBodyWasTrimmed(message) {
+                                continue
+                            }
                             // MARK: Regram — this was prepared on the serial worker.
                             if RGSimpleSettings.shared.mediaLoadingExperiment, let processor = self.rgMessageProcessor {
                                 if processor.shouldTranslate(message, language: translateToLanguage, grouped: false) { messageIdsToTranslate.append(message.id) }
@@ -3476,6 +3480,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                             }
                         case let .MessageGroupEntry(_, messages, _):
                             for (message, _, _, _, _) in messages {
+                                // MARK: Regram — skip auto-translation for ReSieve-trimmed bodies.
+                                if rgAdBodyWasTrimmed(message) {
+                                    continue
+                                }
                                 // MARK: Regram
                                 if RGSimpleSettings.shared.mediaLoadingExperiment, let processor = self.rgMessageProcessor {
                                     if processor.shouldTranslate(message, language: translateToLanguage, grouped: true) { messageIdsToTranslate.append(message.id) }
@@ -4500,7 +4508,21 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         var lastMessageId: MessageId?
         if let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView {
             if historyView.originalView.laterId == nil && !historyView.originalView.holeLater {
-                lastMessageId = historyView.originalView.entries.last?.message.id
+                // MARK: Regram — match the newest visible message so a hidden tail doesn't break tall-message bottom detection.
+                for entry in historyView.filteredEntries.reversed() {
+                    switch entry {
+                    case let .MessageEntry(message, _, _, _, _, _):
+                        lastMessageId = message.id
+                    case let .MessageGroupEntry(_, messages, _):
+                        lastMessageId = messages.last?.0.id
+                    default:
+                        continue
+                    }
+                    if lastMessageId != nil { break }
+                }
+                if lastMessageId == nil {
+                    lastMessageId = historyView.originalView.entries.last?.message.id
+                }
             }
         }
         
@@ -4512,22 +4534,29 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
         var maxMessage = chatHistoryMaxVisibleReadIndex(rows: rows, topInset: self.insets.top, lastMessageId: lastMessageId, isThread: self.chatLocation.threadId != nil)
         // MARK: Regram — legacy and AI-hidden tails share the same read boundary. Never
-        // cross a normal/unclassified row, a history hole, search results or another topic.
+        // cross a normal/unclassified row, a history hole, unloaded earlier unread messages, search results or another topic.
+        var precomputedFilter: (filter: RGContentFilterState, messages: [Message], hiddenAds: Set<MessageId>)?
         if let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView,
            self.tag == nil, let peerId = self.chatLocation.peerId,
            historyView.originalView.laterId == nil, !historyView.originalView.holeLater,
            !historyView.originalView.isLoading,
            self.isScrollAtBottomPosition || (!historyView.rgHasVisibleHistoryMessages && historyView.rgFilteredOutCount > 0) {
-            let accountPeerId = self.context.account.peerId
-            let filter = RGContentFilterState(accountPeerId: accountPeerId)
-            let messages = historyView.originalView.entries.map(\.message)
-            let hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: accountPeerId)
-            maxMessage = rgReadIndexIncludingFilteredTail(messages: messages, peerId: peerId, threadId: self.chatLocation.threadId, visibleIndex: maxMessage) { message in
-                hiddenAds.contains(message.id) || (!filter.isEmpty && filter.shouldHide(message: message))
+            let canAdvanceEmptyWindow = maxMessage != nil
+                || (historyView.originalView.earlierId == nil && !historyView.originalView.holeEarlier)
+                || historyView.originalView.entries.first?.isRead == true
+            if canAdvanceEmptyWindow {
+                let accountPeerId = self.context.account.peerId
+                let filter = RGContentFilterState(accountPeerId: accountPeerId)
+                let messages = historyView.originalView.entries.map(\.message)
+                let hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: accountPeerId)
+                precomputedFilter = (filter, messages, hiddenAds)
+                maxMessage = rgReadIndexIncludingFilteredTail(messages: messages, peerId: peerId, threadId: self.chatLocation.threadId, visibleIndex: maxMessage) { message in
+                    hiddenAds.contains(message.id) || (!filter.isEmpty && filter.shouldHide(message: message))
+                }
             }
         }
         if let maxMessage {
-            self.updateMaxVisibleReadIncomingMessageIndex(maxMessage)
+            self.updateMaxVisibleReadIncomingMessageIndex(maxMessage, precomputedFilter: precomputedFilter)
         }
     }
     
@@ -4540,14 +4569,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         self.updateMaxVisibleReadIncomingMessageIndexFromVisibleItems()
     }
     
-    private func updateMaxVisibleReadIncomingMessageIndex(_ index: MessageIndex) {
+    private func updateMaxVisibleReadIncomingMessageIndex(_ index: MessageIndex, precomputedFilter: (filter: RGContentFilterState, messages: [Message], hiddenAds: Set<MessageId>)? = nil) {
         // MARK: Regram — filtering may change while the visible read index stays the same.
-        self.rgMarkFilteredMentionsAsSeen(through: index, canRead: self.canReadHistoryValue)
+        self.rgMarkFilteredMentionsAsSeen(through: index, canRead: self.canReadHistoryValue, precomputedFilter: precomputedFilter)
         self.maxVisibleIncomingMessageIndex.set(index)
     }
 
     // MARK: Regram — hidden replies have no item node to consume their personal-mention tag.
-    private func rgMarkFilteredMentionsAsSeen(through index: MessageIndex, canRead: Bool) {
+    private func rgMarkFilteredMentionsAsSeen(through index: MessageIndex, canRead: Bool, precomputedFilter: (filter: RGContentFilterState, messages: [Message], hiddenAds: Set<MessageId>)? = nil) {
         guard canRead, self.tag == nil,
               !self.context.sharedContext.immediateExperimentalUISettings.skipReadHistory,
               !self.context.account.isSupportUser,
@@ -4555,10 +4584,18 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
               let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView else {
             return
         }
-        let filter = RGContentFilterState(accountPeerId: self.context.account.peerId)
-        // MARK: Regram — AI-hidden replies/album members also have no node to consume @ tags.
-        let messages = historyView.originalView.entries.map(\.message)
-        let hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId)
+        let filter: RGContentFilterState
+        let messages: [Message]
+        let hiddenAds: Set<MessageId>
+        if let precomputedFilter {
+            filter = precomputedFilter.filter
+            messages = precomputedFilter.messages
+            hiddenAds = precomputedFilter.hiddenAds
+        } else {
+            filter = RGContentFilterState(accountPeerId: self.context.account.peerId)
+            messages = historyView.originalView.entries.map(\.message)
+            hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId)
+        }
         guard !filter.isEmpty || !hiddenAds.isEmpty else { return }
         let messageIds = rgFilteredMentionIdsToRead(messages: messages, peerId: peerId, threadId: self.chatLocation.threadId, readThrough: index, isHidden: { message in
             hiddenAds.contains(message.id) || (!filter.isEmpty && filter.shouldHide(message: EngineMessage(message)))

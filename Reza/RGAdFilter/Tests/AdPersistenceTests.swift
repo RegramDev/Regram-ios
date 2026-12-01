@@ -175,4 +175,18 @@ final class AdPersistenceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: damagedFile), Data("broken".utf8))
         XCTAssertThrowsError(try reopened.load())
     }
+
+    func testMemoryWarningEvictionDoesNotOverwritePersistedVerdictsOnNextWrite() throws {
+        let root = try account(), value = cache(root)
+        let first = RGAdInput(text: "第一条正常消息"), second = RGAdInput(text: "第二条正常消息")
+        value.insert(RGAdSemanticResult(), for: value.key(for: first), input: first)
+        value.takeWriter()?()
+        value.removeAllFromMemory()
+        XCTAssertEqual(value.count, 0)
+        value.insert(RGAdSemanticResult(), for: value.key(for: second), input: second)
+        value.takeWriter()?()
+        let reopened = cache(root)
+        XCTAssertNotNil(reopened.result(for: reopened.key(for: first), input: first))
+        XCTAssertNotNil(reopened.result(for: reopened.key(for: second), input: second))
+    }
 }

@@ -39,6 +39,7 @@ public final class RGAdSemanticClassifier {
     private let resourceDirectory: URL?
     private var loaded: Loaded?
     private var acceleratedModel: MLModel?
+    private var compiledTempModelURL: URL?
     private var retryAfter: TimeInterval = 0
     private var scores = RGAdBoundedCache<String, Score>(countLimit: 2048, costLimit: 1792 * 1024)
     // Attention masks are a deterministic function of these IDs. Approximate content verdicts
@@ -68,7 +69,12 @@ public final class RGAdSemanticClassifier {
         let tokenizer = try RGAdTokenizer(vocabulary: String(contentsOf: vocabularyURL, encoding: .utf8), sequenceLength: manifest.sequenceLength)
         let modelURL: URL
         if let compiled = resource("RGAdSemantic", "mlmodelc") { modelURL = compiled }
-        else if let raw = resource("RGAdSemantic", "mlmodel") { modelURL = try MLModel.compileModel(at: raw) }
+        else if let cached = compiledTempModelURL, FileManager.default.fileExists(atPath: cached.path) { modelURL = cached }
+        else if let raw = resource("RGAdSemantic", "mlmodel") {
+            let compiled = try MLModel.compileModel(at: raw)
+            compiledTempModelURL = compiled
+            modelURL = compiled
+        }
         else { throw RGAdFilterError.invalidModel }
         let configuration = MLModelConfiguration()
         // CPU remains authoritative at every promotional threshold. Neural Engine is a
@@ -208,6 +214,8 @@ public final class RGAdSemanticClassifier {
         }
         let wholeLanguageSupported = supportsLanguage(input.text)
         guard wholeLanguageSupported || (input.text + input.buttons.flatMap({ $0 }).map(\.title).joined()).unicodeScalars.contains(where: { (0x3400...0x9fff).contains($0.value) }) else { return RGAdSemanticResult() }
+        // Compute disclosure eligibility before acquiring the global inference lock.
+        let disclosedProse = input.entities.contains(where: { $0.kind == .code }) && !RGAdDisclosure.ranges(input).isEmpty
         lock.lock(); defer { lock.unlock() }
         do {
             let value = try load()
@@ -242,7 +250,6 @@ public final class RGAdSemanticClassifier {
             let deadline = ProcessInfo.processInfo.systemUptime + 2
             let substantive = paragraphs.filter { normalize(source.substring(with: $0.nsRange)).count >= 4 }
             let interactive = input.buttons.flatMap { $0 }.filter { $0.target == nil }.count >= 2
-            let disclosedProse = input.entities.contains(where: { $0.kind == .code }) && !RGAdDisclosure.ranges(input).isEmpty
             var blockScores: [RGAdRange: Double] = [:]
             for block in blocks {
                 guard ProcessInfo.processInfo.systemUptime <= deadline else { return RGAdSemanticResult(completed: false) }
@@ -291,7 +298,13 @@ public final class RGAdSemanticClassifier {
                 if range == substantive.first, substantive.count >= 3, let score, score >= value.threshold {
                     // Headlines can resemble solicitations in isolation. Require the beginning
                     // of the following body to agree before removing a lead sentence.
-                    let lead = RGAdRange(range.lower, blocks.count >= 2 ? blocks[1].upper : substantive[1].upper)
+                    let leadUpper: Int
+                    if let firstBlockIndex = blocks.firstIndex(where: { $0.contains(range) }), firstBlockIndex + 1 < blocks.count {
+                        leadUpper = blocks[firstBlockIndex + 1].upper
+                    } else {
+                        leadUpper = substantive[1].upper
+                    }
+                    let lead = RGAdRange(range.lower, max(range.upper, leadUpper))
                     contextualLead = (try classificationScore(source.substring(with: lead.nsRange)) ?? 0) >= value.threshold
                     // A linked sponsor can precede an otherwise normal welcome/article.
                     // Independently strong text and action to the exact same destination

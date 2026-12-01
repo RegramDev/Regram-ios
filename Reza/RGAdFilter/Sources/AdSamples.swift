@@ -43,7 +43,11 @@ public struct RGAdSample: Codable, Equatable {
               range.length <= input.text.utf16.count - range.location else { throw RGAdSampleError.invalid }
         let source = input.text as NSString
         let expanded = source.rangeOfComposedCharacterSequences(for: range)
-        var selected = RGAdRange(expanded.location, NSMaxRange(expanded))
+        let boundaries = rgAdBoundaryList(input.text)
+        let alignedLower = rgAdSearchBoundary(expanded.location, in: boundaries, floor: true)
+        let alignedUpper = rgAdSearchBoundary(NSMaxRange(expanded), in: boundaries, floor: false)
+        guard alignedUpper > alignedLower else { throw RGAdSampleError.invalid }
+        var selected = RGAdRange(alignedLower, alignedUpper)
         // Links and custom emoji are indivisible: highlight exactly what will be removed.
         var changed = true
         while changed {
@@ -232,9 +236,8 @@ public final class RGAdSampleStore {
         try prepare()
         let sourceGroup = try peerId.map { Self.sourceGroup(salt: try salt(), peerId: $0) }
         if reviewedOnly, sourceGroup == nil, let ids = loadReviewIndex() {
-            let samples = try ids.map { try read(directory.appendingPathComponent($0 + ".json")) }
-            // An in-place change of an indexed file must not leave a stale review membership.
-            if samples.allSatisfy({ $0.reviewedAt != nil }) {
+            if let samples = try? ids.map({ try read(directory.appendingPathComponent($0 + ".json")) }),
+               samples.allSatisfy({ $0.reviewedAt != nil }) {
                 reviewedIds = Set(ids)
                 indexedDirectoryModified = try directoryModified()
                 return samples.sorted { $0.recordedAt > $1.recordedAt }
@@ -242,15 +245,26 @@ public final class RGAdSampleStore {
         }
         let files = try sampleFiles()
         var samples: [RGAdSample] = [], ids = Set<String>(), reviews = Set<String>()
+        var skippedDamaged = false
         for file in files {
-            let sample = try autoreleasepool { try read(file) }
+            let sample: RGAdSample
+            do {
+                sample = try autoreleasepool { try read(file) }
+            } catch {
+                if reviewedOnly {
+                    skippedDamaged = true
+                    continue
+                }
+                throw error
+            }
             ids.insert(sample.id)
             if sample.reviewedAt != nil { reviews.insert(sample.id) }
             if (!reviewedOnly || sample.reviewedAt != nil) && (sourceGroup == nil || sample.sourceGroup == sourceGroup) {
                 samples.append(sample)
             }
         }
-        storedIds = ids; reviewedIds = reviews
+        if !skippedDamaged { storedIds = ids }
+        reviewedIds = reviews
         if files.isEmpty { indexedDirectoryModified = try directoryModified() }
         else { saveReviewIndex() }
         return samples.sorted { $0.recordedAt > $1.recordedAt }
@@ -279,6 +293,8 @@ public final class RGAdSampleStore {
             if projection.disposition == .hide { sample.mediaLabel = .ad }
             try write(sample)
             recordingFailed = false
+        } catch RGAdSampleError.invalid {
+            throw RGAdSampleError.invalid
         } catch { recordingFailed = true; throw error }
     }
 
