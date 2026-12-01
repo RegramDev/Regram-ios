@@ -6,7 +6,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 source = (root / 'submodules/TelegramCore/Sources/State/AccountStateManager.swift').read_text()
-production = source[source.index('public func rgShouldRemindGroupMember'):].replace('public func ', 'func ')
+production = source[source.index('public func rgShouldRemindGroupMember'):source.index('func resetRecordedChannelsInline(')].replace('public func ', 'func ')
 with tempfile.TemporaryDirectory(prefix='regram-member-alerts-') as directory:
     work = Path(directory)
     path = work / 'ProductionNotificationDelivery.swift'

@@ -169,7 +169,7 @@ final class CameraOutput: NSObject {
     private func resetHighResolutionPhoto(device: CameraDevice) {
         self.hasHighResolutionPhoto = false
         if #available(iOS 16.0, *) {
-            guard let format = device.videoDevice?.activeFormat else {
+            guard self.photoOutput.connection(with: .video) != nil, let format = device.videoDevice?.activeFormat else {
                 return
             }
             let videoDimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
@@ -188,7 +188,7 @@ final class CameraOutput: NSObject {
     
     private func configureHighResolutionPhoto(session: CameraSession, device: CameraDevice) {
         self.hasHighResolutionPhoto = false // MARK: Regram — never carry a size across incompatible formats.
-        guard session.session.outputs.contains(where: { $0 === self.photoOutput }) else {
+        guard session.session.outputs.contains(where: { $0 === self.photoOutput }), self.photoOutput.connection(with: .video) != nil else {
             return
         }
         if #available(iOS 16.0, *) {

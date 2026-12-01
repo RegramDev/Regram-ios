@@ -30,8 +30,8 @@ assert 'LocalGifts.StarsOnly' not in local
 assert 'rgPresentLocalGiftPurchase' in local and 'return' in local.split('rgPresentLocalGiftPurchase', 1)[1]
 assert buy.index('if beganLocally ||') < buy.index('context.engine.payments.buyStarGift') < buy.index('makeStarsPurchaseScreen')
 viewer = (root / 'submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftViewScreen.swift').read_text()
-assert 'arguments.resellAmounts, !isOwn, !rgLocalGiftsEnabled(context: context)' in viewer
-assert 'self.buyForm != nil || rgLocalGiftsEnabled(context: context)' in viewer
+assert 'if isListed, !isOwn, !gift.flags.contains(.isOnchainSale), !rgLocalGiftsEnabled(context: context)' in viewer
+assert 'self.buyForm != nil || uniqueGift.flags.contains(.isOnchainSale) || rgLocalGiftsEnabled(context: context)' in viewer
 assert 'giftPurchaseAlertController(' in buy, 'Keep the native collectible confirmation'
 confirmation = (root / 'submodules/TelegramUI/Components/Gifts/GiftViewScreen/Sources/GiftPurchaseAlertController.swift').read_text()
 assert 'useLocalGiftBalance: true' in confirmation
@@ -48,8 +48,8 @@ pane = (root / 'submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPan
 context_action = pane.split('private func contextAction(gift:', 1)[1]
 assert context_action.index('rgLocalGiftPurchaseId') < context_action.index('var items: [ContextMenuItem]')
 links = (root / 'submodules/TelegramUI/Sources/Chat/ChatControllerOpenLinkContextMenu.swift').read_text()
-assert links.count('makeShareScreen(context: self.context, params: ShareControllerParams(subject: .url(url), externalShare: true, immediateExternalShare: false))') == 2
-assert links.count('immediateExternalShareOverridingRGBehaviour: true') == 2
+assert links.count('makeShareScreen(context: self.context, params: ShareControllerParams(subject: .url(url), externalShare: true))') == 2
+assert links.count('presentExternalShare(context: self.context, subject: .url(url), shareAsLink: false)') == 2
 print('Local-only gift boundary and link-forward UI routing checks passed (source guards; not a device/network test)')
 
 appearance = (module / 'LocalGiftAppearance.swift').read_text()

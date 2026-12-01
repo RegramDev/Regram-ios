@@ -19,6 +19,7 @@ for kind, node in [('voice', 'ChatMessageInteractiveFileNode'), ('video', 'ChatM
     custom = re.search(r'let useCustomTranscription = [^\n]+', source)[0]
     managed = re.search(r'let useManagedTranscription = [^\n]+', source)[0]
     gate = re.search(r'if (!useCustomTranscription && transcriptionText == nil[^\n]+) \{', source)[1]
+    gate = gate.replace('self.serverTranscriptionAllowed()', 'boost')
     premium_gate = re.search(r'if (!useCustomTranscription && ![^,\n]+), case \.inProgress', source)[1]
     guard = re.search(r'if useManagedTranscription \{\s*(guard .*?\n            })', source, re.S)[1]
     guard = guard.replace('return\n', 'return false\n').replace('self.media?', 'media?')
@@ -26,8 +27,9 @@ for kind, node in [('voice', 'ChatMessageInteractiveFileNode'), ('video', 'ChatM
 func {kind}Route(_ clientTranscription: Transcript?, _ premium: Bool, _ boost: Bool, _ hasText: Bool) -> (Bool, Bool, Bool) {{
     let context = Context(isPremium: premium)
     let item = Item(context: context, boost: boost)
+    let message = item.message
     let arguments = item
-    _ = arguments
+    _ = (arguments, message)
     let transcriptionText: String? = hasText ? "cached" : nil
     {custom}
     {managed}
@@ -55,6 +57,9 @@ public final class RGSimpleSettings {
     var transcriptionBackendEnum: TranscriptionBackend = .default
 }
 enum RGTranscriptionService { ENABLED }
+enum LocalMessageTranscription {
+    static func isEnabled(context: Context, peerId: Message.Id.PeerId) -> Bool { false }
+}
 struct Transcript {
     enum Source: CaseIterable { case telegram, local, external }
     let requestId: Int64?

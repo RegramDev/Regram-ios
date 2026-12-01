@@ -6,8 +6,8 @@ import tempfile
 root = Path(__file__).resolve().parents[3]
 groups = (root / 'submodules/TelegramCore/Sources/TelegramEngine/Peers/GroupsInCommon.swift').read_text()
 search = (root / 'submodules/TelegramCore/Sources/TelegramEngine/Messages/SearchMessages.swift').read_text()
-pane = (root / 'submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/Panes/PeerInfoGroupsInCommonPaneNode.swift').read_text()
-pane_start = pane.index('    private func loadMoreIfNeeded()')
+pane = (root / 'submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/Panes/PeerInfoGroupsInCommonPaneNode.swift').read_text()
+pane_start = pane.index('    private func loadMoreIfPossible()')
 pane_open = pane.index('{', pane_start)
 pane_end, depth = pane_open + 1, 1
 while depth:
@@ -69,16 +69,16 @@ final class Queue {
     func async(_ value: @escaping () -> Void) { pending.append(value) }
     func drain() { while !pending.isEmpty { pending.removeFirst()() } }
 }
-enum Offset { case known(Double), unknown }
+enum Edge { case bottom }
 struct PaneState { var loadFailed = false; var dataState: DataState }
-final class List { var offset = Offset.known(0); func visibleBottomContentOffset() -> Offset { offset } }
+final class List { var reachedLoadedEdges: Set<Edge> = [.bottom] }
 final class Context { var requests = 0; var didLoad: (() -> Void)?; func loadMore() { requests += 1; didLoad?() } }
 final class PaneHost {
     var state: PaneState? = PaneState(dataState: .loading)
     var currentEntries = [1]
-    let listNode = List(), groupsInCommonContext = Context()
+    let listView = List(), groupsInCommonContext = Context()
     init() { groupsInCommonContext.didLoad = { [weak self] in self?.state?.dataState = .loading } }
-    func request() { loadMoreIfNeeded() }
+    func request() { loadMoreIfPossible() }
     LOAD_MORE
 }
 struct PeerState { let completed: Bool }
@@ -130,20 +130,21 @@ func expect(_ value: @autoclosure () -> Bool, _ description: String) { if !value
     expect(complete.count == 2 && !complete.retryAllowed && complete.hasLoadedFirstPage, "Unsliced success has the actual loaded count, including an empty first page")
     let pane = PaneHost()
     pane.request()
+    expect(pane.groupsInCommonContext.requests == 0, "Do not fire while loading")
     pane.state = PaneState(dataState: .ready(canLoadMore: true))
-    Queue.main.drain()
-    expect(pane.groupsInCommonContext.requests == 1, "An offset reported while loading must be checked again after readiness")
-    pane.state = PaneState(dataState: .ready(canLoadMore: true)); pane.listNode.offset = .known(300)
-    pane.request(); Queue.main.drain()
+    pane.request()
+    expect(pane.groupsInCommonContext.requests == 1, "Reached bottom edge triggers pagination once ready")
+    pane.state = PaneState(dataState: .ready(canLoadMore: true)); pane.listView.reachedLoadedEdges = []
+    pane.request()
     expect(pane.groupsInCommonContext.requests == 1, "Do not eagerly drain distant pages")
-    pane.currentEntries = []; pane.listNode.offset = .unknown
-    pane.request(); Queue.main.drain()
-    expect(pane.groupsInCommonContext.requests == 2, "An unrenderable page must not strand pagination on an unknown offset")
+    pane.currentEntries = []; pane.listView.reachedLoadedEdges = []
+    pane.request()
+    expect(pane.groupsInCommonContext.requests == 2, "An unrenderable empty page must not strand pagination")
     pane.state = PaneState(loadFailed: true, dataState: .ready(canLoadMore: false))
-    pane.request(); Queue.main.drain()
+    pane.request()
     expect(pane.groupsInCommonContext.requests == 2, "Failures wait for the explicit retry action")
     pane.state = PaneState(dataState: .ready(canLoadMore: false))
-    pane.request(); Queue.main.drain()
+    pane.request()
     expect(pane.groupsInCommonContext.requests == 2, "Exhausted data cannot restart automatic pagination")
     expect(failed(state: nil, main: nil, additional: nil, migrated: false), "First-page network failure is not empty history")
     expect(!failed(state: nil, main: 1, additional: nil, migrated: false), "A valid empty response is successful")

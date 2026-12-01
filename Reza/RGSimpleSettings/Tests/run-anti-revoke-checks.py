@@ -71,6 +71,7 @@ final class Signal { func start() -> Int { 0 } }
 final class MediaBox { func removeCachedResources(_ ids: [Int], force: Bool) -> Signal { Signal() } }
 final class Postbox { let mediaBox = MediaBox() }
 func addMessageMediaResourceIdsToRemove(media: Media, resourceIds: inout [MediaResourceId]) {}
+func forgetMessageCountersOfUnattributedIds(transaction: Transaction) {}
 func rgMarkMessageRevoked(transaction: Transaction, id: MessageId) { transaction.marked.insert(id) }
 func _internal_deleteMessages(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId], manualAddMessageThreadStatsDifference: ((Int, Int, Int) -> Void)? = nil) { transaction.deleted.formUnion(ids) }
 func addMessageThreadStatsDifference(threadKey: Int, remove: Int, addedMessagePeer: Int?, addedMessageId: MessageId?, isOutgoing: Bool) {}

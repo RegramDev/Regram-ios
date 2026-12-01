@@ -95,7 +95,7 @@ final class TestSharedContext {
     func makeChannelMembersSearchController(params: ChannelMembersSearchControllerParams) -> ChannelMembersSearchController {
         let picker = ChannelMembersSearchController(params); lastMemberPicker = picker; return picker
     }
-    func makePeerInfoController(context: AccountContext, updatedPresentationData: Any?, peer: EnginePeer, mode: TestPeerInfoMode, avatarInitiallyExpanded: Bool, fromChat: Bool, requestsContext: Any?) -> ViewController? { ViewController() }
+    func pushPeerInfoController(context: AccountContext, peer: EnginePeer, push: @escaping (ViewController) -> Void) { push(ViewController()) }
 }
 enum TestPresentationContext { enum Level { case root }; case window(Level) }
 class ViewController {

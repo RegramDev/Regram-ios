@@ -6,10 +6,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 tests = Path(__file__).with_name('FilteredMentionTests.swift')
-lookup_path = ROOT / 'submodules/TelegramCore/Sources/TelegramEngine/Messages/EarliestUnseenPersonalMentionMessage.swift'
+lookup_path = ROOT / 'submodules/TelegramCore/Sources/TelegramEngine/Messages/NextUnseenMessage.swift'
 engine_path = ROOT / 'submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift'
 lookup = lookup_path.read_text()
-lookup = lookup[lookup.index('public enum EarliestUnseenPersonalMentionMessageResult'):lookup.index('func _internal_earliestUnseenPersonalReactionMessage')]
+lookup = lookup[lookup.index('public enum EarliestUnseenPersonalMentionMessageResult'):lookup.index('/// The chat screen\'s button counts:')]
 engine = engine_path.read_text()
 engine = engine[engine.index('        public func earliestUnseenPersonalMentionMessage('):engine.index('        public func earliestUnseenPersonalReactionMessage(')]
 policy = (ROOT / 'Reza/RGChatHistoryProcessing/Sources/RGFilteredMentions.swift').read_text()
@@ -20,16 +20,28 @@ adapters = r'''
 import Foundation
 
 public enum NoError: Error {}
-public struct SignalTakeAction { let passthrough: Bool; let complete: Bool }
 public struct Signal<Value, Failure: Error> {
     let values: () -> [Value]
     public static func single(_ value: Value) -> Self { Self(values: { [value] }) }
+    public static func complete() -> Self { Self(values: { [] }) }
     @discardableResult func start() -> Int { _ = values(); return 0 }
 }
 infix operator |> : AdditionPrecedence
 func |> <A, B>(value: A, transform: (A) -> B) -> B { transform(value) }
+func map<A, B, E>(_ transform: @escaping (A) -> B) -> (Signal<A, E>) -> Signal<B, E> {
+    { input in Signal(values: { input.values().map(transform) }) }
+}
 func mapToSignal<A, B, E>(_ transform: @escaping (A) -> Signal<B, E>) -> (Signal<A, E>) -> Signal<B, E> {
     { input in Signal(values: { input.values().flatMap { transform($0).values() } }) }
+}
+func then<A, E>(_ next: Signal<A, E>) -> (Signal<A, E>) -> Signal<A, E> {
+    { input in Signal(values: { input.values() + next.values() }) }
+}
+func take<A, E>(_ count: Int) -> (Signal<A, E>) -> Signal<A, E> {
+    { input in Signal(values: { Array(input.values().prefix(count)) }) }
+}
+func ignoreValues<A, E>(_ input: Signal<A, E>) -> Signal<Never, E> {
+    Signal(values: { _ = input.values(); return [] })
 }
 func distinctUntilChanged<A: Equatable, E>(_ input: Signal<A, E>) -> Signal<A, E> {
     Signal(values: {
@@ -38,20 +50,10 @@ func distinctUntilChanged<A: Equatable, E>(_ input: Signal<A, E>) -> Signal<A, E
         return result
     })
 }
-func take<A, E>(until predicate: @escaping (A) -> SignalTakeAction) -> (Signal<A, E>) -> Signal<A, E> {
-    { input in Signal(values: {
-        var result: [A] = []
-        for value in input.values() {
-            let action = predicate(value)
-            if action.passthrough { result.append(value) }
-            if action.complete { return result }
-        }
-        return result
-    }) }
-}
 
 public struct PeerId: Hashable { public let namespace: Int32; public let value: Int64 }
 public struct MessageId: Hashable {
+    public typealias Id = Int32
     public let peerId: PeerId; public let namespace: Int32; public let id: Int32
 }
 public struct MessageIndex: Comparable {
@@ -71,7 +73,6 @@ public struct MessageTags: OptionSet {
     public static let unseenPersonalMessage = Self(rawValue: 1)
 }
 public struct ConsumablePersonalMentionMessageAttribute { let consumed: Bool; let pending: Bool }
-public struct ChannelMessageStateVersionAttribute { let pts: Int32 }
 public struct Message {
     public let id: MessageId; public let threadId: Int64?; public let timestamp: Int32
     public let flags: MessageFlags; public let tags: MessageTags; public var attributes: [Any]
@@ -82,31 +83,76 @@ public enum Namespaces {
     public enum Message { public static let Cloud: Int32 = 0; public static let Local: Int32 = 1 }
     public enum Peer { public static let CloudChannel: Int32 = 2; public static let CloudGroup: Int32 = 1 }
 }
-struct ChannelState { let invalidatedPts: Int32? }
-enum AdditionalMessageHistoryViewDataEntry { case peerChatState(PeerId, Any?), unrelated }
-enum AdditionalMessageHistoryViewData { case peerChatState(PeerId) }
-enum ChatLocationInput { case peer(peerId: PeerId, threadId: Int64?) }
-enum MessageHistoryAnchorIndex { case lowerBound }
-enum HistoryViewInputTag { case tag(MessageTags) }
-enum ViewUpdateType { case Generic, FillHole }
-struct MessageHistoryEntry { let message: Message }
-struct MessageHistoryView {
-    let isLoading: Bool; let entries: [MessageHistoryEntry]; let additionalData: [AdditionalMessageHistoryViewDataEntry]
+
+public enum MessageCounterKind: Hashable { case mention, reaction, pollVote }
+public struct MessageCounterKey: Hashable, CustomStringConvertible {
+    public let peerId: PeerId; public let threadId: Int64?; public let kind: MessageCounterKind
+    public var description: String { "\(peerId):\(threadId ?? 0):\(kind)" }
+}
+public struct MessageCounterStats { public let count: Int32; public let lowest: MessageId.Id? }
+
+final class Network {}
+final class AccountStateManager {
+    var usesLeanSyncCore = false
+    func fillMessageCounter(key: MessageCounterKey, range: ClosedRange<MessageId.Id>) -> Signal<Void, NoError> { .complete() }
+}
+enum Logger {
+    struct Shared { func log(_ tag: String, _ message: String) {} }
+    static let shared = Shared()
 }
 
 final class Transaction {
     var messages: [MessageId: Message] = [:]
-    var summaryResets = 0, holeRemovals = 0, tagRepairs = 0
+    var holesByKey: [MessageCounterKey: [ClosedRange<MessageId.Id>]] = [:]
+    var versionByKey: [MessageCounterKey: Int32] = [:]
+    var fillClearsHoles = true
+    var fillCount = 0
+    var ignoredLookups: [[MessageId.Id]] = []
+
     func getMessage(_ id: MessageId) -> Message? { messages[id] }
-    func getTopPeerMessageId(peerId: PeerId, namespace: Int32) -> MessageId? {
-        messages.keys.filter { $0.peerId == peerId && $0.namespace == namespace }.max { $0.id < $1.id }
+    func getMessageCounterStats(_ key: MessageCounterKey) -> MessageCounterStats? {
+        let ids = members(for: key)
+        let holes = holesByKey[key] ?? []
+        if ids.isEmpty && holes.isEmpty { return nil }
+        return MessageCounterStats(count: Int32(ids.count + holes.count), lowest: ids.first)
     }
-    func replaceMessageTagSummary(peerId: PeerId, threadId: Int64?, tagMask: MessageTags, namespace: Int32, customTag: Int?, count: Int32, maxId: Int32) { summaryResets += 1 }
-    func removeHole(peerId: PeerId, threadId: Int64?, namespace: Int32, space: HistoryViewInputTag, range: ClosedRange<Int32>) { holeRemovals += 1 }
-    func getMessageIndicesWithTag(peerId: PeerId, threadId: Int64?, namespace: Int32, tag: MessageTags) -> [MessageIndex] {
-        messages.values.filter { $0.id.peerId == peerId && $0.id.namespace == namespace && (threadId == nil || $0.threadId == threadId) && $0.tags.contains(tag) }.map(\.index)
+    func getMessageCounterHoles(_ key: MessageCounterKey) -> [ClosedRange<MessageId.Id>] {
+        holesByKey[key] ?? []
+    }
+    func getMessageCounterVersion(_ key: MessageCounterKey) -> Int32? {
+        versionByKey[key]
+    }
+    func getMessageCounterMembers(_ key: MessageCounterKey, from: MessageId.Id, limit: Int) -> [MessageId.Id] {
+        let ids = members(for: key).filter { $0 >= from }
+        let slice = limit > 0 ? Array(ids.prefix(limit)) : ids
+        ignoredLookups.append(slice)
+        return slice
+    }
+    private func members(for key: MessageCounterKey) -> [MessageId.Id] {
+        messages.values.filter {
+            $0.id.peerId == key.peerId && $0.id.namespace == Namespaces.Message.Cloud && (key.threadId == nil || $0.threadId == key.threadId) && $0.tags.contains(.unseenPersonalMessage)
+        }.map(\.id.id).sorted()
     }
 }
+
+func serverMessageCounterKinds(transaction: Transaction, peerId: PeerId, threadId: Int64?) -> [MessageCounterKind] {
+    [.mention, .reaction, .pollVote]
+}
+
+func fillMessageCounterHole(postbox: Postbox, network: Network, accountPeerId: PeerId, key: MessageCounterKey) -> Signal<Never, NoError> {
+    Signal(values: {
+        postbox.storage.fillCount += 1
+        if postbox.storage.fillClearsHoles {
+            postbox.storage.holesByKey[key] = []
+            postbox.storage.versionByKey[key] = (postbox.storage.versionByKey[key] ?? 0) + 1
+        }
+        return []
+    })
+}
+func clearPeerUnseenPersonalMessagesInteractively(account: Account, peerId: PeerId, threadId: Int64?) -> Signal<Never, NoError> {
+    Signal(values: { [] })
+}
+
 public final class Postbox {
     let storage = Transaction()
     func transaction<T>(_ action: @escaping (Transaction) -> T) -> Signal<T, NoError> {
@@ -114,33 +160,16 @@ public final class Postbox {
     }
 }
 public final class Account {
+    public let peerId = PeerId(namespace: 0, value: 1)
     public let postbox = Postbox()
+    let network = Network()
+    let stateManager = AccountStateManager()
     public lazy var viewTracker = AccountViewTracker(account: self)
-    var bulkAcknowledgements = 0
 }
 public final class AccountViewTracker {
     unowned let account: Account
     var acknowledged = Set<MessageId>()
-    var ignoredLookups: [Set<MessageId>] = []
-    var fillHoleOnce = false, isLoading = false
-    var invalidatedPts: Int32?
     init(account: Account) { self.account = account }
-    func aroundMessageHistoryViewForLocation(_ location: ChatLocationInput, ignoreMessageIds: Set<MessageId> = [], index: MessageHistoryAnchorIndex, anchorIndex: MessageHistoryAnchorIndex, count: Int, fixedCombinedReadStates: Int?, tag: HistoryViewInputTag?, additionalData: [AdditionalMessageHistoryViewData]) -> Signal<(MessageHistoryView, ViewUpdateType, Int?), NoError> {
-        Signal(values: {
-            self.ignoredLookups.append(ignoreMessageIds)
-            let peerId: PeerId; let threadId: Int64?
-            switch location { case let .peer(peer, thread): peerId = peer; threadId = thread }
-            let messages = self.account.postbox.storage.messages.values.filter {
-                $0.id.peerId == peerId && (threadId == nil || $0.threadId == threadId) && $0.tags.contains(.unseenPersonalMessage) && !ignoreMessageIds.contains($0.id)
-            }.sorted { $0.index < $1.index }
-            let view = MessageHistoryView(isLoading: self.isLoading, entries: messages.prefix(count).map { MessageHistoryEntry(message: $0) }, additionalData: [.peerChatState(peerId, ChannelState(invalidatedPts: self.invalidatedPts))])
-            if self.fillHoleOnce && !ignoreMessageIds.isEmpty {
-                self.fillHoleOnce = false
-                return [(view, .FillHole, nil)]
-            }
-            return [(view, .Generic, nil)]
-        })
-    }
     public func updateMarkMentionsSeenForMessageIds(messageIds: Set<MessageId>) {
         for id in messageIds {
             guard var message = account.postbox.storage.messages[id] else { continue }
@@ -155,10 +184,6 @@ public final class AccountViewTracker {
             account.postbox.storage.messages[id] = message
         }
     }
-}
-func markUnseenPersonalMessage(transaction: Transaction, id: MessageId, addSynchronizeAction: Bool) { transaction.tagRepairs += 1 }
-func clearPeerUnseenPersonalMessagesInteractively(account: Account, peerId: PeerId, threadId: Int64?) -> Signal<Never, NoError> {
-    Signal(values: { account.bulkAcknowledgements += 1; return [] })
 }
 public final class TelegramEngine {
     public final class Messages {

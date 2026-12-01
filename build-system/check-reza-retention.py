@@ -64,7 +64,7 @@ production = ''
 for file in ['SyncCore/SyncCore_AutoremoveTimeoutMessageAttribute.swift', 'SyncCore/SyncCore_RGRevokedMessageAttribute.swift', 'Utils/RGAntiRevoke.swift', 'Utils/RGMessageRetention.swift']:
     content = read('submodules/TelegramCore/Sources/' + file)
     if file.endswith('SyncCore_AutoremoveTimeoutMessageAttribute.swift'):
-        content = content.split('public extension Message {')[0]
+        content = content.split('func mediaTimerDuration(')[0]
     production += '\n'.join(line for line in content.splitlines() if not line.startswith('import ')) + '\n'
 production += helper + read('submodules/Postbox/Sources/TimestampBasedMessageAttributesView.swift')
 production += '\nfunc runDue(transaction: Transaction, entry: TimestampBasedMessageAttributesEntry, tag: UInt16) {\n guard let message = transaction.getMessage(entry.messageId) else { return }\n' + guard + '\ntransaction.processed.append(entry.messageId)\n}\n'

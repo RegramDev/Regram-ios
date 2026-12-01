@@ -46,6 +46,12 @@ public func rgGiftTonBalance(context: AccountContext, source: Signal<StarsContex
     } |> deliverOnMainQueue
 }
 
+public func rgGiftTonBalance(context: AccountContext, grams: Signal<Int64, NoError>) -> Signal<Int64, NoError> {
+    combineLatest(grams, rgLocalGiftsState(context: context)) |> map { remote, local in
+        local.enabled ? local.tonBalance : remote
+    } |> deliverOnMainQueue
+}
+
 private let fallbackId: Int64 = -84631001
 
 /// Bundled animation means a newly installed account can also buy a local gift offline.
