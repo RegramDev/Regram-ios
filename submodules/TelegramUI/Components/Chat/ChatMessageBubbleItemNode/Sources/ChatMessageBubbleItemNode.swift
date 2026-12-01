@@ -388,27 +388,28 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
                     // MARK: Regram
                     var message = message
                     if message.canRevealContent(contentSettings: item.context.currentContentSettings.with { $0 }) {
-                        let originalTextLength = message.text.count
-                        let noticeString = i18n("Message.HoldToShowOrReport", item.presentationData.strings.baseLanguageCode)
+                        let originalTextLength = (message.text as NSString).length
+                        let noticeString = i18n("Message.HoldToShowOrReport", item.presentationData.strings.rgLanguageCode)
                         
                         message = message.withUpdatedText(message.text + "\n" + noticeString)
-                        let noticeStringLength = noticeString.count
+                        let noticeStringLength = (noticeString as NSString).length
                         let startIndex = originalTextLength + 1 // +1 for the newline character
                         // Calculate the end index, which is the start index plus the length of noticeString
                         let endIndex = startIndex + noticeStringLength
+                        let quoteEntity = MessageTextEntity(
+                            range: startIndex..<endIndex,
+                            type: .BlockQuote(isCollapsed: false)
+                        )
 
                         var newAttributes = message.attributes
-                        newAttributes.append(
-                            TextEntitiesMessageAttribute(
-                                entities: [
-                                    MessageTextEntity(
-                                        range: startIndex..<endIndex,
-                                        // TODO(regram): Add more instructions to collapsed block?
-                                        type: .BlockQuote(isCollapsed: false) //.Custom(type: ApplicationSpecificEntityType.Button)
-                                    )
-                                ]
-                            )
-                        )
+                        if let existingIndex = newAttributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }),
+                           let existing = newAttributes[existingIndex] as? TextEntitiesMessageAttribute {
+                            var entities = existing.entities
+                            entities.append(quoteEntity)
+                            newAttributes[existingIndex] = TextEntitiesMessageAttribute(entities: entities)
+                        } else {
+                            newAttributes.append(TextEntitiesMessageAttribute(entities: [quoteEntity]))
+                        }
                         message = message.withUpdatedAttributes(newAttributes)
                     }
                     
@@ -923,6 +924,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var quickTranslateButtonNode: ChatMessageShareButton?
     public var needsQuickTranslateButton: Bool = false /* RGSimpleSettings.defaultValues[RGSimpleSettings.Keys.quickTranslateButton.rawValue] as! Bool*/
+    private var rgTranslatingQuickMessageIds: Set<MessageId> = [] // MARK: Regram
     
     private let messageAccessibilityArea: AccessibilityAreaNode
 
@@ -6215,8 +6217,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         // MARK: Regram
-        // TODO(regram): Move business-logic up to hierarchy
-        if strongSelf.needsQuickTranslateButton && incoming && !item.message.text.isEmpty && item.message.adAttribute == nil {
+        if rgLocalNeedsQuickTranslateButton {
             if strongSelf.quickTranslateButtonNode == nil {
                 let quickTranslateButtonNode = ChatMessageShareButton()
                 strongSelf.quickTranslateButtonNode = quickTranslateButtonNode
@@ -6487,13 +6488,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
             // MARK: Regram
             if let quickTranslateButtonNode = strongSelf.quickTranslateButtonNode {
-                let currentBackgroundFrame = strongSelf.backgroundNode.frame
-                let buttonSize = quickTranslateButtonNode.update(hasTranslation: false /*item.message.attributes.first(where: { $0 is QuickTranslationMessageAttribute }) as? QuickTranslationMessageAttribute != nil*/, presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: disablesComments)
+                let hasQuickTranslation = item.message.attributes.contains(where: { $0 is QuickTranslationMessageAttribute })
+                let buttonSize = quickTranslateButtonNode.update(hasTranslation: hasQuickTranslation, presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: disablesComments)
                 
-                var buttonFrame = CGRect(origin: CGPoint(x: !incoming ? currentBackgroundFrame.minX - buttonSize.width : currentBackgroundFrame.maxX + 8.0, y: currentBackgroundFrame.maxY - buttonSize.width - 1.0), size: buttonSize)
+                var buttonFrame = CGRect(origin: CGPoint(x: !incoming ? backgroundFrame.minX - buttonSize.width - 8.0 : (bubblelessSideButtonsX ?? backgroundFrame.maxX + 8.0), y: backgroundFrame.maxY - buttonSize.width - 1.0), size: buttonSize)
 
                 if let shareButtonOffset = shareButtonOffset {
-                    buttonFrame.origin.x = shareButtonOffset.x
+                    if incoming {
+                        buttonFrame.origin.x = shareButtonOffset.x
+                    }
                     buttonFrame.origin.y = buttonFrame.origin.y + shareButtonOffset.y - (buttonSize.height - 30.0)
                 } else if !disablesComments {
                     buttonFrame.origin.y = buttonFrame.origin.y - (buttonSize.height - 30.0)
@@ -6501,12 +6504,18 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 
                 // Spacing from current shareButton
                 if let shareButtonNode = strongSelf.shareButtonNode {
-                    buttonFrame.origin.y += -4.0 - shareButtonNode.frame.height
+                    buttonFrame.origin.y += -4.0 - shareButtonNode.bounds.height
                 }
-                
-                animation.animator.updateFrame(layer: quickTranslateButtonNode.layer, frame: buttonFrame, completion: nil)
-                animation.animator.updateAlpha(layer: quickTranslateButtonNode.layer, alpha: isCurrentlyPlayingMedia ? 0.0 : 1.0, completion: nil)
 
+                if isSidePanelOpen {
+                    buttonFrame.origin.x -= buttonFrame.width * 0.5
+                    buttonFrame.origin.y += buttonFrame.height * 0.5
+                }
+
+                animation.animator.updatePosition(layer: quickTranslateButtonNode.layer, position: buttonFrame.center, completion: nil)
+                animation.animator.updateBounds(layer: quickTranslateButtonNode.layer, bounds: CGRect(origin: CGPoint(), size: buttonFrame.size), completion: nil)
+                animation.animator.updateAlpha(layer: quickTranslateButtonNode.layer, alpha: (isCurrentlyPlayingMedia || isSidePanelOpen) ? 0.0 : 1.0, completion: nil)
+                animation.animator.updateScale(layer: quickTranslateButtonNode.layer, scale: (isCurrentlyPlayingMedia || isSidePanelOpen) ? 0.001 : 1.0, completion: nil)
             }
         } else {
             /*if let _ = strongSelf.backgroundFrameTransition {
@@ -6569,9 +6578,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
 
             // MARK: Regram
             if let quickTranslateButtonNode = strongSelf.quickTranslateButtonNode {
-                let buttonSize = quickTranslateButtonNode.update(hasTranslation: false /*item.message.attributes.first(where: { $0 is QuickTranslationMessageAttribute }) as? QuickTranslationMessageAttribute != nil*/, presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: disablesComments)
+                let hasQuickTranslation = item.message.attributes.contains(where: { $0 is QuickTranslationMessageAttribute })
+                let buttonSize = quickTranslateButtonNode.update(hasTranslation: hasQuickTranslation, presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: disablesComments)
                 
-                var buttonFrame = CGRect(origin: CGPoint(x: !incoming ? backgroundFrame.minX - buttonSize.width - 8.0 : backgroundFrame.maxX + 8.0, y: backgroundFrame.maxY - buttonSize.width - 1.0), size: buttonSize)
+                var buttonFrame = CGRect(origin: CGPoint(x: !incoming ? backgroundFrame.minX - buttonSize.width - 8.0 : (bubblelessSideButtonsX ?? backgroundFrame.maxX + 8.0), y: backgroundFrame.maxY - buttonSize.width - 1.0), size: buttonSize)
                 if let shareButtonOffset = shareButtonOffset {
                     if incoming {
                         buttonFrame.origin.x = shareButtonOffset.x
@@ -6583,11 +6593,18 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 
                 // Spacing from current shareButton
                 if let shareButtonNode = strongSelf.shareButtonNode {
-                    buttonFrame.origin.y += -4.0 - shareButtonNode.frame.height
+                    buttonFrame.origin.y += -4.0 - shareButtonNode.bounds.height
                 }
-                
-                quickTranslateButtonNode.frame = buttonFrame
-                quickTranslateButtonNode.alpha = isCurrentlyPlayingMedia ? 0.0 : 1.0
+
+                if isSidePanelOpen {
+                    buttonFrame.origin.x -= buttonFrame.width * 0.5
+                    buttonFrame.origin.y += buttonFrame.height * 0.5
+                }
+
+                animation.animator.updatePosition(layer: quickTranslateButtonNode.layer, position: buttonFrame.center, completion: nil)
+                animation.animator.updateBounds(layer: quickTranslateButtonNode.layer, bounds: CGRect(origin: CGPoint(), size: buttonFrame.size), completion: nil)
+                animation.animator.updateAlpha(layer: quickTranslateButtonNode.layer, alpha: (isCurrentlyPlayingMedia || isSidePanelOpen) ? 0.0 : 1.0, completion: nil)
+                animation.animator.updateScale(layer: quickTranslateButtonNode.layer, scale: (isCurrentlyPlayingMedia || isSidePanelOpen) ? 0.001 : 1.0, completion: nil)
             }
             
             // The non-animated path. The enclosing `else` already establishes that `animation` is not
@@ -6836,6 +6853,30 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             return nil
         }
         if let shareButtonNode = self.shareButtonNode, shareButtonNode.frame.contains(location) {
+            return nil
+        }
+        if let quickTranslateButtonNode = self.quickTranslateButtonNode, quickTranslateButtonNode.frame.contains(location) {
+            return nil
+        }
+        if let summarizeButtonNode = self.summarizeButtonNode, summarizeButtonNode.frame.contains(location) {
+            return nil
+        }
+        if let nameButtonNode = self.nameButtonNode, nameButtonNode.view.convert(nameButtonNode.bounds, to: self.view).contains(location) {
+            return nil
+        }
+        if let nameNavigateButton = self.nameNavigateButton, nameNavigateButton.view.convert(nameNavigateButton.bounds, to: self.view).contains(location) {
+            return nil
+        }
+        if let rankButtonNode = self.rankButtonNode, rankButtonNode.view.convert(rankButtonNode.bounds, to: self.view).contains(location) {
+            return nil
+        }
+        if let credibilityButtonNode = self.credibilityButtonNode, credibilityButtonNode.view.convert(credibilityButtonNode.bounds, to: self.view).contains(location) {
+            return nil
+        }
+        if let boostBadgeNode = self.boostBadgeNode, boostBadgeNode.view.convert(boostBadgeNode.bounds, to: self.view).contains(location) {
+            return nil
+        }
+        if let boostIconNode = self.boostIconNode, boostIconNode.convert(boostIconNode.bounds, to: self.view).contains(location) {
             return nil
         }
         if let reactionButtonsNode = self.reactionButtonsNode, reactionButtonsNode.frame.contains(location) {
@@ -8224,71 +8265,83 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     @objc private func quickTranslateButtonPressed() {
-        if let item = self.item {
-            let translateToLanguage = normalizeTranslationTargetLanguage(item.associatedData.translateToLanguageRG ?? item.presentationData.strings.baseLanguageCode)
-            if let quickTranslationAttribute = item.message.attributes.first(where: { $0 is QuickTranslationMessageAttribute }) as? QuickTranslationMessageAttribute {
-                let _ = (item.context.account.postbox.transaction { transaction in
-                    transaction.updateMessage(item.message.id, update: { currentMessage in
-                        var attributes = currentMessage.attributes
+        guard let item = self.item else {
+            return
+        }
+        let messageId = item.message.id
+        let context = item.context
+        let translateToLanguage = normalizeTranslationTargetLanguage(item.associatedData.translateToLanguageRG ?? translationInterfaceLanguage(strings: item.presentationData.strings))
+        if item.message.attributes.contains(where: { $0 is QuickTranslationMessageAttribute }) {
+            let _ = (context.account.postbox.transaction { transaction in
+                transaction.updateMessage(messageId, update: { currentMessage in
+                    guard let currentQuickAttr = currentMessage.attributes.first(where: { $0 is QuickTranslationMessageAttribute }) as? QuickTranslationMessageAttribute else {
+                        return .skip
+                    }
+                    var attributes = currentMessage.attributes
 
-                        // Restore entities
-                        attributes = attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-                        attributes.append(TextEntitiesMessageAttribute(entities: quickTranslationAttribute.originalEntities))
-                        
-                        // Remove quick translation mark and Telegram's translation data to prevent bugs
-                        attributes = attributes.filter { !($0 is QuickTranslationMessageAttribute) }
-                        
-                        let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
-                        return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: quickTranslationAttribute.originalText, attributes: attributes, media: currentMessage.media))
-                    })
+                    // Restore entities
+                    attributes = attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+                    attributes.append(TextEntitiesMessageAttribute(entities: currentQuickAttr.originalEntities))
                     
-                }).start()
-            } else {
-                Queue.mainQueue().async {
+                    // Remove quick translation mark and Telegram's translation data to prevent bugs
+                    attributes = attributes.filter { !($0 is QuickTranslationMessageAttribute) }
+
+                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentQuickAttr.originalText, attributes: attributes, media: currentMessage.media))
+                })
+            }).start()
+        } else {
+            guard self.rgTranslatingQuickMessageIds.insert(messageId).inserted else {
+                return
+            }
+            Queue.mainQueue().async {
+                if self.item?.message.id == messageId {
                     self.updateParentMessageIsTranslating(true)
                 }
-                let fromLanguage = recognizedTranslationLanguage(in: String(item.message.text.prefix(128)), supportedLanguages: supportedTranslationLanguages) // MARK: Regram
-                let _ = translateMessageIds(context: item.context, messageIds: [item.message.id], fromLang: fromLanguage, toLang: translateToLanguage, viaText: !item.context.isPremium || RGSimpleSettings.shared.translationBackendIsExternal, forQuickTranslate: true).startStandalone(completed: { [weak self] in
-                    if let strongSelf = self, let item = strongSelf.item {
-                        let _ = (item.context.account.postbox.transaction { transaction in
-                            transaction.updateMessage(item.message.id, update: { currentMessage in
-                                // Searching for succesfull translation
-                                var translationAttribute: TranslationMessageAttribute? = nil
-                                for attribute in currentMessage.attributes {
-                                    if let attribute = attribute as? TranslationMessageAttribute, !attribute.text.isEmpty, attribute.toLang == translateToLanguage {
-                                        translationAttribute = attribute
-                                        break
-                                    }
-                                }
-                                
-                                if let translationAttribute = translationAttribute {
-                                    var attributes = currentMessage.attributes
-                                    // Replace entities
-                                    attributes = attributes.filter { !($0 is TextEntitiesMessageAttribute) }
-                                    attributes.append(TextEntitiesMessageAttribute(entities: translationAttribute.entities))
-                                    
-                                    // Mark message as quickly translated
-                                    attributes.append(QuickTranslationMessageAttribute(text: currentMessage.text, entities: currentMessage.textEntitiesAttribute?.entities ?? []))
-                                    
-                                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
-                                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: translationAttribute.text, attributes: attributes, media: currentMessage.media))
-                                } else {
-                                    return .skip
-                                }
-                                
-                            })
-                        }).start(completed: { [weak self] in
-                            if let strongSelf = self {
-                                Queue.mainQueue().async {
-                                    strongSelf.updateParentMessageIsTranslating(false)
-                                }
+            }
+            let fromLanguage = recognizedTranslationLanguage(in: String(item.message.text.prefix(128)), supportedLanguages: supportedTranslationLanguages) // MARK: Regram
+            let _ = translateMessageIds(context: context, messageIds: [messageId], fromLang: fromLanguage, toLang: translateToLanguage, viaText: !context.isPremium || RGSimpleSettings.shared.translationBackendIsExternal, forQuickTranslate: true).startStandalone(completed: { [weak self] in
+                let _ = (context.account.postbox.transaction { transaction in
+                    transaction.updateMessage(messageId, update: { currentMessage in
+                        if currentMessage.attributes.contains(where: { $0 is QuickTranslationMessageAttribute }) {
+                            return .skip
+                        }
+                        // Searching for successful translation
+                        var translationAttribute: TranslationMessageAttribute? = nil
+                        for attribute in currentMessage.attributes {
+                            if let attribute = attribute as? TranslationMessageAttribute, !attribute.text.isEmpty, attribute.toLang == translateToLanguage {
+                                translationAttribute = attribute
+                                break
                             }
-                        })
+                        }
+
+                        if let translationAttribute = translationAttribute {
+                            var attributes = currentMessage.attributes
+                            // Replace entities
+                            attributes = attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+                            attributes.append(TextEntitiesMessageAttribute(entities: translationAttribute.entities))
+
+                            // Mark message as quickly translated
+                            attributes.append(QuickTranslationMessageAttribute(text: currentMessage.text, entities: currentMessage.textEntitiesAttribute?.entities ?? []))
+
+                            let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                            return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: translationAttribute.text, attributes: attributes, media: currentMessage.media))
+                        } else {
+                            return .skip
+                        }
+                    })
+                }).start(completed: { [weak self] in
+                    Queue.mainQueue().async {
+                        guard let strongSelf = self else {
+                            return
+                        }
+                        strongSelf.rgTranslatingQuickMessageIds.remove(messageId)
+                        if strongSelf.item?.message.id == messageId {
+                            strongSelf.updateParentMessageIsTranslating(false)
+                        }
                     }
                 })
-            }
-        
-            
+            })
         }
     }
     
@@ -9068,7 +9121,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     // MARK: Regram — flat single-message export; the shared card draws one consistent sender header.
-    public func rgMessageScreenshotBody(stableId: UInt32) -> UIImage? {
+    public func rgMessageScreenshotBody(stableId: UInt32, includeBubbleBackground: Bool = false) -> UIImage? {
         guard let source = self.getMessageContextSourceNode(stableId: stableId) else { return nil }
         let view = source.contentNode.view, rect = source.contentRect
         guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { return nil }
@@ -9085,10 +9138,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         guard size.height > 0 else { return nil }
         let scale = min(UIScreen.main.scale, sqrt(12_000_000 / (size.width * size.height)), 16_384 / size.height)
         guard scale >= 1 else { return nil }
-        var backgrounds: [ASDisplayNode] = [self.backgroundWallpaperNode, self.backgroundNode, self.shadowNode]
+        var backgrounds: [ASDisplayNode] = includeBubbleBackground ? [self.shadowNode] : [self.backgroundWallpaperNode, self.backgroundNode, self.shadowNode]
         for container in self.contentContainers {
-            if let node = container.backgroundWallpaperNode { backgrounds.append(node) }
-            if let node = container.backgroundNode { backgrounds.append(node) }
+            if !includeBubbleBackground {
+                if let node = container.backgroundWallpaperNode { backgrounds.append(node) }
+                if let node = container.backgroundNode { backgrounds.append(node) }
+            }
             if let node = container.selectionBackgroundNode { backgrounds.append(node) }
         }
         let hidden = backgrounds.map { $0.isHidden }

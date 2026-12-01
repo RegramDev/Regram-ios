@@ -1252,8 +1252,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         self.listView.visibleContentOffsetChanged = { [weak self] offset, _ in
             if let strongSelf = self {
                 strongSelf.contentPositionChanged(offset)
-                // MARK: Regram — prioritize by viewport position, not just list indices.
-                strongSelf.rgScheduleInlinePlaybackUpdate()
+                // MARK: Regram — prioritize by viewport position, coalesced during active scrolling to avoid per-frame overhead.
+                strongSelf.rgScheduleInlinePlaybackUpdate(coalesce: true)
                 strongSelf.updateBubblelessSelectionVisibleTops()
                 
                 if strongSelf.tag == nil {
@@ -2746,7 +2746,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 }
 
                 // MARK: Regram — Telegram reloads keep the previous visible item stationary. Optionally keep following index 0 when the reload began at the newest-message edge.
-                if let strongSelf = self, RGSimpleSettings.shared.stayAtLatestMessageAfterRefresh, updatedScrollPosition == nil, mode == .bubbles, case let .known(offset) = strongSelf.visibleContentOffset(), offset <= 0.9 {
+                if let strongSelf = self, RGSimpleSettings.shared.stayAtLatestMessageAfterRefresh, updatedScrollPosition == nil, mode == .bubbles, view.laterId == nil, !view.holeLater, case let .known(offset) = strongSelf.visibleContentOffset(), offset <= 0.9 {
                     switch reason {
                     case .Reload, .HoleReload:
                         updatedScrollPosition = .index(subject: MessageHistoryScrollToSubject(index: .upperBound, quote: nil), position: .top(0.0), directionHint: .Up, animated: false, highlight: false, displayLink: false, setupReply: false)
@@ -3326,12 +3326,13 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     
     // MARK: Regram — merge one turn of visibility/layout changes before changing
     // ownership. Revoke old admissions first, then attach at most two players.
-    private func rgScheduleInlinePlaybackUpdate() {
+    private func rgScheduleInlinePlaybackUpdate(coalesce: Bool = false) {
         // Closing the switch needs one cleanup pass; ordinary scrolling with the
         // switch already off must not traverse the media subtree every frame.
         guard RGSimpleSettings.shared.mediaLoadingExperiment || self.rgPlaybackExperimentWasEnabled else { return }
         guard self.rgInlinePlaybackTimer == nil else { return }
-        let timer = SwiftSignalKit.Timer(timeout: 0.0, repeat: false, completion: { [weak self] in
+        let timeout: Double = coalesce ? 0.05 : 0.0
+        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
             guard let self else { return }
             // MARK: Regram — wait until scrolling has updated node positions,
             // and avoid reprocessing unchanged visible ranges on every 14 points.
@@ -3350,13 +3351,29 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
 
     private func rgInlineVideoNodes() -> [ChatMessageInteractiveMediaNode] {
         var result: [ChatMessageInteractiveMediaNode] = []
-        var visited = Set<ObjectIdentifier>()
         func visit(_ node: ASDisplayNode) {
-            guard visited.insert(ObjectIdentifier(node)).inserted else { return }
-            if let media = node as? ChatMessageInteractiveMediaNode { result.append(media) }
-            for child in node.subnodes ?? [] { visit(child) }
+            if let media = node as? ChatMessageInteractiveMediaNode {
+                result.append(media)
+                return
+            }
+            if node is TextNode || node is ImmediateTextNode || node is ASImageNode || node is ASButtonNode {
+                return
+            }
+            if let subnodes = node.subnodes {
+                for child in subnodes {
+                    visit(child)
+                }
+            }
         }
-        self.forEachItemNode { visit($0) }
+        self.forEachItemNode { itemNode in
+            if let bubbleNode = itemNode as? ChatMessageBubbleItemNode {
+                for contentNode in bubbleNode.contentNodes {
+                    visit(contentNode)
+                }
+            } else {
+                visit(itemNode)
+            }
+        }
         return result
     }
 

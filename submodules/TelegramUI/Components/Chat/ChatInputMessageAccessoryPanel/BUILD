@@ -26,6 +26,7 @@ swift_library(
         "//submodules/TelegramUI/Components/CompositeTextNode",
         "//submodules/ChatInterfaceState",
         "//submodules/TelegramNotices",
+        "//Reza/RGSimpleSettings:RGSimpleSettings",
     ],
     visibility = [
         "//visibility:public",

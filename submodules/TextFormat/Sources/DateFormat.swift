@@ -55,7 +55,7 @@ public func stringForEntityFormattedDate(timestamp: Int32, format: MessageTextEn
             let timeString: String
             switch timeFormat {
             case .short:
-                timeString = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat)
+                timeString = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, allowUserSecondsOverride: false)
             case .long:
                 timeString = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, withSeconds: true)
             }
@@ -132,7 +132,7 @@ public func stringForShortTimestamp(hours: Int32, minutes: Int32, seconds: Int32
     }
 }
 
-public func stringForMessageTimestamp(timestamp: Int32, dateTimeFormat: PresentationDateTimeFormat, withSeconds: Bool = false, local: Bool = true) -> String {
+public func stringForMessageTimestamp(timestamp: Int32, dateTimeFormat: PresentationDateTimeFormat, withSeconds: Bool = false, local: Bool = true, allowUserSecondsOverride: Bool = true) -> String {
     var t = Int(timestamp)
     var timeinfo = tm()
     if local {
@@ -142,7 +142,7 @@ public func stringForMessageTimestamp(timestamp: Int32, dateTimeFormat: Presenta
     }
     var withSeconds = withSeconds
     // MARK: Regram
-    if RGSimpleSettings.shared.secondsInMessages { withSeconds = true }
+    if allowUserSecondsOverride && RGSimpleSettings.shared.secondsInMessages { withSeconds = true }
     //
     return stringForShortTimestamp(hours: timeinfo.tm_hour, minutes: timeinfo.tm_min, seconds: withSeconds ? timeinfo.tm_sec : nil, dateTimeFormat: dateTimeFormat)
 }

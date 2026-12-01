@@ -2279,7 +2279,8 @@ extension ChatControllerImpl {
                                 return nil
                             }
                         }
-                        |> distinctUntilChanged
+                        |> filter { $0 != nil }
+                        |> take(1)
                         |> deliverOnMainQueue).startStrict(next: { [weak self] translationState in
                         if let strongSelf = self, let translationState = translationState, strongSelf.state.predictedChatLanguage == nil {
                             let previousState = strongSelf.state

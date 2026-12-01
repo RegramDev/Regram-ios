@@ -142,6 +142,9 @@ extension ChatControllerImpl {
             let sortedMessages = messages.values.compactMap { $0?._asMessage() }.sorted { lhs, rhs in
                 return lhs.id < rhs.id
             }
+            guard !sortedMessages.isEmpty else {
+                return
+            }
             
             var attributes: [MessageAttribute] = []
             if removeNames {

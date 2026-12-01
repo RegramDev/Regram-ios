@@ -2006,20 +2006,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         var dismissedInputContextPanelNode: ChatInputContextPanelNode?
         var dismissedOverlayContextPanelNode: ChatInputContextPanelNode?
         // MARK: Regram
-        var inputPanelNodes = inputPanelForChatPresentationIntefaceState(self.chatPresentationInterfaceState, context: self.context, currentPanel: self.inputPanelNode, currentSecondaryPanel: self.secondaryInputPanelNode, textInputPanelNode: self.textInputPanelNode, chatControllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction)
-        if RGSimpleSettings.shared.hideChannelBottomButton {
-            // We still need the panel for messages multi-select or search. Likely can break in future.
-            if self.chatPresentationInterfaceState.interfaceState.selectionState != nil || self.chatPresentationInterfaceState.search != nil {
-                self.inputPanelBackgroundNode.isHidden = false
-            } else if (inputPanelNodes.primary != nil || inputPanelNodes.secondary != nil)  {
-                // So there should be some panel, but user don't want it. Let's check if our logic will hide it
-                inputPanelNodes = inputPanelForChatPresentationIntefaceState(self.chatPresentationInterfaceState, context: self.context, currentPanel: self.inputPanelNode, currentSecondaryPanel: self.secondaryInputPanelNode, textInputPanelNode: self.textInputPanelNode, chatControllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction, forceHideChannelButton: true)
-                if inputPanelNodes.primary == nil && inputPanelNodes.secondary == nil {
-                    // Looks like we're eligible to hide the panel, let's remove safe area fill as well
-                    self.inputPanelBackgroundNode.isHidden = true
-                }
-            }
-        }
+        let forceHideChannelButton = RGSimpleSettings.shared.hideChannelBottomButton && self.chatPresentationInterfaceState.interfaceState.selectionState == nil && self.chatPresentationInterfaceState.search == nil
+        let inputPanelNodes = inputPanelForChatPresentationIntefaceState(self.chatPresentationInterfaceState, context: self.context, currentPanel: self.inputPanelNode, currentSecondaryPanel: self.secondaryInputPanelNode, textInputPanelNode: self.textInputPanelNode, chatControllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction, forceHideChannelButton: forceHideChannelButton)
+        self.inputPanelBackgroundNode.isHidden = forceHideChannelButton && inputPanelNodes.primary == nil && inputPanelNodes.secondary == nil
         
         let inputPanelBottomInset = max(insets.bottom, inputPanelBottomInsetTerm)
         
@@ -5423,35 +5412,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             if peerId?.namespace != Namespaces.Peer.SecretChat, let interactiveEmojis = self.interactiveEmojis, interactiveEmojis.emojis.contains(trimmedInputText), effectiveInputText.attribute(ChatTextInputAttributes.customEmoji, at: 0, effectiveRange: nil) == nil {
                 messages.append(.message(text: "", attributes: [], inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: TelegramMediaDice(emoji: trimmedInputText)), threadId: self.chatLocation.threadId, replyToMessageId: self.chatPresentationInterfaceState.interfaceState.replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
             } else {
-                // MARK: Regram — pangu spacing.
-                //
-                // Applied here, on the attributed string, rather than on the text+entities pair the
-                // messages are built from: entities are derived from this string's attribute runs a
-                // few lines below, so inserting characters now costs no offset arithmetic and cannot
-                // leave an entity pointing at the wrong range.
-                //
-                // Monospace and blockquote spans are excluded because a space inserted into code
-                // changes the code. customEmoji is excluded from inheritance so the space can never be
-                // tagged as one glyph of an emoji entity.
-                //
-                // The dice/interactive-emoji branch above is deliberately upstream of this: a lone
-                // emoji has no CJK/Latin boundary, and routing it through here would only risk
-                // disturbing the exact-match check that selects it.
-                let spacedInputText: NSAttributedString
-                // MARK: Regram — an account/chat override takes precedence over the global option.
-                if RGSimpleSettings.shared.panguSpacing(accountId: self.context.account.peerId.toInt64(), peerId: self.chatLocation.peerId?.toInt64() ?? 0) {
-                    spacedInputText = Pangu.spaced(
-                        effectiveInputText,
-                        skippingAttributes: [
-                            ChatTextInputAttributes.monospace,
-                            ChatTextInputAttributes.block,
-                            ChatTextInputAttributes.collapsedBlock
-                        ],
-                        nonInheritedAttributes: [ChatTextInputAttributes.customEmoji]
-                    )
-                } else {
-                    spacedInputText = effectiveInputText
-                }
+                // MARK: Regram — apply pangu spacing after convertMarkdownToAttributes (inside textTransform below)
+                // so typed markdown code/link spans and auto-detected URLs/hashtags/mentions are protected.
+                let applyPanguSpacing = RGSimpleSettings.shared.panguSpacing(accountId: self.context.account.peerId.toInt64(), peerId: self.chatLocation.peerId?.toInt64() ?? 0)
 
 
                 var mediaReference: AnyMediaReference?
@@ -5512,7 +5475,37 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                     // Markdown conversion, trim, the 4096 split and each piece's entities:
                     // `chatComposerTextMessages` (TextFormat), shared with the composer harness's send-path oracle.
-                    let textMessages = chatComposerTextMessages(effectiveInputText: spacedInputText, businessLinkSetup: isBusinessLinkSetup, textTransform: { rgApplyDefaultOutgoingFormatting($0, format: defaultFormatting) })
+                    let textMessages = chatComposerTextMessages(effectiveInputText: effectiveInputText, businessLinkSetup: isBusinessLinkSetup, textTransform: { converted in
+                        let spaced: NSAttributedString
+                        if applyPanguSpacing {
+                            let protectedRanges = generateTextEntities(converted.string, enabledTypes: .all).compactMap { entity -> Range<Int>? in
+                                switch entity.type {
+                                case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+                                    return entity.range
+                                case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+                                    return nil
+                                }
+                            }
+                            spaced = Pangu.spaced(
+                                converted,
+                                skippingAttributes: [
+                                    ChatTextInputAttributes.monospace,
+                                    ChatTextInputAttributes.block,
+                                    ChatTextInputAttributes.collapsedBlock
+                                ],
+                                nonInheritedAttributes: [
+                                    ChatTextInputAttributes.customEmoji,
+                                    ChatTextInputAttributes.textUrl,
+                                    ChatTextInputAttributes.textMention,
+                                    ChatTextInputAttributes.date
+                                ],
+                                protectedUtf16Ranges: protectedRanges
+                            )
+                        } else {
+                            spaced = converted
+                        }
+                        return rgApplyDefaultOutgoingFormatting(spaced, format: defaultFormatting)
+                    })
                     for (text, entities) in textMessages.pieces {
                         do {
                             var attributes: [MessageAttribute] = []

@@ -551,13 +551,17 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
 
     // MARK: Regram
     public func rgSetInlinePlaybackCoordinator(sessionId: Int64?, changed: @escaping () -> Void) {
+        let changedSession = self.rgInlinePlaybackSessionId != sessionId
         self.rgInlinePlaybackSessionId = sessionId
         self.rgInlinePlaybackChanged = changed
-        self.videoNode?.rgInlineAutoplaySessionId = sessionId
-        if RGSimpleSettings.shared.mediaLoadingExperiment, let videoNode = self.videoNode, videoNode.ownsContentNode, !self.rgHasDisplayReady {
-            self.rgUpdateDisplayReady(videoNode: videoNode, owns: true)
+        if self.videoNode?.rgInlineAutoplaySessionId != sessionId {
+            self.videoNode?.rgInlineAutoplaySessionId = sessionId
         }
-        if !RGSimpleSettings.shared.mediaLoadingExperiment {
+        if RGSimpleSettings.shared.mediaLoadingExperiment {
+            if let videoNode = self.videoNode, videoNode.ownsContentNode, !self.rgHasDisplayReady {
+                self.rgUpdateDisplayReady(videoNode: videoNode, owns: true)
+            }
+        } else if changedSession {
             self.videoNode?.isHidden = !(self.videoNode?.ownsContentNode ?? false)
             self.updateVisibility()
         }

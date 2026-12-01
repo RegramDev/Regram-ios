@@ -633,6 +633,7 @@ public final class MessageInputPanelComponent: Component {
         private var header: ComponentView<Empty>?
         
         // MARK: Regram
+        private var toolbarHostingController: UIViewController?
         private var toolbarView: UIView?
         
         private var disabledPlaceholder: ComponentView<Empty>?
@@ -3233,65 +3234,39 @@ extension MessageInputPanelComponent.View {
         guard self.toolbarView == nil else { return }
         // MARK: Regram
         let notificationName = Notification.Name("rgToolbarAction")
+        let postAction: (String) -> Void = { [weak self] action in
+            guard let self, let target = self.textField.view else { return }
+            NotificationCenter.default.post(name: notificationName, object: target, userInfo: ["action": action])
+        }
         let toolbar = ChatToolbarView(
-            onQuote: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "quote"])
-            },
-            onSpoiler: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "spoiler"])
-            },
-            onBold: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "bold"])
-            },
-            onItalic: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "italic"])
-            },
-            onMonospace: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "monospace"])
-            },
-            onLink: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "link"])
-            },
-            onStrikethrough: { [weak self]
-                in guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "strikethrough"])
-            },
-            onUnderline: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "underline"])
-            },
-            onCode: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "code"])
-            },
-            onNewLine: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "newline"])
-            },
+            onQuote: { postAction("quote") },
+            onSpoiler: { postAction("spoiler") },
+            onBold: { postAction("bold") },
+            onItalic: { postAction("italic") },
+            onMonospace: { postAction("monospace") },
+            onLink: { postAction("link") },
+            onStrikethrough: { postAction("strikethrough") },
+            onUnderline: { postAction("underline") },
+            onCode: { postAction("code") },
+            onNewLine: { postAction("newline") },
             // TODO(regram): Binding
             showNewLine: .constant(true), //.constant(self.sendWithReturnKey)
-            onClearFormatting: { [weak self] in
-                guard let _ = self else { return }
-                NotificationCenter.default.post(name: notificationName, object: nil, userInfo: ["action": "clearFormatting"])
-            }
-        ).colorScheme(.dark)
+            onClearFormatting: { postAction("clearFormatting") }
+        )
 
         let toolbarHostingController = UIHostingController(rootView: toolbar)
+        if #available(iOS 16.4, *) {
+            toolbarHostingController.safeAreaRegions = []
+        }
         toolbarHostingController.view.backgroundColor = .clear
         let toolbarView = toolbarHostingController.view
+        self.toolbarHostingController = toolbarHostingController
         self.toolbarView = toolbarView
-        // assigning toolbarHostingController bugs responsivness and overrides layout
-        // self.toolbarHostingController = toolbarHostingController
         
         // Disable "Swipe to go back" gesture when touching scrollview
         self.interactiveTransitionGestureRecognizerTest = { [weak self] point in
-            if let self, let _ = self.toolbarView?.hitTest(point, with: nil) {
+            if let self, let toolbarView = self.toolbarView, toolbarView.alpha > 0.0,
+               toolbarView.hitTest(self.convert(point, to: toolbarView), with: nil) != nil {
                 return false
             }
             return true
@@ -3302,7 +3277,6 @@ extension MessageInputPanelComponent.View {
     }
     
     func layoutToolbar(transition: ComponentTransition, layoutFromTop: Bool, size: CGSize, availableSize: CGSize, defaultInsets: UIEdgeInsets, textFieldSize: CGSize, previousComponent: MessageInputPanelComponent?) -> CGSize {
-        // TODO(regram): Do not show if locked formatting
         var transition = transition
         if let previousComponent = previousComponent {
             let previousLayoutFromTop = previousComponent.attachmentButtonMode == .captionDown
@@ -3313,16 +3287,22 @@ extension MessageInputPanelComponent.View {
         }
         var size = size
         if let toolbarView = self.toolbarView {
+            if let theme = self.component?.theme {
+                toolbarView.overrideUserInterfaceStyle = theme.overallDarkAppearance ? .dark : .light
+                toolbarView.tintColor = theme.chat.inputPanel.panelControlColor
+            }
             let toolbarHeight: CGFloat = 44.0
             let toolbarSpacing: CGFloat = 1.0
             let toolbarSize = CGSize(width: availableSize.width, height: toolbarHeight)
-            let hasFirstResponder = self.hasFirstResponder()
-            transition.setAlpha(view: toolbarView, alpha: hasFirstResponder ? 1.0 : 0.0)
+            let isLocked = self.component?.isFormattingLocked ?? false
+            let showToolbar = self.hasFirstResponder() && !isLocked
+            transition.setAlpha(view: toolbarView, alpha: showToolbar ? 1.0 : 0.0)
+            toolbarView.isUserInteractionEnabled = showToolbar
             if layoutFromTop {
                 transition.setFrame(view: toolbarView, frame: CGRect(origin: CGPoint(x: .zero, y: availableSize.height + toolbarSpacing), size: toolbarSize))
             } else {
                 transition.setFrame(view: toolbarView, frame: CGRect(origin: CGPoint(x: .zero, y: textFieldSize.height + defaultInsets.top + toolbarSpacing), size: toolbarSize))
-                if hasFirstResponder {
+                if showToolbar {
                     size.height += toolbarHeight + toolbarSpacing
                 }
             }

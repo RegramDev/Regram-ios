@@ -18,25 +18,33 @@ import StaticGlassBackground
 
 // MARK: Regram — shared by bubble/media timestamps and call-message labels.
 public func rgRevokedMessageStatusText(_ text: String, isRevoked: Bool, strings: PresentationStrings, font: UIFont, color: UIColor) -> NSAttributedString {
+    guard isRevoked else {
+        return NSAttributedString(string: text, font: font, textColor: color)
+    }
     let language = RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode)
     let settings = RGSimpleSettings.shared.revokedMarker
-    let marker: String? = isRevoked ? settings.label(defaultText: "RevokedMarker.DefaultText".i18n(language)) : nil
-    let result = NSMutableAttributedString(string: (marker.map { $0 + " " } ?? "") + text, font: font, textColor: color)
-    if let marker, let rgb = RGRevokedMarker.rgb(settings.color) {
+    let marker = settings.label(defaultText: "RevokedMarker.DefaultText".i18n(language))
+    let result = NSMutableAttributedString(string: marker + " " + text, font: font, textColor: color)
+    if let rgb = RGRevokedMarker.rgb(settings.color) {
         result.addAttribute(.foregroundColor, value: UIColor(rgb: rgb), range: NSRange(location: 0, length: (marker as NSString).length))
     }
     return result
 }
 
 private func rgMessageStatusText(_ arguments: ChatMessageDateAndStatusNode.Arguments, font: UIFont, color: UIColor) -> NSAttributedString {
-    let result = NSMutableAttributedString(attributedString: rgRevokedMessageStatusText(arguments.dateText, isRevoked: arguments.isRevoked, strings: arguments.presentationData.strings, font: font, color: color))
-    if arguments.edited, !(arguments.context.getAppConfigValue("message_primary_edited_date") as? Bool ?? false) {
-        result.insert(NSAttributedString(string: arguments.presentationData.strings.Conversation_MessageEditedLabel + " ", font: font, textColor: color), at: 0)
+    let showEdited = arguments.edited && !(arguments.context.getAppConfigValue("message_primary_edited_date") as? Bool ?? false)
+    if !arguments.isRevoked && !showEdited && arguments.impressionCount == nil {
+        return NSAttributedString(string: arguments.dateText, font: font, textColor: color)
     }
+    let result = NSMutableAttributedString()
     if let impressionCount = arguments.impressionCount {
         let count = compactNumericCountString(impressionCount, decimalSeparator: arguments.presentationData.dateTimeFormat.decimalSeparator)
-        result.insert(NSAttributedString(string: count + " ", font: font, textColor: color), at: 0)
+        result.append(NSAttributedString(string: count + " ", font: font, textColor: color))
     }
+    if showEdited {
+        result.append(NSAttributedString(string: arguments.presentationData.strings.Conversation_MessageEditedLabel + " ", font: font, textColor: color))
+    }
+    result.append(rgRevokedMessageStatusText(arguments.dateText, isRevoked: arguments.isRevoked, strings: arguments.presentationData.strings, font: font, color: color))
     return result
 }
 

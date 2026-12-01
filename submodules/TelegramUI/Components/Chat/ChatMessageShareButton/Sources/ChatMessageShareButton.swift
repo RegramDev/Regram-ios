@@ -37,6 +37,7 @@ public class ChatMessageShareButton: ASDisplayNode {
     private var isReplies: Bool = false
     private var hasMore: Bool = false
     private var isExpand: Bool = false
+    private var hasTranslation: Bool? // MARK: Regram
     
     private var textNode: ImmediateTextNode?
     
@@ -147,11 +148,12 @@ public class ChatMessageShareButton: ASDisplayNode {
             isExpand = true
         }
         
-        if self.theme !== presentationData.theme.theme || self.isReplies != isReplies || self.hasMore != hasMore || self.isExpand != isExpand {
+        if self.theme !== presentationData.theme.theme || self.isReplies != isReplies || self.hasMore != hasMore || self.isExpand != isExpand || self.hasTranslation != hasTranslation {
             self.theme = presentationData.theme.theme
             self.isReplies = isReplies
             self.hasMore = hasMore
             self.isExpand = isExpand
+            self.hasTranslation = hasTranslation // MARK: Regram
 
             var updatedIconImage: UIImage?
             var updatedBottomIconImage: UIImage?
@@ -207,6 +209,9 @@ public class ChatMessageShareButton: ASDisplayNode {
             var topLabel: String?
             if isSummarize || message.adAttribute != nil {
                 topLabel = nil
+            } else if let hasTranslation = hasTranslation {
+                // MARK: Regram
+                topLabel = hasTranslation ? presentationData.strings.Conversation_Translation_ShowOriginal : presentationData.strings.Conversation_ContextMenuTranslate
             } else if case let .customChatContents(contents) = subject, case .hashTagSearch = contents.kind {
                 topLabel = presentationData.strings.SharedMedia_ViewInChat
             } else if isNavigate {

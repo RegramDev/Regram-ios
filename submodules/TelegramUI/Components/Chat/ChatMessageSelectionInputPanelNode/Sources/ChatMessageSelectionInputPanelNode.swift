@@ -249,19 +249,20 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         self.forwardButton.accessibilityLabel = strings.VoiceOver_MessageContextForward
 
         // MARK: Regram
+        let rgLanguage = strings.rgLanguageCode
         self.summaryButton = GlassButtonView()
         self.summaryButton.image = UIImage(systemName: "text.badge.star")
         self.summaryButton.isAccessibilityElement = true
-        self.summaryButton.accessibilityLabel = "Summary.Action".i18n(RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode))
+        self.summaryButton.accessibilityLabel = "Summary.Action".i18n(rgLanguage)
         self.cloudButton = GlassButtonView()
         self.cloudButton.icon = "SaveToCloud"
         self.cloudButton.isAccessibilityElement = true
-        self.cloudButton.accessibilityLabel = "Save To Cloud"
+        self.cloudButton.accessibilityLabel = "ContextMenu.SaveToCloud".i18n(rgLanguage)
 
         self.forwardHideNamesButton = GlassButtonView()
         self.forwardHideNamesButton.image = generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlAccentColor, customSize: CGSize(width: 28.0, height: 28.0))
         self.forwardHideNamesButton.isAccessibilityElement = true
-        self.forwardHideNamesButton.accessibilityLabel = "Hide Sender Name"
+        self.forwardHideNamesButton.accessibilityLabel = "Repeat.ForwardNoQuote".i18n(rgLanguage)
         //
         
         self.shareButton = GlassButtonView()
@@ -667,32 +668,47 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             }
         }
         
-        self.summaryButton.isHidden = !RGSimpleSettings.shared.messageSummaryEnabled || interfaceState.renderedPeer?.peer is TelegramSecretChat || self.actions?.isCopyProtected != false
+        // MARK: Regram
+        let rgRawPeerCopyProtected: Bool = {
+            if let channel = interfaceState.renderedPeer?.peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+                return true
+            }
+            if let group = interfaceState.renderedPeer?.peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+                return true
+            }
+            return false
+        }()
+        self.summaryButton.isHidden = !RGSimpleSettings.shared.messageSummaryEnabled || interfaceState.renderedPeer?.peer is TelegramSecretChat || interfaceState.copyProtectionEnabled || rgRawPeerCopyProtected || self.actions?.isCopyProtected == true
         self.summaryButton.isEnabled = !selectedMessages.isEmpty && selectedMessages.count <= 100
         let buttonSize = CGSize(width: 40.0, height: 40.0)
 
-        // MARK: Regram
-        reportButton.isHidden = true
-        buttons = [
+        var rgButtons: [GlassButtonView] = [
             self.deleteButton,
-            self.reportButton,
-            self.tagButton,
+            self.reportButton
+        ]
+        if let tagButton {
+            rgButtons.append(tagButton)
+        }
+        rgButtons.append(contentsOf: [
             self.shareButton,
             self.summaryButton,
             self.cloudButton,
             self.forwardHideNamesButton,
             self.forwardButton
-        ].filter { !$0.isHidden }
+        ])
+        buttons = rgButtons.filter { !$0.isHidden }
         //
         
         let availableWidth = width - leftInset - rightInset
-        let spacing: CGFloat = floor((availableWidth - buttonSize.width * CGFloat(buttons.count)) / CGFloat(buttons.count - 1))
+        let spacing: CGFloat = buttons.count > 1 ? max(0.0, floor((availableWidth - buttonSize.width * CGFloat(buttons.count)) / CGFloat(buttons.count - 1))) : 0.0
         var offset: CGFloat = leftInset
         for i in 0 ..< buttons.count {
             let button = buttons[i]
             let buttonFrame: CGRect
-            if i == buttons.count - 1 {
-                buttonFrame = CGRect(origin: CGPoint(x: width - rightInset - buttonSize.width, y: 0.0), size: buttonSize)
+            if buttons.count == 1 {
+                buttonFrame = CGRect(origin: CGPoint(x: leftInset + floor((availableWidth - buttonSize.width) * 0.5), y: 0.0), size: buttonSize)
+            } else if i == buttons.count - 1 {
+                buttonFrame = CGRect(origin: CGPoint(x: max(offset, width - rightInset - buttonSize.width), y: 0.0), size: buttonSize)
             } else {
                 buttonFrame = CGRect(origin: CGPoint(x: offset, y: 0.0), size: buttonSize)
             }

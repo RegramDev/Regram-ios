@@ -62,6 +62,7 @@ extension ChatControllerImpl {
             guard !message.rgTextContent.isEmpty, message.id.peerId.namespace != Namespaces.Peer.SecretChat else {
                 return
             }
+            let isCopyProtected = self.presentationInterfaceState.copyProtectionEnabled || message.isCopyProtected()
             if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
                 self.chatDisplayNode.dismissInput()
                 Task { @MainActor [weak self] in
@@ -76,7 +77,7 @@ extension ChatControllerImpl {
                     self.push(await TextProcessingScreen(context: self.context, sourceMessageId: message.id,
                         mode: .translate(fromLanguage: nil, applyResult: nil),
                         inputText: .rich(instantPage: resolved.fullInstantPage ?? resolved.instantPage),
-                        copyResult: message.isCopyProtected() ? nil : { storeComposedRichMessageInPasteboard($0) },
+                        copyResult: isCopyProtected ? nil : { storeComposedRichMessageInPasteboard($0) },
                         translateChat: { [weak self] language in
                             self?.interfaceInteraction?.changeTranslationLanguage(language)
                             self?.interfaceInteraction?.toggleTranslation(.translated)
@@ -84,7 +85,7 @@ extension ChatControllerImpl {
                 }
                 return
             }
-            self.controllerInteraction?.performTextSelectionAction(message, !message.isCopyProtected(), NSAttributedString(string: message.text), message.textEntitiesAttribute?.entities, .translate)
+            self.controllerInteraction?.performTextSelectionAction(message, !isCopyProtected, NSAttributedString(string: message.text), message.textEntitiesAttribute?.entities, .translate)
         case .edit:
             guard self.rgCanEditMessage(message) else {
                 return

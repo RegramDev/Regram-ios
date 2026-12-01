@@ -1732,9 +1732,25 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
 
+        // MARK: Regram — raw copy-protection check ignoring local allowSavingProtectedContent override.
+        let rgIsRawCopyProtected: (EngineRawMessage) -> Bool = { message in
+            if message.flags.contains(.CopyProtected) {
+                return true
+            }
+            if let peer = message.peers[message.id.peerId] {
+                if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+                    return true
+                }
+                if let group = peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+                    return true
+                }
+            }
+            return false
+        }
+
         // MARK: Regram — text selection is explicit and inspected on a consent page before uploading.
         let summaryIds = chatPresentationInterfaceState.interfaceState.selectionState?.selectedIds
-        if RGSimpleSettings.shared.messageSummaryEnabled, !message.isCopyProtected(), !message.containsSecretMedia, message.id.peerId.namespace != Namespaces.Peer.SecretChat, !message.rgTextContent.isEmpty || summaryIds?.isEmpty == false {
+        if RGSimpleSettings.shared.messageSummaryEnabled, !isCopyProtected, !messages.contains(where: { rgIsRawCopyProtected($0) || $0.containsSecretMedia }), message.id.peerId.namespace != Namespaces.Peer.SecretChat, !message.rgTextContent.isEmpty || summaryIds?.isEmpty == false {
             rgCollect(.summarize, .action(ContextMenuActionItem(text: "Summary.Action".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 generateTintedImage(image: UIImage(systemName: "text.badge.star"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
@@ -1744,12 +1760,13 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
         // MARK: Regram — capture exactly the displayed single message, excluding protected content.
-        if messages.count == 1, let messageNode, !message.isCopyProtected(), !message.containsSecretMedia, message.id.peerId.namespace != Namespaces.Peer.SecretChat {
+        if messages.count == 1, let messageNode, !isCopyProtected, !rgIsRawCopyProtected(message), !message.containsSecretMedia, message.id.peerId.namespace != Namespaces.Peer.SecretChat {
             rgCollect(.messageScreenshot, .action(ContextMenuActionItem(text: "MessageScreenshot.Action".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 generateTintedImage(image: UIImage(systemName: "camera.viewfinder"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
                 let body: UIImage
-                if let bubble = messageNode as? ChatMessageBubbleItemNode, let snapshot = bubble.rgMessageScreenshotBody(stableId: message.stableId) {
+                let includeBubbleBackground = !message.effectivelyIncoming(context.account.peerId)
+                if let bubble = messageNode as? ChatMessageBubbleItemNode, let snapshot = bubble.rgMessageScreenshotBody(stableId: message.stableId, includeBubbleBackground: includeBubbleBackground) {
                     body = snapshot
                 } else if !(messageNode is ChatMessageBubbleItemNode), let snapshot = messageNode.makeContentSnapshot() {
                     body = snapshot.0
@@ -3125,20 +3142,28 @@ private func rgMessageFilterExportFile(in messages: [EngineRawMessage]) -> (mess
 /// Downloads the export if it is not on disk yet and merges its rules into the filter. The result is
 /// reported in a toast, since nothing else on screen changes.
 private func rgImportMessageFilterRules(context: AccountContext, message: EngineRawMessage, file: TelegramMediaFile, displayUndo: @escaping (UndoOverlayContent) -> Void) {
-    let lang = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+    let lang = context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
+    let maxImportSize: Int64 = 2 * 1024 * 1024
+    if let size = file.size, size > maxImportSize {
+        displayUndo(.info(title: nil, text: "MessageFilter.ImportFailed".i18n(lang), timeout: nil, customUndoText: nil))
+        return
+    }
     let fetchDisposable = context.engine.resources.fetch(reference: FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file)).startStandalone()
     let _ = (context.engine.resources.data(resource: EngineMediaResource(file.resource))
     |> filter { $0.isComplete }
     |> take(1)
     |> map(Optional.init)
-    |> timeout(30.0, queue: .mainQueue(), alternate: .single(nil))
-    |> deliverOnMainQueue).startStandalone(next: { data in
+    |> timeout(30.0, queue: .concurrentDefaultQueue(), alternate: .single(nil))
+    |> deliverOn(Queue.concurrentDefaultQueue())
+    |> map { data -> [RGMessageFilterRule] in
+        guard let data, data.size <= maxImportSize, let contents = try? String(contentsOfFile: data.path, encoding: .utf8) else {
+            return []
+        }
+        return RGMessageFilter.decode(contents)
+    }
+    |> deliverOnMainQueue).startStandalone(next: { imported in
         fetchDisposable.dispose()
 
-        var imported: [RGMessageFilterRule] = []
-        if let data, let contents = try? String(contentsOfFile: data.path, encoding: .utf8) {
-            imported = RGMessageFilter.decode(contents)
-        }
         let text: String
         if imported.isEmpty {
             text = "MessageFilter.ImportFailed".i18n(lang)

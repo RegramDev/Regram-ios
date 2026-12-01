@@ -4,8 +4,8 @@ import Foundation
 
 // MARK: Regram
 public struct ChatToolbarView: View {
-    var onQuote: () -> Void
-    var onSpoiler: () -> Void
+    var onQuote: (() -> Void)?
+    var onSpoiler: (() -> Void)?
     var onBold: () -> Void
     var onItalic: () -> Void
     var onDate: (() -> Void)?
@@ -21,8 +21,8 @@ public struct ChatToolbarView: View {
     var onClearFormatting: () -> Void
     
     public init(
-        onQuote: @escaping () -> Void,
-        onSpoiler: @escaping () -> Void,
+        onQuote: (() -> Void)?,
+        onSpoiler: (() -> Void)?,
         onBold: @escaping () -> Void,
         onItalic: @escaping () -> Void,
         onDate: (() -> Void)? = nil,
@@ -68,17 +68,21 @@ public struct ChatToolbarView: View {
                 }
                 .buttonStyle(ToolbarButtonStyle())
                 Spacer()
-                // Quote Button
-                Button(action: onQuote) {
-                    Image(systemName: "text.quote")
+                if let onQuote {
+                    // Quote Button
+                    Button(action: onQuote) {
+                        Image(systemName: "text.quote")
+                    }
+                    .buttonStyle(ToolbarButtonStyle())
                 }
-                .buttonStyle(ToolbarButtonStyle())
                 
-                // Spoiler Button
-                Button(action: onSpoiler) {
-                    Image(systemName: "eye.slash")
+                if let onSpoiler {
+                    // Spoiler Button
+                    Button(action: onSpoiler) {
+                        Image(systemName: "eye.slash")
+                    }
+                    .buttonStyle(ToolbarButtonStyle())
                 }
-                .buttonStyle(ToolbarButtonStyle())
                 
                 // Bold Button
                 Button(action: onBold) {

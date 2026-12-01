@@ -988,21 +988,22 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                     case let .optionalAction(f):
                         f()
                     case let .openContextMenu(openContextMenu):
-                        if case .tap = gesture, let item = self.item {
-                            item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, openContextMenu.selectAll, self, openContextMenu.subFrame, nil, nil)
-                            break
-                        }
-                        // MARK: Regram — configurable double tap on round video messages.
-                        guard case .doubleTap = gesture, let item = self.item, item.controllerInteraction.selectionState == nil else { break }
-                        rgHandleDoubleTapMessageAction(message: openContextMenu.tapMessage, canEditMessage: item.controllerInteraction.rgCanEditMessage(openContextMenu.tapMessage), sendReaction: {
-                            if canAddMessageReactions(message: EngineMessage(openContextMenu.tapMessage)) {
-                                item.controllerInteraction.updateMessageReaction(openContextMenu.tapMessage, .default, false, nil)
+                        // MARK: Regram — configurable double tap on round video messages; keep tap/longTap/secondaryTap opening the menu.
+                        if case .doubleTap = gesture {
+                            if let item = self.item, item.controllerInteraction.selectionState == nil {
+                                rgHandleDoubleTapMessageAction(message: openContextMenu.tapMessage, canEditMessage: item.controllerInteraction.rgCanEditMessage(openContextMenu.tapMessage), sendReaction: {
+                                    if canAddMessageReactions(message: EngineMessage(openContextMenu.tapMessage)) {
+                                        item.controllerInteraction.updateMessageReaction(openContextMenu.tapMessage, .default, false, nil)
+                                    }
+                                }, showReactions: {
+                                    item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, false, self, openContextMenu.subFrame, nil, nil)
+                                }, perform: { action in
+                                    item.controllerInteraction.rgPerformMessageDoubleTapAction(openContextMenu.tapMessage, action.rawValue)
+                                })
                             }
-                        }, showReactions: {
-                            item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, false, self, openContextMenu.subFrame, nil, nil)
-                        }, perform: { action in
-                            item.controllerInteraction.rgPerformMessageDoubleTapAction(openContextMenu.tapMessage, action.rawValue)
-                        })
+                        } else if let item = self.item {
+                            item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, openContextMenu.selectAll, self, openContextMenu.subFrame, nil, nil)
+                        }
                     }
                 } else if case .tap = gesture {
                     self.item?.controllerInteraction.clickThroughMessage(self.view, location)
@@ -1093,8 +1094,12 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
             }
             return nil
         case .longTap, .doubleTap, .secondaryTap:
-            if let item = self.item, self.interactiveVideoNode.frame.contains(location) {
-                return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.interactiveVideoNode.frame))
+            if let item = self.item {
+                if self.interactiveVideoNode.frame.contains(location) {
+                    return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.interactiveVideoNode.frame))
+                } else if case .doubleTap = gesture, self.bounds.contains(location) { // MARK: Regram
+                    return .openContextMenu(InternalBubbleTapAction.OpenContextMenu(tapMessage: item.message, selectAll: false, subFrame: self.interactiveVideoNode.frame))
+                }
             }
         case .hold:
             break

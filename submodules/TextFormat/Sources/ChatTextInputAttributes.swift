@@ -389,6 +389,14 @@ public final class ChatTextInputTextQuoteAttribute: NSObject {
     
     public let kind: Kind
     public let isCollapsed: Bool
+
+    // MARK: Regram — expose code-block classification without runtime Mirror reflection.
+    @objc public var rgIsCodeBlock: Bool {
+        if case .code = self.kind {
+            return true
+        }
+        return false
+    }
     
     public init(kind: Kind, isCollapsed: Bool) {
         self.kind = kind

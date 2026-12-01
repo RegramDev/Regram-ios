@@ -37,11 +37,14 @@ private func rgMentionCandidates(state: ChatTextInputState) -> [RGMentionCandida
             default: break
             }
         }
-        // A caret in the middle of a username is still editing that token.
-        if entity.range.contains(state.selectionRange.lowerBound) && state.selectionRange.lowerBound != entity.range.lowerBound { return nil }
+        // A caret inside a username (or at its end in the middle of the text) means that token is still being edited.
+        let caret = state.selectionRange.lowerBound
+        if caret > entity.range.lowerBound && caret < entity.range.upperBound { return nil }
+        if caret == entity.range.upperBound && entity.range.upperBound < string.length { return nil }
         guard seen.insert(entity.range.lowerBound).inserted else { return nil }
         let range = NSRange(location: entity.range.lowerBound, length: entity.range.count)
         let username = string.substring(with: NSRange(location: range.location + 1, length: range.length - 1)).lowercased()
+        guard username.count >= 4 else { return nil }
         return RGMentionCandidate(range: range, username: username)
     }
 }
@@ -51,15 +54,23 @@ private func rgMentionCandidates(state: ChatTextInputState) -> [RGMentionCandida
 final class RGNicknameMentionInputResolver {
     private let context: AccountContext
     private let disposable = MetaDisposable()
+    private var unresolvedHandles: [String: TimeInterval] = [:]
     init(context: AccountContext) { self.context = context }
     deinit { self.disposable.dispose() }
 
     func update(state: ChatTextInputState, canApply: @escaping () -> Bool, apply: @escaping (ChatTextInputState) -> Void) {
         self.disposable.set(nil)
+        if state.inputText.length == 0 {
+            self.unresolvedHandles.removeAll()
+        }
         guard RGSimpleSettings.shared.mentionAsUserIdLink, state.selectionRange.isEmpty else { return }
+        let now = CFAbsoluteTimeGetCurrent()
         let candidates = rgMentionCandidates(state: state)
         var names: [String] = []
         for candidate in candidates where !names.contains(candidate.username) {
+            if let failedAt = self.unresolvedHandles[candidate.username], now - failedAt < 60.0 {
+                continue
+            }
             if names.count < 16 { names.append(candidate.username) }
         }
         guard !names.isEmpty else { return }
@@ -76,14 +87,23 @@ final class RGNicknameMentionInputResolver {
                 |> map { (name, $0) }
             })
         }
-        self.disposable.set((signal |> deliverOnMainQueue).start(next: { values in
-            guard RGSimpleSettings.shared.mentionAsUserIdLink, canApply() else { return }
+        self.disposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] values in
+            guard let self, RGSimpleSettings.shared.mentionAsUserIdLink, canApply() else { return }
+            let timestamp = CFAbsoluteTimeGetCurrent()
             var peers: [String: EnginePeer] = [:]
             for (name, peer) in values {
-                guard let peer, case let .user(user) = peer else { continue }
-                let aliases = user.usernames.map { $0.username.lowercased() } + [user.username?.lowercased()].compactMap { $0 }
-                guard aliases.contains(name) else { continue }
-                peers[name] = peer
+                if let peer, case let .user(user) = peer {
+                    let aliases = user.usernames.map { $0.username.lowercased() } + [user.username?.lowercased()].compactMap { $0 }
+                    if aliases.contains(name) {
+                        peers[name] = peer
+                        self.unresolvedHandles.removeValue(forKey: name)
+                        continue
+                    }
+                }
+                if self.unresolvedHandles.count >= 128 {
+                    self.unresolvedHandles.removeAll()
+                }
+                self.unresolvedHandles[name] = timestamp
             }
             var updated = state
             var changes: [RGMentionReplacementPolicy.Replacement] = []

@@ -55,7 +55,7 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                     } else {
                         if content.embedUrl == nil && (content.title != nil || content.text != nil) && content.story == nil {
                             // MARK: Regram
-                            var shouldOpenUrl = false
+                            var shouldOpenUrl = true
                             if let file = content.file {
                                 if file.isVideo {
                                     shouldOpenUrl = false
