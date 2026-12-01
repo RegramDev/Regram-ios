@@ -147,7 +147,7 @@ public struct RGContentFilterState {
 
     /// Generation the verdict cache is keyed on, captured with the rules so that a rule change
     /// landing mid-pass cannot mix verdicts from two rule sets into one table.
-    fileprivate let generation: Int
+    public let generation: Int
 
     /// Reads the current settings. Decoding the rules and the hidden-sender list is not free, so
     /// build this once per pass rather than per message.

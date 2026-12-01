@@ -54,5 +54,15 @@ func rgConfirmChatListPlacement(transaction: Transaction, peerId: PeerId, group:
     let key = String(peerId.toInt64())
     guard state.entries[key]?.pending == true, state.entries[key]?.group == group.rawValue else { return }
     state.entries[key]?.pending = false
+    // Bound growth by pruning the oldest confirmed root entries once the map exceeds 256 items.
+    if state.entries.count > 256 {
+        let removable = state.entries
+            .filter { $0.value.pending != true && $0.value.group == PeerGroupId.root.rawValue }
+            .sorted { $0.value.revision < $1.value.revision }
+        let excess = state.entries.count - 256
+        for (oldKey, _) in removable.prefix(excess) {
+            state.entries.removeValue(forKey: oldKey)
+        }
+    }
     transaction.updatePreferencesEntry(key: rgPlacementKey, { _ in PreferencesEntry(state) })
 }

@@ -132,13 +132,22 @@ private func synchronizeGroupedPeers(transaction: Transaction, postbox: Postbox,
         return .complete()
     }
     var folderPeers: [Api.InputFolderPeer] = []
+    var unresolvableOperations: [SynchronizeGroupedPeersOperation] = []
     for operation in operations {
         if let inputPeer = transaction.getPeer(operation.peerId).flatMap(apiInputPeer) {
             folderPeers.append(.inputFolderPeer(.init(peer: inputPeer, folderId: operation.groupId.rawValue)))
+        } else {
+            unresolvableOperations.append(operation)
         }
     }
     if folderPeers.isEmpty {
-        return .complete()
+        // MARK: Regram — clear pending state when peers can no longer be resolved for server sync.
+        guard !unresolvableOperations.isEmpty else { return .complete() }
+        return postbox.transaction { transaction -> Void in
+            for operation in unresolvableOperations {
+                rgConfirmChatListPlacement(transaction: transaction, peerId: operation.peerId, group: operation.groupId)
+            }
+        }
     }
     
     return network.request(Api.functions.folders.editPeerFolders(folderPeers: folderPeers))

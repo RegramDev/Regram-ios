@@ -973,15 +973,15 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
                 return CGRect(x: floorToScreenPixels(toValue.origin.x * t + fromValue.origin.x * (1.0 - t)), y: floorToScreenPixels(toValue.origin.y * t + fromValue.origin.y * (1.0 - t)), width: floorToScreenPixels(toValue.size.width * t + fromValue.size.width * (1.0 - t)), height: floorToScreenPixels(toValue.size.height * t + fromValue.size.height * (1.0 - t)))
             }
             
-            if currentIndex != 0 && transitionFraction > 0.0 {
+            if currentIndex > 0 && currentIndex < selectionFrames.count && transitionFraction > 0.0 {
                 let currentFrame = selectionFrames[currentIndex]
                 let previousFrame = selectionFrames[currentIndex - 1]
                 selectedFrame = interpolateFrame(from: currentFrame, to: previousFrame, t: abs(transitionFraction))
-            } else if currentIndex != filters.count - 1 && transitionFraction < 0.0 {
+            } else if currentIndex + 1 < selectionFrames.count && transitionFraction < 0.0 {
                 let currentFrame = selectionFrames[currentIndex]
                 let previousFrame = selectionFrames[currentIndex + 1]
                 selectedFrame = interpolateFrame(from: currentFrame, to: previousFrame, t: abs(transitionFraction))
-            } else {
+            } else if currentIndex < selectionFrames.count {
                 selectedFrame = selectionFrames[currentIndex]
             }
         }

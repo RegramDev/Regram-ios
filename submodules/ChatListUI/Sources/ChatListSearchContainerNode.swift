@@ -870,8 +870,8 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
         if self.stateValue.selectedMessageIds != nil {
             filtersInsets.bottom += 48.0
         }
-        // MARK: Regram — retain the search filter spacing when tab titles are hidden.
-        if !RGSimpleSettings.shared.showTabNames {
+        // MARK: Regram — retain the search filter spacing when tab titles are hidden, only when keyboard is closed.
+        if !RGSimpleSettings.shared.showTabNames && layout.inputHeight == nil {
             filtersInsets.bottom += 16.0
         }
         let height: CGFloat = 40.0
@@ -1092,6 +1092,10 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
         }
         
         bottomInset += 44.0
+        // MARK: Regram — keep search results clear of the raised filter bar when tab labels are hidden.
+        if !RGSimpleSettings.shared.showTabNames && layout.inputHeight == nil {
+            bottomInset += 16.0
+        }
         
         // MARK: Regram — keep the bottom safe area clear without allocating hidden edge-effect layers.
         self.edgeEffectView.isHidden = true

@@ -46,6 +46,9 @@ extension ReplayContext {
                             if !currentItemIds.contains(.peer(peerId)) {
                                 currentItemIds.insert(.peer(peerId), at: 0)
                                 transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds)
+                                // MARK: Regram — reconcile overflow when a remote pin pushes an existing pin past the server quota.
+                                let limit = rgServerPinnedChatLimit(transaction: transaction, accountPeerId: accountPeerId, groupId: groupId)
+                                rgSetLocalOverflowPinnedItemIds(transaction: transaction, rgSplitPinnedItemIds(currentItemIds, limit: limit).overflow, accountPeerId: accountPeerId, groupId: groupId)
                             }
                         }
                 }

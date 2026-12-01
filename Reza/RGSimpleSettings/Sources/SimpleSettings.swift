@@ -1025,6 +1025,7 @@ public class RGSimpleSettings {
         if keys.contains(where: { $0.hasPrefix("font") }) { center.post(name: RGFontConfiguration.settingsChanged, object: nil) }
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         if touches("hideChatListSeparators", "compactChatList", "chatListLines") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
+        if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
@@ -1368,8 +1369,16 @@ public class RGSimpleSettings {
 //    
 //    @UserDefault(key: Keys.allChatsFolderPositionOverride.rawValue)
 //    public var allChatsFolderPositionOverride: String
+    public static let allChatsHiddenDidChange = Notification.Name("RGAllChatsHiddenDidChange")
+
     @UserDefault(key: Keys.allChatsHidden.rawValue)
-    public var allChatsHidden: Bool
+    public var allChatsHidden: Bool {
+        didSet {
+            if allChatsHidden != oldValue {
+                NotificationCenter.default.post(name: Self.allChatsHiddenDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.defaultEmojisFirst.rawValue)
     public var defaultEmojisFirst: Bool

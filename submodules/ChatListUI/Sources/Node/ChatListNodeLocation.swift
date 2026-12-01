@@ -293,7 +293,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
         
         let readStateKey: PostboxViewKey = .combinedReadState(peerId: peerId, handleThreads: false)
         
-        var isFirst = false
+        var isFirst = true // MARK: Regram — emit .Initial for the first forum topic list snapshot.
         return account.postbox.combinedView(keys: [viewKey, readStateKey])
         |> map { views -> ChatListNodeViewUpdate in
             guard let view = views.views[viewKey] as? MessageHistoryThreadIndexView else {

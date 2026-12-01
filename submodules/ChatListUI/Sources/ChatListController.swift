@@ -2318,7 +2318,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                 self.storiesReady.set(.single(true))
             } else {
                 // MARK: Regram
-                let hideStoriesSignal = combineLatest(rgSimpleSettingsBoolSignal(.hideStories, defaultValue: false), rgFeatureBoolSignal("features.hideTopStories", defaultValue: false)) |> map { $0 || $1 }
+                let hideStoriesSignal = combineLatest(rgSimpleSettingsBoolSignal(.hideStories, defaultValue: false), rgFeatureBoolSignal("features.hideTopStories", defaultValue: false))
+                |> map { $0 || $1 }
+                |> distinctUntilChanged
                 
                 self.storySubscriptionsDisposable = (combineLatest(self.context.engine.messages.storySubscriptions(isHidden: self.location == .chatList(groupId: .archive)), hideStoriesSignal)
                 |> deliverOnMainQueue).startStrict(next: { [weak self] rawStorySubscriptions, hideStories in
@@ -3822,7 +3824,13 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         let _ = defaultFilterIds
         
         var reorderedFilterIdsValue: [Int32]?
-        if let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View, let headerPanelsView = navigationBarView.headerPanels as? HeaderPanelContainerComponent.View, let tabsView = headerPanelsView.tabs as? HorizontalTabsComponent.View, let reorderedItemIds = tabsView.reorderedItemIds {
+        // MARK: Regram — read reordered folder IDs from the bottom folder bar when folders are positioned at the bottom.
+        let foldersAtBottom = defaultFilters.1
+        let navigationBarView = self.chatListDisplayNode.navigationBarView.view as? ChatListNavigationBar.View
+        let headerPanelsView = foldersAtBottom
+            ? self.chatListDisplayNode.rgFoldersView.view as? HeaderPanelContainerComponent.View
+            : navigationBarView?.headerPanels as? HeaderPanelContainerComponent.View
+        if let tabsView = headerPanelsView?.tabs as? HorizontalTabsComponent.View, let reorderedItemIds = tabsView.reorderedItemIds {
             reorderedFilterIdsValue = reorderedItemIds.compactMap { item -> Int32? in
                 guard let value = item.base as? Int32 else {
                     return nil
@@ -4289,10 +4297,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                         }
                     }
                     if !found {
-                        selectedEntryId = .all
+                        // MARK: Regram — fall back to the first visible folder when All Chats is hidden.
+                        selectedEntryId = resolvedItems.first?.id ?? .all
                     }
                 } else {
-                    selectedEntryId = .all
+                    selectedEntryId = resolvedItems.first?.id ?? .all
                 }
             }
             let filtersLimit = isPremium == false ? limits.maxFoldersCount : nil
@@ -4312,7 +4321,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                         availableFilters.append(.filter(item.0))
                 }
             }
-            if !hasAllChats {
+            // MARK: Regram — keep hidden All Chats out of swipeable container filters when real folders exist.
+            if !hasAllChats && (availableFilters.isEmpty || !RGSimpleSettings.shared.allChatsHidden) {
                 availableFilters.insert(.all, at: 0)
             }
             strongSelf.chatListDisplayNode.mainContainerNode.updateAvailableFilters(availableFilters, limit: filtersLimit)

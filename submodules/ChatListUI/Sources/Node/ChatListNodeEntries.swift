@@ -401,7 +401,7 @@ enum ChatListNodeEntry: Comparable, Identifiable {
             if lhs.peers != rhs.peers {
                 return false
             }
-            if lhs.message?.stableId != rhs.message?.stableId {
+            if lhs.message?.stableId != rhs.message?.stableId || lhs.message?.stableVersion != rhs.message?.stableVersion {
                 return false
             }
             if lhs.editing != rhs.editing {

@@ -1528,13 +1528,27 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var dateStatusIconNode: ASImageNode?
     var dateDisclosureIconView: UIImageView?
     private var rgLayoutHidesSeparator = false
-    public func rgRefreshSeparatorVisibility() { separatorNode.isHidden = rgLayoutHidesSeparator || RGSimpleSettings.shared.hideChatListSeparators }
+    public func rgRefreshSeparatorVisibility() {
+        let hidden = self.rgLayoutHidesSeparator || RGSimpleSettings.shared.hideChatListSeparators
+        self.separatorBaseIsHidden = hidden
+        self.separatorNode.isHidden = hidden
+        self.updateSideListSeparatorVisibility()
+    }
 
     // MARK: Regram — preserve the row's size, selection and reveal controls while changing its name.
     func rgRefreshGroupRemark(_ change: RGGroupRemarkChange) {
         guard let item = self.item, item.context.account.peerId.toInt64() == change.accountId,
-              case let .peer(data) = item.content, data.peer.peerId.toInt64() == change.peerId,
               let params = self.layoutParams else { return }
+        let matches: Bool
+        switch item.content {
+        case let .peer(data):
+            matches = data.peer.peerId.toInt64() == change.peerId || data.peer.chatOrMonoforumMainPeer?.id.toInt64() == change.peerId
+        case let .groupReference(groupData):
+            matches = groupData.peers.contains { $0.peer.chatMainPeer?.id.toInt64() == change.peerId }
+        case .loading:
+            matches = false
+        }
+        guard matches else { return }
         let (_, apply) = self.asyncLayout()(params.0, params.6, params.1, params.2, params.3, params.4, params.5)
         apply(false, false)
     }
@@ -2927,6 +2941,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             // The side list's "All Messages" row names the sub-chat its latest message is in, inline.
+            // MARK: Regram — never let compact/1-line inline author prefixes shadow active drafts.
+            let rgHasAnyDraft = mediaDraftContentType != nil || draftState != nil
             if case let .peer(peerData) = item.content, peerData.isSideListAllThreadsItem, let message = messages.last, let threadId = message.threadId {
                 let threadPeerId = EnginePeer.Id(threadId)
                 if threadPeerId == item.context.account.peerId {
@@ -2934,7 +2950,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 } else if let threadPeer = message.peers[threadPeerId] {
                     inlineAuthorPrefix = EnginePeer(threadPeer).compactDisplayTitle
                 }
-            } else if useInlineAuthorPrefix {
+            } else if useInlineAuthorPrefix && !rgHasAnyDraft {
                 if case let .user(author) = messages.last?.author {
                     if author.id == item.context.account.peerId {
                         inlineAuthorPrefix = item.presentationData.strings.DialogList_You
@@ -3096,21 +3112,29 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 
                     if inlineAuthorPrefix == nil, let mediaDraftContentType {
                         hasDraft = true
-                        authorAttributedString = NSAttributedString(string: item.presentationData.strings.DialogList_Draft, font: textFont, textColor: theme.messageDraftTextColor)
-                        
+                        let mediaText: String
                         switch mediaDraftContentType {
                         case .audio:
-                            attributedText = NSAttributedString(string: item.presentationData.strings.Message_Audio, font: textFont, textColor: theme.messageTextColor)
+                            mediaText = item.presentationData.strings.Message_Audio
                         case .video:
-                            attributedText = NSAttributedString(string: item.presentationData.strings.Message_VideoMessage, font: textFont, textColor: theme.messageTextColor)
+                            mediaText = item.presentationData.strings.Message_VideoMessage
                         }
-                        accessibilityDraftText = "\(item.presentationData.strings.DialogList_Draft)\n\(attributedText.string)"
+                        if !itemTags.isEmpty || rgCompactChatList || rgCompactMessagePreview {
+                            let attributedTextWithDraft = NSMutableAttributedString()
+                            attributedTextWithDraft.append(NSAttributedString(string: item.presentationData.strings.DialogList_Draft + ": ", font: textFont, textColor: theme.messageDraftTextColor))
+                            attributedTextWithDraft.append(NSAttributedString(string: mediaText, font: textFont, textColor: theme.messageTextColor))
+                            attributedText = attributedTextWithDraft
+                        } else {
+                            authorAttributedString = NSAttributedString(string: item.presentationData.strings.DialogList_Draft, font: textFont, textColor: theme.messageDraftTextColor)
+                            attributedText = NSAttributedString(string: mediaText, font: textFont, textColor: theme.messageTextColor)
+                        }
+                        accessibilityDraftText = "\(item.presentationData.strings.DialogList_Draft)\n\(mediaText)"
                     } else if inlineAuthorPrefix == nil, let draftState = draftState {
                         hasDraft = true
                         accessibilityDraftText = "\(item.presentationData.strings.DialogList_Draft)\n\(draftState.text)"
                         let draftText = stringWithAppliedEntities(draftState.text, entities: draftState.entities, baseColor: theme.messageTextColor, linkColor: theme.messageTextColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, message: nil)
                         
-                        if !itemTags.isEmpty {
+                        if !itemTags.isEmpty || rgCompactChatList || rgCompactMessagePreview {
                             let tempAttributedText = foldLineBreaks(draftText)
                             let attributedTextWithDraft = NSMutableAttributedString()
                             attributedTextWithDraft.append(NSAttributedString(string: item.presentationData.strings.DialogList_Draft + ": ", font: textFont, textColor: theme.messageDraftTextColor))
@@ -3503,7 +3527,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     var isFirst = true
                     for peer in peers {
                         if let chatMainPeer = peer.peer.chatMainPeer {
-                            let peerTitle = chatMainPeer.compactDisplayTitle
+                            // MARK: Regram — reflect custom group/channel remarks in Archive preview titles.
+                            let peerTitle = RGGroupRemarks.shared.remark(accountId: item.context.account.peerId.toInt64(), peerId: chatMainPeer.id.toInt64()) ?? chatMainPeer.compactDisplayTitle
                             if !peerTitle.isEmpty {
                                 if isFirst {
                                     isFirst = false
@@ -4997,11 +5022,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     // MARK: Regram
                     let sizeFactor = item.presentationData.fontSize.itemListBaseFontSize / 17.0
                     let rgCompactMessagePreviewBadgeOffset = RGCompactMessagePreviewLayout.badgeOffset(sizeFactor: sizeFactor, compactMessagePreview: rgCompactMessagePreview, compactChatList: rgCompactChatList)
+                    let rgCompactChatListBadgeOffset: CGFloat = rgCompactChatList ? floorToScreenPixels(13.0 * min(1.0, sizeFactor)) : 0.0
 
                     let rightAccessoryVerticalOffset: CGFloat = floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
                     var nextBadgeX: CGFloat = contentRect.maxX
                     if let _ = currentBadgeBackgroundImage {
-                        let badgeFrame = CGRect(x: nextBadgeX - badgeLayout.width, y: contentRect.maxY - badgeLayout.height + rightAccessoryVerticalOffset + (rgCompactChatList ? 13.0 / sizeFactor : 0.0) - rgCompactMessagePreviewBadgeOffset, width: badgeLayout.width, height: badgeLayout.height)
+                        let badgeY = min(itemHeight - badgeLayout.height - 4.0, contentRect.maxY - badgeLayout.height + rightAccessoryVerticalOffset + rgCompactChatListBadgeOffset - rgCompactMessagePreviewBadgeOffset)
+                        let badgeFrame = CGRect(x: nextBadgeX - badgeLayout.width, y: badgeY, width: badgeLayout.width, height: badgeLayout.height)
                         
                         transition.updateFrame(node: strongSelf.badgeNode, frame: badgeFrame)
                         nextBadgeX -= badgeLayout.width + 6.0
@@ -5012,7 +5039,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                     }
                     if currentMentionBadgeImage != nil || currentBadgeBackgroundImage != nil {
-                        let badgeFrame = CGRect(x: nextBadgeX - mentionBadgeLayout.width, y: contentRect.maxY - mentionBadgeLayout.height + rightAccessoryVerticalOffset + (rgCompactChatList ? 13.0 / sizeFactor : 0.0) - rgCompactMessagePreviewBadgeOffset, width: mentionBadgeLayout.width, height: mentionBadgeLayout.height)
+                        let mentionBadgeY = min(itemHeight - mentionBadgeLayout.height - 4.0, contentRect.maxY - mentionBadgeLayout.height + rightAccessoryVerticalOffset + rgCompactChatListBadgeOffset - rgCompactMessagePreviewBadgeOffset)
+                        let badgeFrame = CGRect(x: nextBadgeX - mentionBadgeLayout.width, y: mentionBadgeY, width: mentionBadgeLayout.width, height: mentionBadgeLayout.height)
                         
                         transition.updateFrame(node: strongSelf.mentionBadgeNode, frame: badgeFrame)
                         nextBadgeX -= mentionBadgeLayout.width + 6.0
@@ -5028,7 +5056,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         strongSelf.pinnedIconNode.isHidden = false
                         
                         let pinnedIconSize = currentPinnedIconImage.size
-                        let pinnedIconFrame = CGRect(x: nextBadgeX - pinnedIconSize.width, y: contentRect.maxY - pinnedIconSize.height + rightAccessoryVerticalOffset + (rgCompactChatList ? 13.0 / sizeFactor : 0.0) - rgCompactMessagePreviewBadgeOffset, width: pinnedIconSize.width, height: pinnedIconSize.height)
+                        let pinnedIconY = min(itemHeight - pinnedIconSize.height - 4.0, contentRect.maxY - pinnedIconSize.height + rightAccessoryVerticalOffset + rgCompactChatListBadgeOffset - rgCompactMessagePreviewBadgeOffset)
+                        let pinnedIconFrame = CGRect(x: nextBadgeX - pinnedIconSize.width, y: pinnedIconY, width: pinnedIconSize.width, height: pinnedIconSize.height)
                         
                         strongSelf.pinnedIconNode.frame = pinnedIconFrame
                         nextBadgeX -= pinnedIconSize.width + 6.0
@@ -5808,10 +5837,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     if last && item.interaction.isSideListMode {
                         // The side list ends without a closing separator.
-                        strongSelf.separatorNode.isHidden = true
+                        strongSelf.rgLayoutHidesSeparator = true
                     }
-                    strongSelf.separatorBaseIsHidden = strongSelf.separatorNode.isHidden
-                    strongSelf.updateSideListSeparatorVisibility()
+                    strongSelf.rgRefreshSeparatorVisibility()
                     
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight)))
                     let backgroundColor: UIColor

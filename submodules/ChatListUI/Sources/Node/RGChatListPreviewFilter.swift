@@ -1,4 +1,5 @@
 import Foundation
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import AccountContext
@@ -27,6 +28,7 @@ final class RGChatListPreviewSubstitution {
     private struct CacheEntry {
         /// The top message the lookup was performed for; a new top message invalidates the entry.
         let topMessageId: EngineMessage.Id
+        let filterGeneration: Int
         let replacement: EngineMessage?
     }
 
@@ -61,59 +63,76 @@ final class RGChatListPreviewSubstitution {
         // left alone: their rows share one peer, and both the cache and the lookup are per peer.
         var hiddenPreviewItems: [(peerId: EnginePeer.Id, topMessage: EngineMessage)] = []
         var visibleTopMessages: [EnginePeer.Id: EngineMessage] = [:]
+        var visiblePeerIds = Set<EnginePeer.Id>()
         for item in update.list.items {
             guard case let .chatList(peerId) = item.id, let topMessage = item.messages.first else {
                 continue
             }
+            visiblePeerIds.insert(peerId)
             if item.messages.allSatisfy({ filter.shouldHide(message: $0) }) {
                 hiddenPreviewItems.append((peerId, topMessage))
             } else {
                 visibleTopMessages[peerId] = topMessage
             }
         }
-        if !visibleTopMessages.isEmpty {
-            let _ = self.lastVisibleTopMessages.modify { current in
-                var current = current
-                for (peerId, message) in visibleTopMessages {
-                    current[peerId] = message
-                }
-                return current
+        // Prune stale peer entries to keep memory bounded across long scrolling sessions.
+        let _ = self.lastVisibleTopMessages.modify { current in
+            var updated = current.count > 256 ? current.filter { visiblePeerIds.contains($0.key) } : current
+            for (peerId, message) in visibleTopMessages {
+                updated[peerId] = message
             }
+            return updated
+        }
+        let cached = self.cache.modify { current in
+            var updated = current.filter { peerId, entry in
+                entry.filterGeneration == filter.generation && (current.count <= 256 || visiblePeerIds.contains(peerId))
+            }
+            if updated.count != current.count {
+                return updated
+            }
+            return current
         }
         if hiddenPreviewItems.isEmpty {
             return .single(update)
         }
 
-        let cached = self.cache.with { $0 }
-        let missing = hiddenPreviewItems.filter { cached[$0.peerId]?.topMessageId != $0.topMessage.id }
+        let missing = hiddenPreviewItems.filter {
+            guard let entry = cached[$0.peerId] else { return true }
+            return entry.topMessageId != $0.topMessage.id || entry.filterGeneration != filter.generation
+        }
 
         if missing.isEmpty {
             return .single(self.substituted(update: update, filter: filter, cache: cached))
         }
 
-        // Stand-ins for the rows still waiting on a lookup; see `lastVisibleTopMessages`.
+        // Stand-ins for the rows still waiting on a lookup; re-verify against current rules.
         let lastVisible = self.lastVisibleTopMessages.with { $0 }
         var provisional: [EnginePeer.Id: CacheEntry] = [:]
         for item in missing {
-            if let message = lastVisible[item.peerId], message.index < item.topMessage.index {
-                provisional[item.peerId] = CacheEntry(topMessageId: item.topMessage.id, replacement: message)
+            if let message = lastVisible[item.peerId], message.index < item.topMessage.index, !filter.shouldHide(message: message) {
+                provisional[item.peerId] = CacheEntry(topMessageId: item.topMessage.id, filterGeneration: filter.generation, replacement: message)
             }
         }
         func withProvisional(_ cache: [EnginePeer.Id: CacheEntry]) -> [EnginePeer.Id: CacheEntry] {
             var result = cache
-            for (peerId, entry) in provisional where result[peerId]?.topMessageId != entry.topMessageId {
-                result[peerId] = entry
+            for (peerId, entry) in provisional {
+                if result[peerId]?.topMessageId != entry.topMessageId || result[peerId]?.filterGeneration != entry.filterGeneration {
+                    result[peerId] = entry
+                }
             }
             return result
         }
 
-        let peerIdsToLoad = Array(missing.prefix(rgPreviewLookupBatchLimit).map { $0.peerId })
         let topMessageIds = Dictionary(hiddenPreviewItems.map { ($0.peerId, $0.topMessage.id) }, uniquingKeysWith: { first, _ in first })
+        let allMissingPeerIds = missing.map(\.peerId)
 
-        // The un-looked-up update goes out first: rendering the list must never wait on Postbox.
-        return .single(self.substituted(update: update, filter: filter, cache: withProvisional(cached)))
-        |> then(
-            self.context.engine.messages.locallyStoredRecentMessages(peerIds: peerIdsToLoad, limit: rgPreviewLookbackLimit)
+        func fetchRemaining(from startIndex: Int) -> Signal<ChatListNodeViewUpdate, NoError> {
+            guard startIndex < allMissingPeerIds.count else {
+                return .complete()
+            }
+            let endIndex = min(allMissingPeerIds.count, startIndex + rgPreviewLookupBatchLimit)
+            let batchPeerIds = Array(allMissingPeerIds[startIndex ..< endIndex])
+            let step = self.context.engine.messages.locallyStoredRecentMessages(peerIds: batchPeerIds, limit: rgPreviewLookbackLimit)
             |> deliverOn(self.queue)
             |> map { [weak self] recentMessages -> ChatListNodeViewUpdate in
                 guard let self else {
@@ -121,19 +140,28 @@ final class RGChatListPreviewSubstitution {
                 }
                 let updatedCache = self.cache.modify { current in
                     var current = current
-                    for peerId in peerIdsToLoad {
+                    for peerId in batchPeerIds {
                         guard let topMessageId = topMessageIds[peerId] else {
                             continue
                         }
                         let replacement = (recentMessages[peerId] ?? []).first(where: { !filter.shouldHide(message: $0) })
-                        current[peerId] = CacheEntry(topMessageId: topMessageId, replacement: replacement)
+                        current[peerId] = CacheEntry(topMessageId: topMessageId, filterGeneration: filter.generation, replacement: replacement)
                     }
                     return current
                 }
-                self.markReadIfOnlyHiddenUnread(update: update, peerIds: Set(peerIdsToLoad), recentMessages: recentMessages, filter: filter)
+                self.markReadIfOnlyHiddenUnread(update: update, peerIds: Set(batchPeerIds), recentMessages: recentMessages, filter: filter)
                 return self.substituted(update: update, filter: filter, cache: withProvisional(updatedCache))
             }
-        )
+            if endIndex < allMissingPeerIds.count {
+                return step |> then(fetchRemaining(from: endIndex))
+            } else {
+                return step
+            }
+        }
+
+        // The un-looked-up update goes out first: rendering the list must never wait on Postbox.
+        return .single(self.substituted(update: update, filter: filter, cache: withProvisional(cached)))
+        |> then(fetchRemaining(from: 0))
     }
 
     /// Marks a conversation read when every one of its unread messages is hidden. Otherwise a hidden
@@ -153,19 +181,48 @@ final class RGChatListPreviewSubstitution {
                 continue
             }
             let unreadCount = Int(readCounters.count)
-            let incoming = (recentMessages[peerId] ?? []).filter { $0.flags.contains(.Incoming) }
+            let messages = recentMessages[peerId] ?? []
+            guard messages.first?.id == topMessage.id else {
+                continue
+            }
+            let incoming = messages.filter { $0.flags.contains(.Incoming) }
             guard incoming.count >= unreadCount, incoming.prefix(unreadCount).allSatisfy({ filter.shouldHide(message: $0) }) else {
                 continue
             }
-            var isNew = false
-            let _ = self.markedReadTopMessageIds.modify { current in
-                var current = current
-                isNew = current.insert(topMessage.id).inserted
-                return current
+            let oldestUnread = incoming[unreadCount - 1]
+            let alreadyMarked = self.markedReadTopMessageIds.with { $0.contains(topMessage.id) }
+            guard !alreadyMarked else {
+                continue
             }
-            if isNew {
-                let _ = self.context.engine.messages.applyMaxReadIndexInteractively(index: topMessage.index).startStandalone()
+            // Verify there is no storage hole between the read marker / oldest checked unread and topMessage.
+            let _ = (self.context.account.postbox.transaction { transaction -> Bool in
+                let holes = transaction.getHoles(peerId: peerId, namespace: topMessage.id.namespace)
+                let topId = Int(topMessage.id.id)
+                var lowerBound = Int(oldestUnread.id.id)
+                if let readState = transaction.getCombinedPeerReadState(peerId),
+                   let namespaceState = readState.states.first(where: { $0.0 == topMessage.id.namespace }),
+                   case let .idBased(maxIncomingReadId, _, _, _, _) = namespaceState.1, maxIncomingReadId > 0 {
+                    lowerBound = min(lowerBound, Int(maxIncomingReadId))
+                }
+                if lowerBound <= topId && holes.intersects(integersIn: lowerBound ... topId) {
+                    return false
+                }
+                return true
             }
+            |> mapToSignal { [weak self] canMarkRead -> Signal<Void, NoError> in
+                guard let self, canMarkRead else { return .complete() }
+                var isNew = false
+                let _ = self.markedReadTopMessageIds.modify { current in
+                    var current = current
+                    if current.count > 512 {
+                        current.removeAll(keepingCapacity: true)
+                    }
+                    isNew = current.insert(topMessage.id).inserted
+                    return current
+                }
+                guard isNew else { return .complete() }
+                return self.context.engine.messages.applyMaxReadIndexInteractively(index: topMessage.index)
+            }).startStandalone()
         }
     }
 
@@ -191,8 +248,8 @@ final class RGChatListPreviewSubstitution {
             guard case let .chatList(peerId) = item.id, let topMessage = item.messages.first, item.messages.allSatisfy({ filter.shouldHide(message: $0) }) else {
                 continue
             }
-            // Without a completed lookup the row keeps its original preview rather than blanking.
-            guard let entry = cache[peerId], entry.topMessageId == topMessage.id else {
+            // Without a completed lookup matching this filter generation the row keeps its original preview rather than blanking.
+            guard let entry = cache[peerId], entry.topMessageId == topMessage.id, entry.filterGeneration == filter.generation else {
                 continue
             }
             didSubstitute = true
@@ -205,7 +262,11 @@ final class RGChatListPreviewSubstitution {
             if let replacement = entry.replacement, case let .chatList(chatListIndex) = item.index, chatListIndex.pinningIndex == nil, chatListIndex.messageIndex == topMessage.index {
                 var messageIndex = replacement.index
                 if let pagingFloor, messageIndex < pagingFloor {
-                    messageIndex = EngineMessage.Index(id: messageIndex.id, timestamp: pagingFloor.timestamp)
+                    let clampedTimestamp = (messageIndex.id < pagingFloor.id && pagingFloor.timestamp < Int32.max) ? (pagingFloor.timestamp + 1) : pagingFloor.timestamp
+                    messageIndex = EngineMessage.Index(id: messageIndex.id, timestamp: clampedTimestamp)
+                    if messageIndex < pagingFloor {
+                        messageIndex = pagingFloor
+                    }
                 }
                 itemIndex = .chatList(EngineChatList.Item.Index.ChatList(pinningIndex: nil, messageIndex: messageIndex))
                 didReindex = true
