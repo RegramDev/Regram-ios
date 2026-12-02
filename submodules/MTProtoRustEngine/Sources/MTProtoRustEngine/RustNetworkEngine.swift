@@ -87,6 +87,15 @@ public struct RustNetworkEngineFactory: NetworkEngineFactory {
             rustEngineImportantLog("[MTProtoRust] declined: datacenter address overrides are not supported")
             return nil
         }
+        // MARK: Regram — decline Rust engine when Reza custom network policy is active so MtProtoKit
+        // enforces Custom DoH, System DNS, IPv4/IPv6 preferences, and backup address opt-out.
+        if apiEnvironment.rgUseSystemDNS
+            || !(apiEnvironment.rgDoHEndpoint?.isEmpty ?? true)
+            || apiEnvironment.rgIPVersionPreference != 0
+            || apiEnvironment.rgDisableBackupAddressDiscovery {
+            rustEngineImportantLog("[MTProtoRust] declined: Reza network policy requires MtProtoKit")
+            return nil
+        }
         guard let runtime = RustEngineRuntime.shared else {
             rustEngineImportantLog("[MTProtoRust] declined: engine is unavailable")
             return nil

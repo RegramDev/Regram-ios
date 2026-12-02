@@ -15,6 +15,8 @@ import TooltipUI
 import ChatListUI
 import ChatTitleView
 import AvatarNode
+import RGLocalGifts // MARK: Regram
+import RGSimpleSettings // MARK: Regram
 
 /// The header's per-location state (design section 4: `ChatListLocationContext` rewritten for v2, from the same
 /// signals): the title with the network status, proxy, lock and emoji status; the buttons (Edit/Done, Compose, the story
@@ -40,18 +42,45 @@ final class ChatListV2HeaderModel {
     private(set) var chatTitleComponent: ChatTitleComponent?
     var leftButton: NavigationBarComponent.Button?
     var rightButton: NavigationBarComponent.Button?
+    private var rgSettingsEditing = false // MARK: Regram
+    private var rgSettingsReordering = false
+    // MARK: Regram — expose Settings gear button (and account switcher long-press) when the bottom tab bar is hidden.
+    var settingsButton: NavigationBarComponent.Button? {
+        let isRoot: Bool
+        if case .chatList(.root) = self.location { isRoot = true } else { isRoot = false }
+        guard RGHiddenTabBarPolicy.showSettings(isTabBarVisible: RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible, isRootChatList: isRoot, editing: self.rgSettingsEditing, reordering: self.rgSettingsReordering) else {
+            return nil
+        }
+        let title = self.context.sharedContext.currentPresentationData.with { $0 }.strings.Settings_Title
+        let image = UIImage(systemName: "gearshape", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)) ?? UIImage()
+        return NavigationBarComponent.Button(
+            id: "rgSettings",
+            content: .image(image.withRenderingMode(.alwaysTemplate)),
+            overflow: NavigationBarComponent.OverflowInfo(title: title, iconName: nil, priority: nil, image: image),
+            action: { [weak self] _ in
+                self?.screen?.rgSettingsPressed()
+            },
+            contextAction: { [weak self] sourceView, gesture in
+                guard let self, let root = self.context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface else { return }
+                root.accountSettingsController?.tabBarItemContextActionRawUIView(sourceView: sourceView, gesture: gesture)
+            }
+        )
+    }
     var proxyButton: NavigationBarComponent.Button?
     var storyButton: NavigationBarComponent.Button?
     private(set) var toolbar: Toolbar?
 
     var rightButtons: [NavigationBarComponent.Button] {
         var result: [NavigationBarComponent.Button] = []
+        if let settingsButton = self.settingsButton {
+            result.append(settingsButton)
+        }
         if let rightButton = self.rightButton {
             result.append(rightButton)
         }
         // No story button on Mac Catalyst, as on the old screen (`ChatListLocationContext.rightButtons`).
         #if !targetEnvironment(macCatalyst)
-        if let storyButton = self.storyButton {
+        if let storyButton = self.storyButton, !RGSimpleSettings.shared.hideStories, !RGSimpleSettings.shared.hideTopStories {
             result.append(storyButton)
         }
         #endif
@@ -98,8 +127,14 @@ final class ChatListV2HeaderModel {
         let peerStatus: Signal<NetworkStatusTitle.Status?, NoError>
         switch location {
         case .chatList(.root):
-            peerStatus = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
-            |> map { peer -> NetworkStatusTitle.Status? in
+            // MARK: Regram — follow local gift appearance and local Premium status changes in ChatList v2 header too.
+            peerStatus = combineLatest(
+                context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+                rgLocalAppearanceState(context: context),
+                rgLocalPremiumStateSignal()
+            )
+            |> map { remotePeer, localState, _ -> NetworkStatusTitle.Status? in
+                let peer = remotePeer.map { rgLocalAppearancePeer(context: context, peer: $0, localState: localState) }
                 guard case let .user(user) = peer else {
                     return nil
                 }
@@ -697,6 +732,8 @@ final class ChatListV2HeaderModel {
             }
         } else {
             var isRoot = false
+            self.rgSettingsEditing = stateAndFilterId.state.editing
+            self.rgSettingsReordering = isReorderingTabs
             if case .chatList(.root) = self.location {
                 isRoot = true
                 

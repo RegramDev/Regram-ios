@@ -7,6 +7,7 @@ import TelegramCore
 import TelegramPresentationData
 import AccountContext
 import RGSimpleSettings // MARK: Regram
+import RGStrings // MARK: Regram
 import ChatListUI
 import ChatListFilterTabContainerNode
 import HorizontalTabsComponent
@@ -44,9 +45,10 @@ extension ChatListV2Screen {
         return (combineLatest(queue: .mainQueue(),
             filterItems,
             self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId)),
-            self.context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false))
+            self.context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false)),
+            rgLocalPremiumStateSignal() // MARK: Regram
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] countAndFilterItems, accountPeer, limits in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] countAndFilterItems, accountPeer, limits, _ in
             guard let self else {
                 return
             }
@@ -69,6 +71,7 @@ extension ChatListV2Screen {
             var tabEntries: [ChatListFilterTabEntry] = []
             var items: [ChatListV2FolderId] = []
             var filters: [Int32: ChatListFilter] = [:]
+            var folderIcons: [ChatListFilterTabEntryId: String] = [:]
             for (filter, unreadCount, hasUnmutedUnread) in effectiveFilterItems {
                 switch filter {
                 case .allChats:
@@ -78,14 +81,18 @@ extension ChatListV2Screen {
                         tabEntries.append(.all(unreadCount: 0))
                     }
                     items.append(.all)
-                case let .filter(id, title, _, _):
+                case let .filter(id, title, emoticon, _):
                     tabEntries.append(.filter(id: id, text: title, unread: ChatListFilterTabEntryUnreadCount(value: unreadCount, hasUnmuted: hasUnmutedUnread)))
                     items.append(.filter(id))
                     filters[id] = filter
+                    if let emoticon, !emoticon.isEmpty {
+                        folderIcons[.filter(id)] = emoticon
+                    }
                 }
             }
+            self.rgFolderTabIcons = folderIcons
             let order = chatListV2FolderOrder(items: items, isPremium: isPremium, includeAllIfMissing: !hideAllChats || items.isEmpty) // MARK: Regram
-            let first: ChatListV2FolderId
+            var first: ChatListV2FolderId
             switch effectiveFilterItems.first?.0 ?? .allChats {
             case .allChats:
                 first = .all
@@ -94,6 +101,25 @@ extension ChatListV2Screen {
             }
             let previousOrder = self.shared.folders?.order ?? []
             let wasInitialized = self.shared.folders != nil
+            // MARK: Regram — honor startup folder mode (last / specific) on initial launch.
+            if !wasInitialized {
+                let accountId = accountPeerId.toInt64()
+                let startupFolderId: Int32?
+                switch RGSimpleSettings.shared.chatListStartupFolderModeValue {
+                case .telegramDefault:
+                    startupFolderId = nil
+                case .last:
+                    startupFolderId = RGSimpleSettings.shared.chatListStartupLastFolderId(accountPeerId: accountId)
+                case .specific:
+                    startupFolderId = RGSimpleSettings.shared.chatListStartupSpecificFolderId(accountPeerId: accountId)
+                }
+                if let startupFolderId {
+                    let candidate: ChatListV2FolderId = startupFolderId == -1 ? .all : .filter(startupFolderId)
+                    if order.contains(candidate) {
+                        first = candidate
+                    }
+                }
+            }
             let selected = chatListV2ResolvedFolderSelection(selected: wasInitialized ? self.shared.selectedFolder : nil, previousOrder: previousOrder, order: order, first: first)
             let selectionChanged = selected != self.shared.selectedFolder
             let filtersLimit = isPremium == false ? limits.maxFoldersCount : nil
@@ -258,6 +284,22 @@ extension ChatListV2Screen {
         }
         let isEditing = self.isReorderingFolders || (self.shared.currentPageData.interactionHost.currentState.editing && !self.didBeginSelectingChatsWhileEditing)
 
+        let rgDisplayMode = RGSimpleSettings.shared.chatListFolderTabDisplayModeValue
+        let rgIcons = self.rgFolderTabIcons
+        let rgHideUnread = RGSimpleSettings.shared.hideFolderUnreadCount
+        let rgMakeTabTitle: (String, [MessageTextEntity], Bool, String) -> HorizontalTabsComponent.Tab.Title = { text, entities, enableAnimations, icon in
+            switch rgDisplayMode {
+            case .text:
+                return HorizontalTabsComponent.Tab.Title(text: text, entities: entities, enableAnimations: enableAnimations)
+            case .icon:
+                return HorizontalTabsComponent.Tab.Title(text: icon, entities: [], enableAnimations: false)
+            case .iconAndText:
+                let prefix = "\(icon) "
+                let offset = prefix.utf16.count
+                let shifted = entities.map { MessageTextEntity(range: ($0.range.lowerBound + offset) ..< ($0.range.upperBound + offset), type: $0.type) }
+                return HorizontalTabsComponent.Tab.Title(text: prefix + text, entities: shifted, enableAnimations: enableAnimations)
+            }
+        }
         let tabs = AnyComponent(HorizontalTabsComponent(
             context: self.context,
             theme: presentationData.theme,
@@ -270,12 +312,18 @@ extension ChatListV2Screen {
                 switch entry {
                 case .all:
                     id = Int32.min
-                    title = HorizontalTabsComponent.Tab.Title(text: presentationData.strings.ChatList_Tabs_All, entities: [], enableAnimations: false)
+                    let allTitle = rgAllChatsTitle(
+                        shortTitle: presentationData.strings.ChatList_Tabs_All,
+                        longTitle: presentationData.strings.ChatList_Tabs_AllChats,
+                        useShortTitle: rgUseShortAllChatsTitle(true),
+                        languageCode: presentationData.strings.rgLanguageCode
+                    )
+                    title = rgMakeTabTitle(allTitle, [], false, rgIcons[entry.id] ?? "💬")
                     isMainTab = true
                 case let .filter(idValue, text, unread):
                     id = AnyHashable(idValue)
-                    title = HorizontalTabsComponent.Tab.Title(text: text.text, entities: text.entities, enableAnimations: text.enableAnimations)
-                    if unread.value != 0 {
+                    title = rgMakeTabTitle(text.text, text.entities, text.enableAnimations, rgIcons[entry.id] ?? "📁")
+                    if unread.value != 0 && !rgHideUnread {
                         badge = HorizontalTabsComponent.Tab.Badge(title: "\(unread.value)", isAccent: unread.hasUnmuted)
                         accessibilityValue = presentationData.strings.VoiceOver_Chat_UnreadMessages(Int32(clamping: unread.value))
                     }
@@ -313,7 +361,9 @@ extension ChatListV2Screen {
             },
             selectedTab: selectedTab,
             isEditing: isEditing,
-            liftWhileSwitching: !isTablet
+            layout: RGSimpleSettings.shared.chatListFolderTabsCompact ? .fit : .fill, // MARK: Regram
+            liftWhileSwitching: !isTablet,
+            showsRestingSelectionFill: true // MARK: Regram
         ))
         if self.isUnreadOnly {
             panels.insert(HeaderPanelContainerComponent.Panel(
@@ -516,6 +566,12 @@ extension ChatListV2Screen {
     /// "Show Unread" stays on across tabs, but ends on a folder that shows only unread chats by itself, or that has
     /// nothing unread (CLC:611-620).
     func folderBecameCurrent(_ id: ChatListV2FolderId) {
+        // MARK: Regram — remember last opened folder per account for startup folder mode.
+        let switchingToFilterId: Int32 = id.filterId ?? -1
+        let accountId = self.context.account.peerId.toInt64()
+        if RGSimpleSettings.shared.chatListStartupLastFolderId(accountPeerId: accountId) != switchingToFilterId {
+            RGSimpleSettings.shared.setChatListStartupLastFolderId(switchingToFilterId, accountPeerId: accountId)
+        }
         guard self.isUnreadOnly else {
             return
         }

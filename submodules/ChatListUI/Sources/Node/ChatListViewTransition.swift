@@ -99,8 +99,9 @@ func preparedChatListNodeViewTransition(from fromView: ChatListNodeView?, to toV
                 }
             }
             
-            let _ = options.insert(.AnimateAlpha)
+            // MARK: Regram — avoid alpha-fading rows on non-animated filter/projection updates.
             if !disableAnimations {
+                let _ = options.insert(.AnimateAlpha)
                 let _ = options.insert(.AnimateInsertion)
             }
         case .reload:

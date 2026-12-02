@@ -48,7 +48,6 @@ func rgBuildProfileRezaSections(
 
     let strings = presentationData.strings
     let lang = strings.rgLanguageCode
-    let baseLang = strings.baseLanguageCode
     let font = Font.regular(c.fontSize)
     var sections: [ProfileSectionStackView.Section] = []
     var tapActions: [String: (UIView) -> Void] = [:]
@@ -175,8 +174,9 @@ func rgBuildProfileRezaSections(
 
     if RGSimpleSettings.shared.showCreationDate, let channelCreationTimestamp = data.channelCreationTimestamp {
         let creationDateString = stringForDate(timestamp: channelCreationTimestamp, strings: strings)
-        let title = i18n("Chat.Created", lang, creationDateString)
-        infoRows.append(infoRow(id: "rg.created", label: "", value: title, onTap: { _ in
+        let rawTemplate = i18n("Chat.Created", lang, "")
+        let createdLabel = rawTemplate.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":：")))
+        infoRows.append(infoRow(id: "rg.created", label: createdLabel.isEmpty ? "Created" : createdLabel, value: creationDateString, onTap: { _ in
             copyToPasteboard(creationDateString)
         }))
     }
@@ -292,7 +292,7 @@ func rgBuildProfileRezaSections(
         var filterRows: [ProfileInfoCardView.Row] = []
         filterRows.append(switchRow(
             id: "rg.messageFilter",
-            title: "MessageFilter.PerChat.Title".i18n(baseLang),
+            title: "MessageFilter.PerChat.Title".i18n(lang),
             value: RGSimpleSettings.shared.isMessageFilterEnabled(forPeer: peerIdInt64),
             onToggle: { value in
                 RGSimpleSettings.shared.setMessageFilterEnabled(value, forPeer: peerIdInt64)
@@ -313,7 +313,7 @@ func rgBuildProfileRezaSections(
             let preferences = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
             filterRows.append(switchRow(
                 id: "rg.adFilter",
-                title: "AdSamples.PerChat.Title".i18n(baseLang),
+                title: "AdSamples.PerChat.Title".i18n(lang),
                 value: preferences.adFiltering != false,
                 onToggle: { value in
                     var updated = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
@@ -329,14 +329,14 @@ func rgBuildProfileRezaSections(
             filterRows.append(ProfileScreenComponent.disclosureRow(
                 id: recordsId,
                 icon: nil,
-                title: "AdSamples.PerChat.Records".i18n(baseLang),
+                title: "AdSamples.PerChat.Records".i18n(lang),
                 value: .none,
                 rowsContext: c,
                 contents: &contents
             ))
-            filterFooterText = "AdSamples.PerChat.Notice".i18n(baseLang)
+            filterFooterText = "AdSamples.PerChat.Notice".i18n(lang)
         } else {
-            filterFooterText = "MessageFilter.PerChat.Notice".i18n(baseLang)
+            filterFooterText = "MessageFilter.PerChat.Notice".i18n(lang)
         }
         sections.append(ProfileSectionStackView.Section(
             id: "rg.messageFilters",
@@ -348,7 +348,7 @@ func rgBuildProfileRezaSections(
         // Per-chat Anti-Revoke (always offered so users can individually disable even when global anti-revoke is ON).
         let antiRevokeRow = switchRow(
             id: "rg.antiRevoke",
-            title: "AntiRevoke.PerChat.Title".i18n(baseLang),
+            title: "AntiRevoke.PerChat.Title".i18n(lang),
             value: RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerIdInt64),
             onToggle: { value in
                 RGSimpleSettings.shared.setAntiRevokeEnabled(value, forPeer: peerIdInt64)
@@ -359,7 +359,7 @@ func rgBuildProfileRezaSections(
             id: "rg.antiRevoke",
             header: nil,
             rows: [antiRevokeRow],
-            footer: ProfileScreenComponent.botCommentText(antiRevokeFooterKey.i18n(baseLang), rowsContext: c)
+            footer: ProfileScreenComponent.botCommentText(antiRevokeFooterKey.i18n(lang), rowsContext: c)
         ))
     }
 

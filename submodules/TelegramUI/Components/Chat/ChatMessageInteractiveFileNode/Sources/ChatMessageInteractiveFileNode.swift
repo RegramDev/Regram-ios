@@ -464,9 +464,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         }
 
         // MARK: Regram — Apple and external STT use client limits while preserving media boundaries.
-        let useCustomTranscription = RGTranscriptionService.isEnabled
+        // Leave SecretChat on Telegram's local tinyasr engine, and do not hijack back to cloud when switched to Default.
+        let useCustomTranscription = RGTranscriptionService.isEnabled && message.id.peerId.namespace != Namespaces.Peer.SecretChat
         let clientTranscription = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute
-        let useManagedTranscription = useCustomTranscription || (clientTranscription?.requestId != nil && (clientTranscription?.source == .local || clientTranscription?.source == .external))
+        let useManagedTranscription = useCustomTranscription || (!LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && clientTranscription?.requestId != nil && (clientTranscription?.source == .local || clientTranscription?.source == .external))
         if useManagedTranscription {
             guard message.id.namespace == Namespaces.Message.Cloud,
                   message.id.peerId.namespace != Namespaces.Peer.SecretChat,
@@ -509,7 +510,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 }
                 // Made the other way than the switch says now: made anew the new way (the guide of 2026-11-24, §8.3). Asked
                 // only when nothing starts anyway (the server's question shows Premium's tooltip).
-                if !shouldBeginTranscription, LocalMessageTranscription.makesAnew(EngineMessage(message), context: context, serverAllowed: self.serverTranscriptionAllowed()) {
+                if !shouldBeginTranscription, !useCustomTranscription, LocalMessageTranscription.makesAnew(EngineMessage(message), context: context, serverAllowed: self.serverTranscriptionAllowed()) {
                     shouldBeginTranscription = true
                 }
             } else {

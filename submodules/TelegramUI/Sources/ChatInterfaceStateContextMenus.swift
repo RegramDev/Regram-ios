@@ -1758,9 +1758,10 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
 
-        // MARK: Regram — raw copy-protection check ignoring local allowSavingProtectedContent override.
+        // MARK: Regram — raw copy-protection check ignoring local allowSavingProtectedContent override
+        // (includes 1-on-1 private chat copy protection via data.messageActions.isCopyProtected).
         let rgIsRawCopyProtected: (EngineRawMessage) -> Bool = { message in
-            if message.flags.contains(.CopyProtected) {
+            if data.messageActions.isCopyProtected || message.flags.contains(.CopyProtected) {
                 return true
             }
             if let peer = message.peers[message.id.peerId] {
@@ -1897,7 +1898,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         // MARK: Regram — 复读 / 无引用复读. Both send into *this* conversation, so both need send
         // permission here.
         if message.id.namespace == Namespaces.Message.Cloud, let peerId = chatPresentationInterfaceState.chatLocation.peerId {
-            let rgLang = chatPresentationInterfaceState.strings.baseLanguageCode
+            let rgLang = chatPresentationInterfaceState.strings.rgLanguageCode
             let rgCanSendHere = canSendMessagesToChat(chatPresentationInterfaceState)
             let rgThreadId = chatPresentationInterfaceState.chatLocation.threadId
             let scrollAfterRepeat: () -> Void = { [weak chatController = interfaceInteraction.chatController() as? ChatControllerImpl] in
@@ -1943,7 +1944,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 })))
             }
             // 无引用复读: the same content re-sent here as your own message.
-            if rgCanSendHere, rgCanRepeat {
+            if rgCanSendHere, rgCanRepeat, !isCopyProtected {
                 rgCollect(.repeatCopy, .action(ContextMenuActionItem(text: "Repeat.Plain".i18n(rgLang), icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AddCircle"), color: theme.contextMenu.primaryColor)
                 }, action: { controller, dismiss in

@@ -34,7 +34,9 @@ let DEVICE_MODELS_WITH_APP_BADGE_SUPPORT: [DeviceModel] = [
     .iPhone17,
     .iPhone17Pro,
     .iPhone17ProMax,
-    .iPhoneAir/*,
+    .iPhoneAir,
+    .iPhone18Pro,
+    .iPhone18ProMax/*,
     .iPhone17e*/
 ]
 
@@ -60,9 +62,9 @@ extension DeviceMetrics {
                 defaultOffset = 18.0
             case .iPhone14ProMax, .iPhone15Plus, .iPhone15ProMax, .iPhone16Plus:
                 defaultOffset = 19.0
-            case .iPhone16Pro, .iPhone17, .iPhone17Pro:
+            case .iPhone16Pro, .iPhone17, .iPhone17Pro, .iPhone18Pro:
                 defaultOffset = 21.0
-            case .iPhone16ProMax, .iPhone17ProMax, .iPhoneAir:
+            case .iPhone16ProMax, .iPhone17ProMax, .iPhoneAir, .iPhone18ProMax:
                 defaultOffset = 22.0
             default:
                 defaultOffset = 0.0 // Any device in 2025+ should be like iPhone 14 Pro or better

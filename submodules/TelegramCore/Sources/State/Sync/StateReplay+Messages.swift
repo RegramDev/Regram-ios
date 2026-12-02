@@ -351,9 +351,13 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ allIds: [MessageId]) {
-        // MARK: Regram
+        // MARK: Regram — retain stored Cloud messages under anti-revoke; let scheduled/quick-reply
+        // deletions and unstored Cloud IDs (which clear counters and record recent deletions) proceed.
         let ids = allIds.filter { id in
-            guard RGSimpleSettings.shared.isAntiRevokeActive, rgShouldRetainRevokedMessage(transaction: transaction, id: id) else { return true }
+            guard id.namespace == Namespaces.Message.Cloud,
+                  RGSimpleSettings.shared.isAntiRevokeActive,
+                  transaction.getMessage(id) != nil,
+                  rgShouldRetainRevokedMessage(transaction: transaction, id: id) else { return true }
             rgMarkMessageRevoked(transaction: transaction, id: id)
             return false
         }

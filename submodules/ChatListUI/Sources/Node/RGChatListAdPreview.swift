@@ -9,8 +9,15 @@ import RGAdFilter // MARK: Regram
 /// This stage changes display messages only. Ordering, drafts, unread state and the stored messages
 /// stay intact. It runs after legacy keyword substitution and never sends read receipts.
 final class RGChatListAdPreview {
+    private struct PreviewSignature: Equatable {
+        let id: EngineMessage.Id
+        let groupingKey: Int64?
+        let input: RGAdInput
+        let mediaIds: [String]
+    }
     private struct Recent {
         let top: [EngineMessage]
+        let topSignatures: [PreviewSignature]
         let messages: [EngineMessage]
         var count: Int
 
@@ -20,15 +27,30 @@ final class RGChatListAdPreview {
             while count > 0, count < messages.count, let key = messages[count - 1].groupingKey, messages[count].groupingKey == key { count += 1 }
         }
     }
+    private static func previewSignature(_ message: EngineMessage) -> PreviewSignature {
+        let raw = message._asMessage()
+        return PreviewSignature(
+            id: message.id,
+            groupingKey: message.groupingKey,
+            input: rgAdInput(raw),
+            mediaIds: raw.media.map { String(describing: $0.id) }
+        )
+    }
+    private static func previewSignatures(_ messages: [EngineMessage]) -> [PreviewSignature] {
+        return messages.map(previewSignature)
+    }
     private let context: AccountContext
     private let queue: Queue
     private let session: RGAdFilterSession
     private let scope = RGAdFilterSession.Scope.chatList(UUID())
     // Accessed on the view processing queue; raw originals allow corrections/settings to reproject.
     private var recent: [EnginePeer.Id: Recent] = [:]
-    // Normal albums whose siblings are already confirmed visible, tracked by top message IDs so they
-    // neither refetch nor consume the 128-chat recent cache cap.
+    // Normal albums whose siblings are already confirmed visible, tracked by top message IDs in a
+    // bounded cache so scrolling away and back neither refetches nor flashes blank.
     private var clearedAlbums: [EnginePeer.Id: [EngineMessage.Id]] = [:]
+    // Last confirmed visible message per peer, used as an immediate stand-in while a newly arrived
+    // hidden message fetches locally stored fallbacks from Postbox.
+    private var lastVisibleMessages: [EnginePeer.Id: EngineMessage] = [:]
 
     init(context: AccountContext, queue: Queue) {
         self.context = context; self.queue = queue; self.session = RGAdFilterSession.get(context)
@@ -42,6 +64,7 @@ final class RGChatListAdPreview {
         if !adEnabled && RGContentFilterState(accountPeerId: account).isEmpty {
             if !recent.isEmpty { recent.removeAll(keepingCapacity: false) }
             if !clearedAlbums.isEmpty { clearedAlbums.removeAll(keepingCapacity: false) }
+            if !lastVisibleMessages.isEmpty { lastVisibleMessages.removeAll(keepingCapacity: false) }
             return .single(update)
         }
         let items = update.list.items + update.list.additionalItems.map(\.item)
@@ -49,10 +72,15 @@ final class RGChatListAdPreview {
             if case let .chatList(peerId) = item.id { return peerId }; return nil
         })
         recent = recent.filter { visible.contains($0.key) }
-        clearedAlbums = clearedAlbums.filter { visible.contains($0.key) }
+        if clearedAlbums.count > 1024 {
+            clearedAlbums = clearedAlbums.filter { visible.contains($0.key) }
+        }
+        if lastVisibleMessages.count > 512 {
+            lastVisibleMessages = lastVisibleMessages.filter { visible.contains($0.key) }
+        }
         for item in items {
             if case let .chatList(peerId) = item.id {
-                if let cached = recent[peerId], cached.top != item.messages { recent.removeValue(forKey: peerId) }
+                if let cached = recent[peerId], cached.topSignatures != Self.previewSignatures(item.messages) { recent.removeValue(forKey: peerId) }
                 if let cleared = clearedAlbums[peerId], cleared != item.messages.map(\.id) { clearedAlbums.removeValue(forKey: peerId) }
             }
         }
@@ -81,7 +109,7 @@ final class RGChatListAdPreview {
         // is not held behind unrelated/offscreen top messages. Stop at the first normal row.
         for item in items {
             for message in item.messages { append(message) }
-            if case let .chatList(peerId) = item.id, let cached = recent[peerId], cached.top == item.messages {
+            if case let .chatList(peerId) = item.id, let cached = recent[peerId], cached.topSignatures == Self.previewSignatures(item.messages) {
                 for message in cached.messages.prefix(cached.count) { append(message) }
             }
         }
@@ -138,7 +166,7 @@ final class RGChatListAdPreview {
         let history = MetaDisposable()
         var request: RGAdWorkRequest?
         var requestedIds: [MessageId]?
-        var requestedVersions: [MessageId: UInt32] = [:]
+        var requestedSignatures: [MessageId: PreviewSignature] = [:]
         var generation = 0
         var preparing = false
         var fetching = false
@@ -179,7 +207,7 @@ final class RGChatListAdPreview {
             if adEnabled {
                 // MARK: Regram — resolve cached semantic verdicts and fast deterministic rules
                 // before the first preview frame renders to avoid raw -> trimmed flicker.
-                owner.session.prepareReadySync(messages, accountPeerId: account, scope: owner.scope)
+                owner.session.prepareReadySync(messages, accountPeerId: account, scope: owner.scope, budget: 0.015)
             }
             let hidden = adEnabled ? owner.session.hiddenMessageIds(in: messages, accountPeerId: account, scope: owner.scope) : []
             let missing = owner.nextMissing(sorted, adEnabled: adEnabled, hidden: hidden, keywords: keywords)
@@ -192,7 +220,7 @@ final class RGChatListAdPreview {
                     self.fetching = false
                     for (peerId, top) in missing {
                         guard let newest = top.map(\.index).max() else { continue }
-                        var cached = Recent(top: top, messages: (messages[peerId] ?? []).filter { $0.index <= newest }, count: 0)
+                        var cached = Recent(top: top, topSignatures: RGChatListAdPreview.previewSignatures(top), messages: (messages[peerId] ?? []).filter { $0.index <= newest }, count: 0)
                         cached.advance(); self.owner.recent[peerId] = cached
                     }
                     self.advance()
@@ -201,9 +229,9 @@ final class RGChatListAdPreview {
             if adEnabled {
                 messages = owner.sourceMessages(update, sortedItems: sorted)
                 let ids = messages.map(\.id)
-                let versions = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0.stableVersion) })
-                if !messages.isEmpty, (requestedIds != ids || requestedVersions != versions) {
-                    requestedIds = ids; requestedVersions = versions
+                let signatures = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, RGChatListAdPreview.previewSignature(EngineMessage($0))) })
+                if !messages.isEmpty, (requestedIds != ids || requestedSignatures != signatures) {
+                    requestedIds = ids; requestedSignatures = signatures
                     generation += 1
                     let current = generation
                     preparing = true
@@ -244,7 +272,7 @@ final class RGChatListAdPreview {
         func display(_ message: EngineMessage) -> EngineMessage {
             EngineMessage(session.display(message._asMessage(), accountPeerId: account, scope: scope))
         }
-        func isCaptionlessAdAlbumPending(_ item: EngineChatList.Item, peerId: EnginePeer.Id) -> Bool {
+        func isCaptionlessAdAlbumPending(_ item: EngineChatList.Item, peerId: EnginePeer.Id, signatures: [PreviewSignature]) -> Bool {
             guard adEnabled,
                   let groupingKey = item.messages.first?.groupingKey,
                   item.messages.allSatisfy({ $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0._asMessage().attributes.contains(where: { $0 is ReplyMarkupMessageAttribute }) }),
@@ -252,22 +280,45 @@ final class RGChatListAdPreview {
                 return false
             }
             if clearedAlbums[peerId] == item.messages.map(\.id) { return false }
-            guard let cached = recent[peerId], cached.top == item.messages else { return true }
-            let siblings = cached.messages.filter { $0.groupingKey == groupingKey }
-            return !siblings.allSatisfy { session.isPrepared($0._asMessage(), accountPeerId: account, scope: scope) }
+            // MARK: Regram — do not blank normal captionless albums before sibling lookup finishes;
+            // only hide once loaded siblings contain a caption that is hidden or still under review.
+            guard let cached = recent[peerId], cached.topSignatures == signatures else { return false }
+            let captionSiblings = cached.messages.filter {
+                $0.groupingKey == groupingKey && (!$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0._asMessage().attributes.contains(where: { $0 is ReplyMarkupMessageAttribute }))
+            }
+            guard !captionSiblings.isEmpty else { return false }
+            return captionSiblings.contains { hidden.contains($0.id) || !session.isPrepared($0._asMessage(), accountPeerId: account, scope: scope) }
         }
         func item(_ item: EngineChatList.Item) -> EngineChatList.Item {
             // Do not blank keyword-only rows that RGChatListPreviewSubstitution intentionally kept while loading;
             // only remove ad-hidden top messages here, and enforce both filters on fallback candidates.
             var messages: [EngineMessage]
-            if case let .chatList(peerId) = item.id, isCaptionlessAdAlbumPending(item, peerId: peerId) {
-                messages = []
+            let topSignatures: [PreviewSignature]
+            if case let .chatList(peerId) = item.id {
+                topSignatures = Self.previewSignatures(item.messages)
+                if isCaptionlessAdAlbumPending(item, peerId: peerId, signatures: topSignatures) {
+                    messages = []
+                } else {
+                    messages = item.messages.filter { !hidden.contains($0.id) }.map(display)
+                }
+                if messages.isEmpty, !item.messages.isEmpty {
+                    if let cached = recent[peerId], cached.topSignatures == topSignatures,
+                       let fallback = cached.messages.prefix(cached.count).first(where: { session.isPrepared($0._asMessage(), accountPeerId: account, scope: scope) && visibleFallback($0) }) {
+                        messages = [display(fallback)]
+                        lastVisibleMessages[peerId] = fallback
+                    } else if recent[peerId] == nil,
+                              let newestTop = item.messages.map(\.index).max(),
+                              let previousVisible = lastVisibleMessages[peerId],
+                              previousVisible.index < newestTop,
+                              session.isPrepared(previousVisible._asMessage(), accountPeerId: account, scope: scope),
+                              visibleFallback(previousVisible) {
+                        messages = [display(previousVisible)]
+                    }
+                } else if let firstVisible = item.messages.first(where: { !hidden.contains($0.id) && session.isPrepared($0._asMessage(), accountPeerId: account, scope: scope) && visibleFallback($0) }) {
+                    lastVisibleMessages[peerId] = firstVisible
+                }
             } else {
                 messages = item.messages.filter { !hidden.contains($0.id) }.map(display)
-            }
-            if case let .chatList(peerId) = item.id, messages.isEmpty, !item.messages.isEmpty, let cached = recent[peerId], cached.top == item.messages,
-               let fallback = cached.messages.prefix(cached.count).first(where: { session.isPrepared($0._asMessage(), accountPeerId: account, scope: scope) && visibleFallback($0) }) {
-                messages = [display(fallback)]
             }
             guard messages != item.messages else { return item }
             return EngineChatList.Item(

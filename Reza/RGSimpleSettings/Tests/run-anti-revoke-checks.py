@@ -24,7 +24,7 @@ while True:
     end = history.index('}', start) + 1
     prunings.append(history[start:end])
     offset = end
-assert len(prunings) == 2, 'Both regular and topic history reconciliation must apply sender exclusions'
+assert len(prunings) == 3, 'Regular, topic, and LeanSyncCore history reconciliation must apply sender exclusions'
 
 fixture = r'''
 import Foundation
@@ -33,8 +33,20 @@ struct PeerId: Hashable {
     var namespace: Int32 { value < 100 ? 0 : 1 }
     func toInt64() -> Int64 { value }
 }
-enum Namespaces { enum Peer { static let CloudUser: Int32 = 0; static let CloudChannel: Int32 = 1 } }
-struct MessageId: Hashable { let peerId: PeerId; let id: Int32 }
+enum Namespaces {
+    enum Peer { static let CloudUser: Int32 = 0; static let CloudChannel: Int32 = 1 }
+    enum Message { static let Cloud: Int32 = 0; static let ScheduledCloud: Int32 = 1 }
+}
+struct MessageId: Hashable {
+    let peerId: PeerId
+    let namespace: Int32
+    let id: Int32
+    init(peerId: PeerId, namespace: Int32 = Namespaces.Message.Cloud, id: Int32) {
+        self.peerId = peerId
+        self.namespace = namespace
+        self.id = id
+    }
+}
 class Peer {}
 final class TelegramUser: Peer {
     let botInfo: Int?
@@ -107,6 +119,10 @@ func reconcileTopic(transaction: Transaction, id: MessageId) {
     let postbox = Postbox()
     TOPIC_HISTORY
 }
+func reconcileSyncCore(transaction: Transaction, id: MessageId) {
+    let postbox = Postbox()
+    SYNC_CORE_HISTORY
+}
 func expect(_ value: @autoclosure () -> Bool, _ message: String) { precondition(value(), message) }
 @main enum Checks {
     static func main() {
@@ -146,10 +162,10 @@ func expect(_ value: @autoclosure () -> Bool, _ message: String) { precondition(
                         expect(tx.deleted.contains(id) == !retained, "Excluded messages must use normal deletion and resource cleanup")
                         expect(confirmed.marked.contains(id) == retained && confirmed.deleted.contains(id) == !retained, "Reset and history-confirmation deletions must apply the same retention policy")
                     }
-                    for reconcile in [reconcile, reconcileTopic] {
+                    for reconcile in [reconcile, reconcileTopic, reconcileSyncCore] {
                         let history = transaction()
                         for id in groupIds { reconcile(history, id) }
-                        expect(history.deleted.contains(groupBotId) == (!global && !scoped || ignoreBots), "Both history paths must delete excluded bot messages")
+                        expect(history.deleted.contains(groupBotId) == (!global && !scoped || ignoreBots), "All history paths must delete excluded bot messages")
                         expect(history.deleted.contains(groupHumanId) == (!global && !scoped), "Human messages must keep existing retention behavior")
                         expect(history.deleted.contains(unknownId) == (!global && !scoped), "Do not infer bot authors for anonymous messages")
                     }
@@ -162,8 +178,15 @@ func expect(_ value: @autoclosure () -> Bool, _ message: String) { precondition(
         expect(rgShouldRetainRevokedMessage(transaction: tx, id: inlineBotHumanId), "Inline bot attribution does not make a human sender a bot")
         expect(rgShouldRetainRevokedMessage(transaction: tx, id: MessageId(peerId: PeerId(value: 100), id: 999)), "Unknown senders preserve existing behavior")
         tx.messages[groupBotId] = Message(author: bot, attributes: [RGRevokedMessageAttribute()])
-        reconcile(transaction: tx, id: groupBotId); reconcileTopic(transaction: tx, id: groupBotId)
+        reconcile(transaction: tx, id: groupBotId); reconcileTopic(transaction: tx, id: groupBotId); reconcileSyncCore(transaction: tx, id: groupBotId)
         expect(!tx.deleted.contains(groupBotId), "The new exclusion must not silently purge existing revoked-message records")
+        let scheduledId = MessageId(peerId: PeerId(value: 100), namespace: Namespaces.Message.ScheduledCloud, id: 200)
+        let unstoredCloudId = MessageId(peerId: PeerId(value: 100), namespace: Namespaces.Message.Cloud, id: 201)
+        let edgeTx = transaction()
+        edgeTx.messages[scheduledId] = Message(author: human)
+        apply(.DeleteMessages([scheduledId, unstoredCloudId]), transaction: edgeTx)
+        expect(edgeTx.deleted.contains(scheduledId) && !edgeTx.marked.contains(scheduledId), "ScheduledCloud deletions must never be retained by anti-revoke")
+        expect(edgeTx.deleted.contains(unstoredCloudId) && !edgeTx.marked.contains(unstoredCloudId), "Unstored Cloud message IDs must proceed to normal deletion")
         settings.antiRevoke = true; settings.antiRevokeIgnoreBots = false; settings.disabledPeers = [1, 100]
         let excludedTx = transaction()
         apply(.DeleteMessagesWithGlobalIds([humanId.id, botId.id]), transaction: excludedTx)
@@ -171,10 +194,10 @@ func expect(_ value: @autoclosure () -> Bool, _ message: String) { precondition(
         expect(excludedTx.deleted.contains(humanId) && !excludedTx.marked.contains(humanId), "Per-chat disable overrides global anti-revoke for private chats")
         expect(excludedTx.deleted.contains(groupHumanId) && !excludedTx.marked.contains(groupHumanId), "Per-chat disable overrides global anti-revoke for groups")
         expect(excludedTx.marked.contains(botId) && !excludedTx.deleted.contains(botId), "Non-excluded chats still keep revoked messages under global anti-revoke")
-        print("Anti-revoke passed: all 8 scope/switch combinations, per-chat global exclusions, private/group updates, both history paths, missing authors, outgoing and inline-bot messages.")
+        print("Anti-revoke passed: all 8 scope/switch combinations, per-chat global exclusions, private/group updates, all 3 history paths, scheduled/unstored deletions, missing authors, outgoing and inline-bot messages.")
     }
 }
-'''.replace('POLICY', policy).replace('CONFIRMATIONS', confirmations).replace('DELETIONS', deletions).replace('TOPIC_HISTORY', prunings[1]).replace('HISTORY', prunings[0])
+'''.replace('POLICY', policy).replace('CONFIRMATIONS', confirmations).replace('DELETIONS', deletions).replace('SYNC_CORE_HISTORY', prunings[2]).replace('TOPIC_HISTORY', prunings[1]).replace('HISTORY', prunings[0])
 with tempfile.TemporaryDirectory(prefix='regram-anti-revoke-') as directory:
     folder = Path(directory)
     source = folder / 'Checks.swift'

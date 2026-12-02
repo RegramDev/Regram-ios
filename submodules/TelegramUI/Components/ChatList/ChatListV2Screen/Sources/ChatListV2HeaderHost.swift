@@ -18,6 +18,7 @@ import MotionBake
 import HeaderPanelContainerComponent
 import HorizontalTabsComponent
 import SearchUI
+import RGSimpleSettings // MARK: Regram
 
 /// The screen's header (design section 9): the reused `ChatListNavigationBar` with the root's content, driven from the
 /// list's reference offset (`applyScroll`, as `ChatListControllerNode.updateNavigationScrolling` drives it).
@@ -126,6 +127,13 @@ final class ChatListV2HeaderHost {
         default:
             storySubscriptions = self.storySubscriptions ?? EngineStorySubscriptions(accountItem: nil, items: [], hasMoreToken: nil)
         }
+        // MARK: Regram — honor bottomBarSettings.topSearchVisible on root chat list.
+        let topSearchEnabled: Bool
+        if case .chatList(.root) = self.model?.location {
+            topSearchEnabled = RGSimpleSettings.shared.bottomBarSettings.topSearchVisible
+        } else {
+            topSearchEnabled = true
+        }
         let headerComponent = AnyComponent(ChatListNavigationBar(
                 context: self.context,
                 theme: theme,
@@ -134,7 +142,7 @@ final class ChatListV2HeaderHost {
                 leftInset: environment.safeInsets.left,
                 rightInset: environment.safeInsets.right,
                 trailingButtonsInset: environment.navigationBarTrailingButtonsInset,
-                search: ChatListNavigationBar.Search(isEnabled: true),
+                search: ChatListNavigationBar.Search(isEnabled: topSearchEnabled),
                 activeSearch: self.activeSearch,
                 primaryContent: content,
                 secondaryContent: self.secondaryModel.flatMap { model in

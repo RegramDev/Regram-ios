@@ -273,8 +273,9 @@ enum SettingsRowBuilder {
 func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureShowCallsTab: Bool = false) -> SettingsFacts {
     var f = SettingsFacts()
     if case let .user(user) = data.peer {
-        // MARK: Regram — local Premium cannot grant server-side emoji status or profile colors.
-        f.isPremium = user.isPremium && !RGSimpleSettings.shared.localPremium
+        // MARK: Regram — expose emoji status for real or local Premium, and profile color for real Premium or Local Gifts.
+        f.isPremium = user.isPremium
+        f.showProfileColor = user.flags.contains(.isPremium) || rgLocalGiftsEnabled(context: context)
         f.hasEmojiStatus = user.emojiStatus != nil
     }
     f.hasPhoto = !(data.peer?.profileImageRepresentations.isEmpty ?? true)

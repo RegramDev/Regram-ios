@@ -7704,7 +7704,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             |> mapToSignal { value -> Signal<(PinnedHistory, TopMessage?, PinnedReferenceMessage?), NoError> in
                 return .single(value)
                 |> then(
-                    rgContentFiltersDidChange()
+                    rgContentFiltersDidChange(forAdScope: rgPinnedAdWork.scope)
                     |> map { _ -> (PinnedHistory, TopMessage?, PinnedReferenceMessage?) in
                         return value
                     }

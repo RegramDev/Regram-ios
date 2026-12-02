@@ -71,7 +71,17 @@ func setServerPinnedItemIds(transaction: Transaction, groupId: PeerGroupId, serv
         return
     }
     let stored = transaction.getPinnedItemIds(groupId: groupId)
-    let merged = mergedPinnedItemIds(base: queued.base, local: local ?? stored, server: server)
+    let merged: [PinnedItemId]
+    if let accountPeerId {
+        // MARK: Regram — slice base and local to the synchronized server prefix so local overflow
+        // pins promoted into the top N are never mistaken for server-side removals.
+        let limit = rgServerPinnedChatLimit(transaction: transaction, accountPeerId: accountPeerId, groupId: groupId)
+        let baseServer = rgSplitPinnedItemIds(queued.base, limit: limit).server
+        let localServer = rgSplitPinnedItemIds(local ?? stored, limit: limit).server
+        merged = mergedPinnedItemIds(base: baseServer, local: localServer, server: server)
+    } else {
+        merged = mergedPinnedItemIds(base: queued.base, local: local ?? stored, server: server)
+    }
     // A writer that passes `local` (the reset) has just changed the chat list, so the stored list is no guide: the merge
     // is always written.
     if local != nil || merged != stored {

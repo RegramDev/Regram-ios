@@ -118,6 +118,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     private var itemNodes: [ChatListFilterTabEntryId: ChatListContainerItemNode] = [:]
     private var pendingItemNode: (ChatListFilterTabEntryId, ChatListContainerItemNode, Disposable)?
+    private var rgPendingItemCompletions: [() -> Void] = [] // MARK: Regram
     private(set) var availableFilters: [ChatListContainerNodeFilter] = [.all] {
         didSet {
             self.availableFiltersPromise.set(self.availableFilters)
@@ -725,9 +726,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     /// moving right (`.rightCenter`) at the first folder and moving left (`.leftCenter`) at the last one. At the last
     /// folder a free account may switch to, with locked ones after it, the swipe left stays the pager's: it shows the
     /// folders limit.
-    // MARK: Regram — exclude hidden "All Chats" consistently across swipes, layout and preloading.
+    // MARK: Regram — exclude hidden "All Chats" consistently across swipes, layout and preloading (main chat list only; never in PeerSelectionController where controller == nil).
     var rgVisibleFilters: [ChatListContainerNodeFilter] {
-        guard RGSimpleSettings.shared.allChatsHidden && self.availableFilters.contains(where: { $0 != .all }) else {
+        guard self.controller != nil && RGSimpleSettings.shared.allChatsHidden && self.availableFilters.contains(where: { $0 != .all }) else {
             return self.availableFilters
         }
         let filtered = self.availableFilters.filter { $0 != .all }
@@ -1127,6 +1128,12 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         if id != self.selectedId, let index = visibleFilters.firstIndex(where: { $0.id == id }) {
             if let itemNode = self.itemNodes[id] {
                 guard let (layout, navigationBarHeight, visualNavigationHeight, originalNavigationHeight, cleanNavigationBarHeight, insets, isReorderingFilters, isEditing, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = self.validLayout else {
+                    // MARK: Regram — never swallow completion when switching before first layout.
+                    self.selectedId = id
+                    self.applyItemNodeAsCurrent(id: id, itemNode: itemNode)
+                    self.currentItemFilterUpdated?(self.currentItemFilter, self.transitionFraction, .immediate, false)
+                    self.pinnedHeaderDisplayFractionUpdated?(.immediate)
+                    completion?()
                     return
                 }
                 
@@ -1152,6 +1159,11 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 }, autoSetReady: !animated, isMainTab: index == 0)
                 self.applyUnreadOnly(itemNode: itemNode)
                 self.pendingItemNode?.2.dispose()
+                let supersededCompletions = self.rgPendingItemCompletions
+                self.rgPendingItemCompletions = completion.map { [$0] } ?? []
+                for superseded in supersededCompletions {
+                    superseded()
+                }
                 let disposable = MetaDisposable()
                 self.pendingItemNode = (id, itemNode, disposable)
                 
@@ -1170,6 +1182,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     
                     strongSelf.pendingItemNode?.2.dispose()
                     strongSelf.pendingItemNode = nil
+                    let pendingCompletions = strongSelf.rgPendingItemCompletions
+                    strongSelf.rgPendingItemCompletions.removeAll()
                     itemNode.listNode.tempTopInset = strongSelf.tempTopInset
                     itemNode.listNode.navigationScrollHeightTopInset = strongSelf.currentNavigationScrollHeight()
                     
@@ -1189,7 +1203,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                         strongSelf.currentItemFilterUpdated?(strongSelf.currentItemFilter, strongSelf.transitionFraction, .immediate, false)
                         strongSelf.pinnedHeaderDisplayFractionUpdated?(.immediate)
                         
-                        completion?()
+                        for pendingCompletion in pendingCompletions {
+                            pendingCompletion()
+                        }
                         return
                     }
                     
@@ -1249,7 +1265,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                         strongSelf.pinnedHeaderDisplayFractionUpdated?(transition)
                     }
                     
-                    completion?()
+                    for pendingCompletion in pendingCompletions {
+                        pendingCompletion()
+                    }
                 }))
                 
                 if let (layout, _, visualNavigationHeight, originalNavigationHeight, _, insets, _, _, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = self.validLayout {
@@ -1260,7 +1278,13 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     }
                     return
                 }
+            } else if let completion {
+                // MARK: Regram — queue completion if this filter is already in flight.
+                self.rgPendingItemCompletions.append(completion)
             }
+        } else {
+            // MARK: Regram — always invoke completion when already on target filter or filter id is absent.
+            completion?()
         }
     }
     

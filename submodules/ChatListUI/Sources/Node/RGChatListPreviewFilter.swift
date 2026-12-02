@@ -339,7 +339,7 @@ public final class RGChatListPreviewFilterPipeline {
         let queue = self.queue
         let previewSubstitution = self.previewSubstitution
         let adPreview = self.adPreview
-        return (Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange() |> deliverOn(queue)))
+        return (Signal<Void, NoError>.single(()) |> then(rgContentFilterSettingsDidChange() |> deliverOn(queue)))
         |> mapToSignal { _ -> Signal<ChatListNodeViewUpdate, NoError> in
             let value = first ? update : ChatListNodeViewUpdate(list: update.list, type: .Generic, scrollPosition: nil)
             first = false
@@ -357,5 +357,36 @@ public final class RGChatListPreviewFilterPipeline {
             self.apply(to: update)
         }
         |> rgDeduplicateChatListUpdates()
+    }
+
+    // MARK: Regram — expose raw Postbox indices alongside substituted display rows so ChatListV2
+    // paging always anchors on real Postbox indices rather than clamped visual-order indices.
+    public func applyPreservingRawIndices(to updates: Signal<ChatListNodeViewUpdate, NoError>, filter: ChatListFilter?) -> Signal<(ChatListNodeViewUpdate, [EnginePeer.Id: EngineChatList.Item.Index]), NoError> {
+        let loadingState = self.loadingState
+        return updates
+        |> map { loadingState.apply(to: $0, filter: filter) }
+        |> mapToSignal { [self] update in
+            var rawIndices: [EnginePeer.Id: EngineChatList.Item.Index] = [:]
+            rawIndices.reserveCapacity(update.list.items.count)
+            for item in update.list.items {
+                if case let .chatList(peerId) = item.id {
+                    rawIndices[peerId] = item.index
+                }
+            }
+            return self.apply(to: update)
+            |> map { ($0, rawIndices) }
+        }
+        |> { signal in
+            Signal { subscriber in
+                var previous: EngineChatList?
+                return signal.start(next: { update, rawIndices in
+                    if let previous, previous == update.list, update.type == .Generic, update.scrollPosition == nil {
+                        return
+                    }
+                    previous = update.list
+                    subscriber.putNext((update, rawIndices))
+                }, completed: { subscriber.putCompletion() })
+            }
+        }
     }
 }

@@ -18,12 +18,46 @@ public final class RGFeaturePreferences {
         self.defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { [weak self] _ in
             guard let self else { return }
             self.cacheLock.lock()
-            let shouldPost = self.suppressExternalNotificationCount == 0
-            self.boolCache.removeAll(keepingCapacity: true)
-            self.stringCache.removeAll(keepingCapacity: true)
+            let suppressed = self.suppressExternalNotificationCount > 0
+            let trackedBoolKeys = Array(self.boolCache.keys)
+            let trackedStringKeys = Array(self.stringCache.keys)
             self.cacheLock.unlock()
-            if shouldPost {
-                NotificationCenter.default.post(name: Self.didChange, object: self)
+
+            let storage = UserDefaults.standard
+            var refreshedBools: [String: Bool?] = [:]
+            refreshedBools.reserveCapacity(trackedBoolKeys.count)
+            for key in trackedBoolKeys {
+                refreshedBools[key] = storage.object(forKey: key) as? Bool
+            }
+            var refreshedStrings: [String: String?] = [:]
+            refreshedStrings.reserveCapacity(trackedStringKeys.count)
+            for key in trackedStringKeys {
+                refreshedStrings[key] = storage.string(forKey: key)
+            }
+
+            var changed = false
+            self.cacheLock.lock()
+            for (key, value) in refreshedBools {
+                if let existing = self.boolCache[key], existing != value {
+                    changed = true
+                }
+                self.boolCache[key] = .some(value)
+            }
+            for (key, value) in refreshedStrings {
+                if let existing = self.stringCache[key], existing != value {
+                    changed = true
+                }
+                self.stringCache[key] = .some(value)
+            }
+            self.cacheLock.unlock()
+
+            if !suppressed && changed {
+                // Never post synchronously inside UserDefaults.didChangeNotification: UIKit/TextKit
+                // triggers -[NSUserDefaults registerDefaults:] mid-layout (e.g. inside ComponentHostView._update).
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    NotificationCenter.default.post(name: Self.didChange, object: self)
+                }
             }
         }
     }

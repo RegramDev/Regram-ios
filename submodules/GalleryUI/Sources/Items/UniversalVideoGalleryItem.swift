@@ -2011,8 +2011,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 }
             }
 
-            // MARK: Regram — relocated player tools must also be reachable for non-message video sources.
-            let hasSettingsButton = controls.settings || (!isAnimated && !disablePlayerControls)
+            // MARK: Regram — relocated player tools must also be reachable for non-message video sources,
+            // while still keeping secret / view-once videos free of settings chrome.
+            let hasSettingsButton = controls.settings || (!item.isSecret && !isAnimated && !disablePlayerControls)
             if barButtonItems.isEmpty && (hasSettingsButton || self.hasPictureInPicture || self.displayStickersButton) {
                 let moreMenuItem = UIBarButtonItem(customDisplayNode: self.moreBarButton)!
                 moreMenuItem.accessibilityLabel = self.presentationData.strings.Common_More

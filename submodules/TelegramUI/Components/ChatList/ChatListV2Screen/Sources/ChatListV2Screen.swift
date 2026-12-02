@@ -9,6 +9,7 @@ import AppBundle
 import PresentationDataUtils
 import ViewControllerComponent
 import ChatListUI
+import ChatListFilterTabContainerNode // MARK: Regram
 import ChatListV2Model
 import ChatListHeaderComponent
 import StoryPeerListComponent
@@ -20,6 +21,7 @@ import SearchUI
 import TooltipUI
 import GlobalControlPanelsContext
 import ArchiveInfoScreen
+import RGSimpleSettings // MARK: Regram
 
 /// The chat list on ComponentFlow and CoreList (docs/superpowers/specs/2026-11-18-chat-list-v2-design.md). The factory
 /// (`SharedAccountContextImpl.makeChatListController`) returns it instead of `ChatListControllerImpl` when
@@ -65,6 +67,8 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
 
     // Folders (`ChatListV2ScreenFolders.swift`).
     var isPremium = false
+    var rgFolderTabIcons: [ChatListFilterTabEntryId: String] = [:] // MARK: Regram
+    private var rgSettingsObservers: [NSObjectProtocol] = [] // MARK: Regram
     /// Folder reorder (reference 10.4).
     var isReorderingFolders = false
     /// Chats were selected in edit mode: the tabs leave their editing look (CLC: `didBeginSelectingChatsWhileEditing`).
@@ -345,6 +349,29 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
                 self.tabBarItem.animationOffset = CGPoint(x: 0.0, y: UIScreenPixel)
             }
         }
+        // MARK: Regram — keep hidden-tab-bar Settings gear, top search bar, stories, and folder tabs in sync with Reza settings.
+        let refreshFromSettings: (Notification) -> Void = { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let raw = self.shared.rawStorySubscriptions {
+                    self.applyStorySubscriptions(raw)
+                    self.shared.onStoriesUpdated?(.immediate)
+                    if !self.shared.storiesShown {
+                        self.componentView?.storiesVanished()
+                    }
+                }
+                self.headerContentUpdated(transition: .immediate)
+            }
+        }
+        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGTabBarLayoutPolicy.settingsChanged, object: nil, queue: nil, using: refreshFromSettings))
+        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGSimpleSettings.hideStoriesDidChangeNotification, object: nil, queue: nil, using: refreshFromSettings))
+        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil, using: refreshFromSettings))
+    }
+
+    func rgSettingsPressed() { // MARK: Regram
+        if let rootController = self.context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface {
+            rootController.openSettings(edit: false)
+        }
     }
 
     required public init(coder aDecoder: NSCoder) {
@@ -370,6 +397,9 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         self.globalControlPanelsContextStateDisposable?.dispose()
         self.badgeDisposable?.dispose()
         self.pendingInlineDisposable.dispose()
+        for observer in self.rgSettingsObservers { // MARK: Regram
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {

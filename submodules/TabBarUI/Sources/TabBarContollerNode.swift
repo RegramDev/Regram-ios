@@ -621,7 +621,12 @@ final class TabBarControllerNode: ASDisplayNode {
             // toolbar at the bottom needs an inset.
             return params.toolbar != nil ? panelsBottomInset + toolbarHeight : nil
         }
-        return params.layout.size.height - tabBarFrame.minY
+        // MARK: Regram — preserve bottom inset for edit toolbar even when the tab bar itself is hidden.
+        let tabBarInset = params.layout.size.height - tabBarFrame.minY
+        if params.toolbar != nil {
+            return max(tabBarInset, panelsBottomInset + toolbarHeight)
+        }
+        return tabBarInset
     }
     
     func frameForControllerTab(at index: Int) -> CGRect? {

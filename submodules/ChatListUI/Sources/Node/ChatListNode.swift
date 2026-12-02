@@ -2313,7 +2313,7 @@ public final class ChatListNode: ListViewImpl {
                 // MARK: Regram — observe changes while inference is pending. Repeating an
                 // Initial/UpdateVisible transaction for each verdict can reset list loading.
                 var first = true
-                return (Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange() |> deliverOn(viewProcessingQueue)))
+                return (Signal<Void, NoError>.single(()) |> then(rgContentFilterSettingsDidChange() |> deliverOn(viewProcessingQueue)))
                 |> mapToSignal { _ -> Signal<ChatListNodeViewUpdate, NoError> in
                     let value = first ? update : ChatListNodeViewUpdate(list: update.list, type: .Generic, scrollPosition: nil)
                     first = false
@@ -2596,7 +2596,7 @@ public final class ChatListNode: ListViewImpl {
                 }
                 return combineLatest(
                     context.engine.messages.chatList(group: .root, count: 1),
-                    Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange())
+                    Signal<Void, NoError>.single(()) |> then(rgContentFilterSettingsDidChange())
                 )
                 |> map { chatList, _ -> EngineChatList.GroupItem? in
                     guard let group = chatList.groupItems.first(where: { $0.id == .archive }) else {

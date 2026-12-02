@@ -1938,9 +1938,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         }
 
         // MARK: Regram — Keep custom uploads within the original supported message boundaries.
-        let useCustomTranscription = RGTranscriptionService.isEnabled
+        // Leave SecretChat on Telegram's local tinyasr engine, and do not hijack back to cloud when switched to Default.
+        let useCustomTranscription = RGTranscriptionService.isEnabled && item.message.id.peerId.namespace != Namespaces.Peer.SecretChat
         let clientTranscription = item.message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute
-        let useManagedTranscription = useCustomTranscription || (clientTranscription?.requestId != nil && (clientTranscription?.source == .local || clientTranscription?.source == .external))
+        let useManagedTranscription = useCustomTranscription || (!LocalMessageTranscription.isEnabled(context: item.context, peerId: item.message.id.peerId) && clientTranscription?.requestId != nil && (clientTranscription?.source == .local || clientTranscription?.source == .external))
         if useManagedTranscription {
             guard item.message.id.peerId.namespace != Namespaces.Peer.SecretChat,
                   item.message.minAutoremoveOrClearTimeout != viewOnceTimeout,
@@ -1982,7 +1983,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                 }
                 // Made the other way than the switch says now: made anew the new way (the guide of 2026-11-24, §8.3). Asked
                 // only when nothing starts anyway (the server's question shows Premium's tooltip).
-                if !shouldBeginTranscription, LocalMessageTranscription.makesAnew(EngineMessage(item.message), context: item.context, serverAllowed: self.serverTranscriptionAllowed()) {
+                if !shouldBeginTranscription, !useCustomTranscription, LocalMessageTranscription.makesAnew(EngineMessage(item.message), context: item.context, serverAllowed: self.serverTranscriptionAllowed()) {
                     shouldBeginTranscription = true
                 }
             } else {

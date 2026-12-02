@@ -10,6 +10,7 @@ import GalleryUI
 import UniversalMediaPlayer
 import TelegramUniversalVideoContent
 import InvisibleInkDustNode
+import RGSimpleSettings // MARK: Regram
 
 // Mutable weak box: lets a wrapper hand its `openMedia` closure a back-reference to itself,
 // filled in after `super.init` (when `self` becomes usable). SwiftSignalKit's `Weak<T>` requires
@@ -279,7 +280,7 @@ final class InstantPageV2MediaImageView: UIView, InstantPageItemView {
     // when `spoiler` turns off or the underlying media changes, and keeps its (possibly revealed)
     // cover when the same spoiler media is re-laid-out.
     private func updateSpoiler(renderContext: InstantPageV2RenderContext) {
-        if self.item.spoiler {
+        if self.item.spoiler && !RGSimpleSettings.shared.automaticallyRevealSpoilers {
             let mediaId = self.item.media.media.id
             if let overlay = self.spoilerOverlay, overlay.mediaId == mediaId {
                 // Same spoiler medium — preserve the current reveal state.
@@ -445,7 +446,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
     // when `spoiler` turns off or the underlying media changes, and keeps its (possibly revealed)
     // cover when the same spoiler media is re-laid-out.
     private func updateSpoiler(renderContext: InstantPageV2RenderContext) {
-        if self.item.spoiler {
+        if self.item.spoiler && !RGSimpleSettings.shared.automaticallyRevealSpoilers {
             let mediaId = self.item.media.media.id
             if let overlay = self.spoilerOverlay, overlay.mediaId == mediaId {
                 // Same spoiler medium — preserve the current reveal state.

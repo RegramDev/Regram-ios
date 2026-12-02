@@ -42,7 +42,8 @@ final class SettingsBarKeys {
     static func titleRoomInsets(strings: PresentationStrings, iconsInSideColumn: Bool, trailingInset: CGFloat) -> ProfileTitleRoomInsets {
         let editText = NSAttributedString(string: strings.Common_Edit, font: Font.medium(17.0), textColor: .black)
         let textWidth = ceil(editText.boundingRect(with: CGSize(width: 1000.0, height: 100.0), options: .usesLineFragmentOrigin, context: nil).width)
-        let left = profileBarKeysExtent(widths: profileBarRowKeyWidths([.icon], iconsInSideColumn: iconsInSideColumn))
+        // MARK: Regram — account for the 2-button Back + QR cluster when the bottom tab bar is hidden.
+        let left = profileBarKeysExtent(widths: profileBarRowKeyWidths(!RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible ? [.icon, .icon] : [.icon], iconsInSideColumn: iconsInSideColumn))
         let right = profileBarKeysExtent(widths: profileBarRowKeyWidths([.text(textWidth: textWidth), .icon], iconsInSideColumn: iconsInSideColumn), trailingInset: trailingInset)
         return profileTitleRoomInsets(leftKeysExtent: left, rightKeysExtent: right)
     }

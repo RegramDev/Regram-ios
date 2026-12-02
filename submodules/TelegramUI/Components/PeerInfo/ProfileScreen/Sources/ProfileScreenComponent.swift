@@ -3878,10 +3878,27 @@ final class ProfileScreenComponent: Component {
                     return
                 }
             case .more:
+                let rgCanAddToFolder: Bool
+                if let chatPeer = self.component?.data?.peer {
+                    switch chatPeer {
+                    case let .channel(channel):
+                        rgCanAddToFolder = channel.participationStatus == .member
+                    case let .legacyGroup(group):
+                        rgCanAddToFolder = group.membership == .Member
+                    default:
+                        rgCanAddToFolder = false
+                    }
+                } else {
+                    rgCanAddToFolder = false
+                }
                 if let channel = snapshot.channel {
                     // A channel's More menu (slice 6b).
                     if let menu = channel.menu {
-                        self.presentButtonMenu(profileGroupMoreMenu(menu), kind: kind, view: view, gesture: gesture, controller: controller)
+                        var entries = profileGroupMoreMenu(menu)
+                        if rgCanAddToFolder { // MARK: Regram
+                            entries.insert(.item(ProfileMenuItem(kind: .rgAddToFolder, isDestructive: false, action: .rgAddToFolder, submenu: nil)), at: 0)
+                        }
+                        self.presentButtonMenu(entries, kind: kind, view: view, gesture: gesture, controller: controller)
                     } else {
                         gesture?.cancel()
                     }
@@ -3890,12 +3907,21 @@ final class ProfileScreenComponent: Component {
                 if let group = snapshot.group {
                     // A group's More menu (slice 5b).
                     if let menu = group.menu {
-                        self.presentButtonMenu(profileGroupMoreMenu(menu), kind: kind, view: view, gesture: gesture, controller: controller)
+                        var entries = profileGroupMoreMenu(menu)
+                        if rgCanAddToFolder { // MARK: Regram
+                            entries.insert(.item(ProfileMenuItem(kind: .rgAddToFolder, isDestructive: false, action: .rgAddToFolder, submenu: nil)), at: 0)
+                        }
+                        self.presentButtonMenu(entries, kind: kind, view: view, gesture: gesture, controller: controller)
                         return
                     }
                     action = nil
                 } else {
-                    self.presentButtonMenu(profileUserMoreMenu(snapshot.moreMenu), kind: kind, view: view, gesture: gesture, controller: controller)
+                    var entries = profileUserMoreMenu(snapshot.moreMenu)
+                    // MARK: Regram — expose Common Group Messages for other cloud users in Profile v2 More menu.
+                    if let userPeer = self.component?.data?.peer, userPeer.id.namespace == Namespaces.Peer.CloudUser, userPeer.id != self.component?.context.account.peerId {
+                        entries.insert(.item(ProfileMenuItem(kind: .rgCommonGroupMessages, isDestructive: false, action: .rgCommonGroupMessages, submenu: nil)), at: 0)
+                    }
+                    self.presentButtonMenu(entries, kind: kind, view: view, gesture: gesture, controller: controller)
                     return
                 }
             case .stop:

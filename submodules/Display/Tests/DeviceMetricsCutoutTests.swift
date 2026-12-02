@@ -17,6 +17,18 @@ final class DeviceMetricsCutoutTests: XCTestCase {
         XCTAssertEqual(frame.height, 110.0 / 3.0, accuracy: 0.001)
     }
 
+    // MARK: Regram — iPhone 18 Pro Max uses the same narrower Dynamic Island geometry as iPhone 18 Pro.
+    func test_cutout_iPhone18ProMax_matchesNarrowDynamicIsland() {
+        guard let frame = DeviceMetrics.iPhone18ProMax.cutoutFrame else {
+            XCTFail("no cutout")
+            return
+        }
+        XCTAssertEqual(frame.minX, 518.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(frame.minY, 14.0, accuracy: 0.001)
+        XCTAssertEqual(frame.width, 284.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(frame.height, 110.0 / 3.0, accuracy: 0.001)
+    }
+
     /// The iPhone 16e's notch as its simulator reports it (`UIScreen._exclusionArea`, iOS 27, 2026-11-26:
     /// {114.333, 0, 161.333, 33.667} on the 390 × 844 screen; its screen mask's bottom corners fit a 22.9 pt radius). It
     /// had the notch's width at the screen's edge, 176, so the profile's island stuck out 7 pt on each side.

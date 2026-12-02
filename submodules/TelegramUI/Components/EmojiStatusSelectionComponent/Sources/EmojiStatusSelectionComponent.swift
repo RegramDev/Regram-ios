@@ -1006,9 +1006,11 @@ public final class EmojiStatusSelectionController: ViewController {
                     
                     itemCompleted = true
                     sourceCopyLayer?.isHidden = true
-                    if let destinationView = destinationView {
-                        destinationView.isHidden = false
-                        destinationView.layer.animateScale(from: 0.3, to: 1.0, duration: 0.2, timingFunction: kCAMediaTimingFunctionSpring)
+                    // MARK: Regram — re-resolve destination view so switching between custom status and Premium star never unhides a hidden stale view.
+                    let resolvedDestinationView = strongSelf.controller?.destinationItemView()
+                    if let targetView = resolvedDestinationView ?? destinationView {
+                        targetView.isHidden = false
+                        targetView.layer.animateScale(from: 0.3, to: 1.0, duration: 0.2, timingFunction: kCAMediaTimingFunctionSpring)
                     }
                     
                     hapticFeedback.tap()
@@ -1036,7 +1038,9 @@ public final class EmojiStatusSelectionController: ViewController {
                 sourceCopyLayer.animateKeyframes(values: scaleKeyframes.map({ $0 as NSNumber }), duration: 0.2, keyPath: "transform.scale", timingFunction: CAMediaTimingFunctionName.linear.rawValue)
             } else {
                 itemCompleted = true
-                destinationView.isHidden = false
+                // MARK: Regram
+                let targetView = self.controller?.destinationItemView() ?? destinationView
+                targetView.isHidden = false
             }
             
             if let previewScreenView = self.previewScreenView {

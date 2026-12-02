@@ -181,7 +181,7 @@ public final class TelegramUser: Peer, Equatable {
         if let status = self.emojiStatusValue, case let .starGift(id, _, _, _, _, _, _, _, _) = status.content, id < 0 {
             return status
         }
-        if let localStatus = rgLocalPremiumEmojiStatus(peerId: self.id) {
+        if !self.flags.contains(.isPremium), let localStatus = rgLocalPremiumEmojiStatus(peerId: self.id) {
             return localStatus
         }
         return self.emojiStatusValue

@@ -117,7 +117,7 @@ public func rgMessageSummaryRangeController(context: AccountContext, peerId: Pee
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let controller = LegacySwiftUIController(presentation: .navigation, theme: data.theme, strings: data.strings)
     controller.bindAppearance(context.sharedContext.presentationData); controller.title = "Summary.RangeAction".i18n(data.strings.rgLanguageCode)
-    let loader = RGSummaryRangeLoader(context: context, peerId: peerId, threadId: threadId, isPeerCopyProtected: {
+    let isPeerCopyProtected: () -> Signal<Bool, NoError> = {
         context.account.postbox.transaction { transaction -> Bool in
             if let peer = transaction.getPeer(peerId) {
                 if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
@@ -133,10 +133,17 @@ public func rgMessageSummaryRangeController(context: AccountContext, peerId: Pee
             }
             return false
         }
-    })
+    }
+    let loader = RGSummaryRangeLoader(context: context, peerId: peerId, threadId: threadId, isPeerCopyProtected: isPeerCopyProtected)
     let view = RGSwiftUIView(legacyController: controller, manageSafeArea: true) { RGSummaryRangeView(loader: loader, selectedMessages: selectedMessages, open: { [weak controller] messages in
-        guard let result = rgMessageSummaryController(context: context, messages: messages, permitsTimeRange: true) else { return }
-        (controller?.navigationController as? NavigationController)?.pushViewController(result)
+        let _ = (isPeerCopyProtected() |> deliverOnMainQueue).startStandalone(next: { isProtected in
+            guard !isProtected else {
+                loader.errorKey = "Summary.ProtectedChat"
+                return
+            }
+            guard let result = rgMessageSummaryController(context: context, messages: messages, permitsTimeRange: true) else { return }
+            (controller?.navigationController as? NavigationController)?.pushViewController(result)
+        })
     }) }
     controller.bind(controller: UIHostingController(rootView: view, ignoreSafeArea: true)); return controller
 }

@@ -11,7 +11,9 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Reza/RGLocalGifts", # MARK: Regram
         "//Reza/RGSimpleSettings:RGSimpleSettings", # MARK: Regram
+        "//Reza/RGStrings:RGStrings", # MARK: Regram
         "//submodules/AccountContext:AccountContext",
         "//submodules/Display:Display",
         "//submodules/ComponentFlow:ComponentFlow",

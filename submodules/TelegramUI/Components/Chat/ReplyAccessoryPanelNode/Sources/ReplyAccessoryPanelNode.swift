@@ -128,7 +128,7 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
         } |> distinctUntilChanged
         // MARK: Regram — refresh display copies when the target verdict changes; keep the
         // draft's original reply id/quote untouched for sending and explicit restoration.
-        let rgFilterUpdates = Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange())
+        let rgFilterUpdates = Signal<Void, NoError>.single(()) |> then(rgContentFiltersDidChange(forAdScope: self.rgAdWork.scope))
         self.messageDisposable.set((combineLatest(context.account.postbox.messageView(messageId), rgSpoilerPreference, rgFilterUpdates)
         |> deliverOnMainQueue).startStrict(next: { [weak self] messageView, rgRevealSpoilers, _ in
             if let strongSelf = self {

@@ -12,6 +12,7 @@ swift_library(
     deps = [
         "//Reza/RGAPI:RGAPI",
         "//Reza/RGAPIToken:RGAPIToken",
+        "//Reza/RGConfig:RGConfig",
         "//Reza/RGLogging:RGLogging",
         "//Reza/RGSimpleSettings:RGSimpleSettings",
         "//submodules/AccountContext:AccountContext",

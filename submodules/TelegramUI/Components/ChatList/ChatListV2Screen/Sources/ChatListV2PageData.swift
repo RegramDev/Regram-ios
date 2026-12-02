@@ -13,6 +13,7 @@ import CoreListComponentHost
 import ListViewItemCoreListHost
 import ChatListV2Model
 import TelegramNotices
+import RGSimpleSettings // MARK: Regram
 
 /// One page's rows, in display order (top first).
 struct ChatListV2PageUpdate {
@@ -208,7 +209,7 @@ final class ChatListV2PageData {
         let rgPreviewFilter = RGChatListPreviewFilterPipeline(context: context, queue: rgQueue)
         // Each view with the request it answers (and so the folder definition it was read with).
         let views = self.locationRequest.get()
-        |> mapToSignal { request -> Signal<(ChatListNodeViewUpdate, Request), NoError> in
+        |> mapToSignal { request -> Signal<(ChatListNodeViewUpdate, [EnginePeer.Id: EngineChatList.Item.Index], Request), NoError> in
             var navigationCount = ChatListV2Window.navigationCount
             #if DEBUG
             // `TG_CHATLIST_WINDOW_COUNT`: smaller moved windows, so one flight crosses several of their ends (scroll trace probe).
@@ -216,13 +217,13 @@ final class ChatListV2PageData {
                 navigationCount = count
             }
             #endif
-            let view = rgPreviewFilter.apply(
+            let view = rgPreviewFilter.applyPreservingRawIndices(
                 to: chatListViewForLocation(chatListLocation: location, location: request.location, account: account, shouldLoadCanMessagePeer: false, unreadOnly: request.unreadOnly, navigationCount: navigationCount)
                 |> deliverOn(rgQueue),
                 filter: request.location.filter
             )
-            |> map { update -> (ChatListNodeViewUpdate, Request) in
-                return (update, request)
+            |> map { update, rawIndices -> (ChatListNodeViewUpdate, [EnginePeer.Id: EngineChatList.Item.Index], Request) in
+                return (update, rawIndices, request)
             }
             #if DEBUG
             // `TG_CHATLIST_WINDOW_DELAY_MS`: a moved window arrives that much later, as a slow device's would (scroll
@@ -251,8 +252,11 @@ final class ChatListV2PageData {
             return filters.filter { $0.id != filter?.id }
         }
         |> distinctUntilChanged
-        let accountIsPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId))
-        |> map { peer -> Bool in
+        let accountIsPremium = combineLatest(
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId)),
+            rgLocalPremiumStateSignal() // MARK: Regram
+        )
+        |> map { peer, _ -> Bool in
             return peer?.isPremium ?? false
         }
         |> distinctUntilChanged
@@ -355,18 +359,73 @@ final class ChatListV2PageData {
         } else {
             contacts = .single([])
         }
-        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts)
+        // MARK: Regram — honor showArchiveInFolders and refresh rows live on separator / group-remark changes.
+        let showArchiveInFolders = Signal<Bool, NoError> { subscriber in
+            subscriber.putNext(RGSimpleSettings.shared.showArchiveInFolders)
+            let observer = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil) { _ in
+                subscriber.putNext(RGSimpleSettings.shared.showArchiveInFolders)
+            }
+            return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+        } |> distinctUntilChanged
+        let archiveGroupItem: Signal<EngineChatList.GroupItem?, NoError>
+        if case .chatList(.root) = location, case .chatList = mode {
+            archiveGroupItem = showArchiveInFolders
+            |> mapToSignal { enabled -> Signal<EngineChatList.GroupItem?, NoError> in
+                guard enabled else {
+                    return .single(nil)
+                }
+                return combineLatest(
+                    context.engine.messages.chatList(group: .root, count: 1),
+                    Signal<Void, NoError>.single(()) |> then(rgContentFilterSettingsDidChange())
+                )
+                |> map { chatList, _ -> EngineChatList.GroupItem? in
+                    guard let group = chatList.groupItems.first(where: { $0.id == .archive }) else {
+                        return nil
+                    }
+                    guard let topMessage = group.topMessage else {
+                        return group
+                    }
+                    let filter = RGContentFilterState(accountPeerId: context.account.peerId)
+                    let session = RGAdFilterSession.get(context)
+                    let hiddenByKeyword = !filter.isEmpty && filter.shouldHide(message: topMessage)
+                    let hiddenByAd = session.isEnabled && session.shouldHide(topMessage._asMessage(), accountPeerId: context.account.peerId)
+                    if hiddenByKeyword || hiddenByAd {
+                        return EngineChatList.GroupItem(id: group.id, topMessage: nil, items: group.items, unreadCount: group.unreadCount)
+                    }
+                    let displayed = session.isEnabled ? EngineMessage(session.display(topMessage._asMessage(), accountPeerId: context.account.peerId)) : topMessage
+                    return EngineChatList.GroupItem(id: group.id, topMessage: displayed, items: group.items, unreadCount: group.unreadCount)
+                }
+                |> distinctUntilChanged
+            }
+        } else {
+            archiveGroupItem = .single(nil)
+        }
+        let rgRowAppearanceToken = Signal<UInt64, NoError> { subscriber in
+            var version: UInt64 = 0
+            subscriber.putNext(version)
+            let bump: (Notification) -> Void = { _ in
+                version &+= 1
+                subscriber.putNext(version)
+            }
+            let sepObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.chatListSeparatorSettingsDidChange, object: nil, queue: nil, using: bump)
+            let remarkObserver = NotificationCenter.default.addObserver(forName: RGGroupRemarks.didChange, object: nil, queue: nil, using: bump)
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(sepObserver)
+                NotificationCenter.default.removeObserver(remarkObserver)
+            }
+        }
+        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, showArchiveInFolders, archiveGroupItem, rgRowAppearanceToken)
 
         let animationHistory = ChatListV2AnimationHistory()
         let rowRefresh = ChatListV2RowRefresh<ChatListV2RowRefreshInputs>()
         let removingItemId = interactionHost.removingItemId
         self.disposable = (combineLatest(queue: self.queue, views, hideArchivedFolderByDefault, interactionHost.statePromise.get(), self.sideInsets.get(), chatListFilters, accountIsPremium, extras)
         |> map { [weak interactionHost] viewAndRequest, hideArchivedFolderByDefault, state, sideInsets, chatListFilters, isPremium, extras -> (ChatListV2PageUpdate, Request)? in
-            let (sideListParentPeer, displayArchiveIntro, contacts) = extras
+            let (sideListParentPeer, displayArchiveIntro, contacts, showArchiveInFolders, archiveGroupItem, rgRowAppearanceToken) = extras
             guard let interaction = interactionHost?.interaction else {
                 return nil
             }
-            let (update, request) = viewAndRequest
+            let (update, rawIndices, request) = viewAndRequest
             let viewFilter = request.location.filter
             let filterData = viewFilter.flatMap { filter -> ChatListItemFilterData? in
                 if case let .filter(_, _, _, data) = filter {
@@ -375,7 +434,7 @@ final class ChatListV2PageData {
                     return nil
                 }
             }
-            var (entries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: nil, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: isMainTab)
+            var (entries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: nil, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, archiveGroupItem: archiveGroupItem, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: isMainTab, showArchiveInFolders: showArchiveInFolders)
             if isSideList, case .savedMessagesChats = location, let sideListParentPeer, let allThreadsEntry = chatListSideListAllThreadsEntry(entries: entries, parentPeer: sideListParentPeer) {
                 entries.append(allThreadsEntry)
                 entries.sort()
@@ -383,7 +442,7 @@ final class ChatListV2PageData {
             // The entries run bottom to top (ListView's index order); the list's array is top to bottom.
             let displayEntries = Array(entries.reversed())
             // The folders (their tags) and Premium changing lays every row out again (CLN's `forceAllUpdated`).
-            let refreshRevision = rowRefresh.revision(for: ChatListV2RowRefreshInputs(chatListFilters: chatListFilters, isPremium: isPremium))
+            let refreshRevision = rowRefresh.revision(for: ChatListV2RowRefreshInputs(chatListFilters: chatListFilters, isPremium: isPremium, rgAppearanceToken: rgRowAppearanceToken))
             let listItems = chatListNodeItems(context: context, nodeInteraction: interaction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, entries: displayEntries, presentationData: state.presentationData)
             var items: [CoreListItem] = []
             items.reserveCapacity(displayEntries.count)
@@ -398,7 +457,9 @@ final class ChatListV2PageData {
                 items.append(ListViewItemCoreListItem(identity: AnyHashable(entry.stableId), content: AnyEquatable(ChatListV2RowContent(entry: entry, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
                 switch entry {
                 case let .PeerEntry(data):
-                    chatIndices.append(data.index)
+                    // MARK: Regram — anchor window paging on Postbox's true index rather than a
+                    // visual-order replacement index produced by preview substitution.
+                    chatIndices.append(rawIndices[data.peer.peerId] ?? data.index)
                 case let .GroupReferenceEntry(data):
                     chatIndices.append(data.index)
                 default:
@@ -787,6 +848,7 @@ private struct ChatListV2RowContent: Equatable {
 private struct ChatListV2RowRefreshInputs: Equatable {
     let chatListFilters: [ChatListFilter]?
     let isPremium: Bool
+    let rgAppearanceToken: UInt64 // MARK: Regram
 }
 
 /// The rows' left and right insets.

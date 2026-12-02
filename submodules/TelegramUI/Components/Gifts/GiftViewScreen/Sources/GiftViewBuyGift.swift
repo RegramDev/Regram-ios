@@ -299,7 +299,8 @@ public func buyStarGiftImpl(
 
                 // A Stars listing paid in Grams is paid from the wallet (`stars_resale_ton_topup_enabled`): the
                 // confirmation shows the wallet's balance and the server's quote, asked for once Grams are chosen.
-                let paysGramsFromWallet = canPayStarsResaleWithWalletGrams(context: context, gift: uniqueGift, recipientPeerId: recipientPeerId)
+                // MARK: Regram — never quote or spend real wallet TON while Local Gifts mode is active.
+                let paysGramsFromWallet = !beganLocally && !rgLocalGiftsEnabled(context: context) && canPayStarsResaleWithWalletGrams(context: context, gift: uniqueGift, recipientPeerId: recipientPeerId)
                 let walletQuote = Atomic<Int64?>(value: nil)
                 var tonPrice: Signal<Int64?, NoError>?
                 if paysGramsFromWallet {
@@ -316,7 +317,7 @@ public func buyStarGiftImpl(
                     }
                 }
                 let commitAction: (CurrencyAmount.Currency) -> Void = { currency in
-                    if currency == .ton && paysGramsFromWallet {
+                    if currency == .ton && paysGramsFromWallet && !beganLocally && !rgLocalGiftsEnabled(context: context) {
                         offerStarsResaleWalletGramsPayment(
                             context: context,
                             uniqueGift: uniqueGift,

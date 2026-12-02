@@ -17,6 +17,7 @@ import MotionBake
 import ChatListHeaderComponent
 import ListViewItemCoreListHost
 import GlassControls
+import RGSimpleSettings // MARK: Regram
 #if DEBUG
 import notify
 #endif
@@ -611,7 +612,14 @@ final class ChatListV2ScreenComponent: Component {
                 }
                 if page === self.page {
                     // The list opens with the search field folded (reference 7); the chat side list's shown (CLCN:2012).
-                    page.listView.scroll(toOffset: page.data.interactionHost.isSideList ? 0.0 : ChatListV2HeaderMetrics.initialOffset, transition: .immediate)
+                    // MARK: Regram — keep initial offset at 0 when the top search bar is hidden.
+                    let hideTopSearch: Bool
+                    if case .chatList(.root) = self.component?.location {
+                        hideTopSearch = !RGSimpleSettings.shared.bottomBarSettings.topSearchVisible
+                    } else {
+                        hideTopSearch = false
+                    }
+                    page.listView.scroll(toOffset: (page.data.interactionHost.isSideList || hideTopSearch) ? 0.0 : ChatListV2HeaderMetrics.initialOffset, transition: .immediate)
                 } else {
                     self.matchToHeader(page)
                 }
@@ -967,9 +975,14 @@ final class ChatListV2ScreenComponent: Component {
             } else {
                 isRoot = false
             }
+            // MARK: Regram — honor chatListSwipeActionMode and disableSwipeToRecordStory in ChatList v2 pager.
+            let allowsFolderSwitch = RGSimpleSettings.shared.chatListSwipeActionMode.allowsFolderSwitch
+            let storySwipeAvailable = ((self.environment?.controller() as? ChatListV2Screen)?.isStoryPostingAvailable ?? false)
+                && !RGSimpleSettings.shared.disableSwipeToRecordStory
+                && !RGSimpleSettings.shared.disableStoryCameraSwipeEffective
             let directions = chatListV2PagerDirections(
-                folderCount: order.count,
-                storyPostingAvailable: (self.environment?.controller() as? ChatListV2Screen)?.isStoryPostingAvailable ?? false,
+                folderCount: allowsFolderSwitch ? order.count : 1,
+                storyPostingAvailable: storySwipeAvailable,
                 hasActiveCall: component.context.sharedContext.callManager?.hasActiveCall ?? false,
                 isRoot: isRoot,
                 offset: page.listView.offset,
@@ -1062,7 +1075,7 @@ final class ChatListV2ScreenComponent: Component {
                 isCompact: self.environment?.metrics.widthClass == .compact,
                 firstFolderSelected: order.first == component.shared.selectedFolder,
                 allowsRightward: !recognizer.currentAllowedDirections.intersection(.right).isEmpty,
-                storyPostingAvailable: screen.isStoryPostingAvailable,
+                storyPostingAvailable: screen.isStoryPostingAvailable && !RGSimpleSettings.shared.disableSwipeToRecordStory && !RGSimpleSettings.shared.disableStoryCameraSwipeEffective,
                 hasActiveCall: component.context.sharedContext.callManager?.hasActiveCall ?? false
             )
             let hasLiveStream = canOpenStoryCamera && screen.chatListHeaderView()?.storyPeerListView()?.isLiveStreaming == true
@@ -1123,7 +1136,8 @@ final class ChatListV2ScreenComponent: Component {
                 }
                 var fraction = chatListV2PagerFraction(translation: translation, width: size.width, selectedIndex: selectedIndex, maxIndex: maxIndex, storyCamera: canOpenStoryCamera)
                 var transition: ComponentTransition = .immediate
-                if selectedIndex >= maxIndex && translation < 0.0, let limit = folders?.limit, selectedIndex >= Int(limit) - 1 {
+                // MARK: Regram — only trigger Premium limit when a locked folder actually exists past selectedIndex.
+                if selectedIndex >= maxIndex && translation < 0.0, selectedIndex + 1 < order.count, let limit = folders?.limit, selectedIndex >= Int(limit) - 1 {
                     // Past a non-premium account's last folder: the premium limit screen instead.
                     fraction = 0.0
                     self.pagerFractionOffset = 0.0

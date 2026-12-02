@@ -2352,19 +2352,21 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
 
         // MARK: Regram — re-emit the current history view whenever the message-filter rules or
-        // the hidden-sender list change, so the visible messages are re-filtered right away. The
-        // transition below is otherwise only recomputed when Postbox pushes an update, which is why
-        // a freshly added rule used to leave the matching message on screen until something else
-        // happened.
-        //
-        // Every update is passed straight through first and the change signal only appends extra
-        // re-deliveries, so the chat's first render can never be gated on anything in here.
+        // the hidden-sender list change, or when ReSieve finishes an update impacting this scope,
+        // so visible messages re-filter right away without unrelated chats tearing each other down.
+        let rgFilterAccountPeerId = context.account.peerId
+        let rgAdFilter = RGAdFilterSession.get(context) // MARK: Regram — local asynchronous ad projection.
+        let rgAdWork = RGAdFilterWorkScope(session: rgAdFilter, scope: .historyView(UUID())) // MARK: Regram — cancel obsolete windows and release on disposal.
+        let rgFilterRefreshToken = Atomic<UInt64>(value: 0)
+        let rgLastAppliedFilterRefreshToken = Atomic<UInt64>(value: 0)
+        let rgPreviousPresentationData = Atomic<ChatPresentationData?>(value: nil)
         historyViewUpdate = historyViewUpdate
         |> mapToSignal { update -> Signal<(ChatHistoryViewUpdate, Int, ChatHistoryLocationInput?, ClosedRange<Int32>?, Set<MessageId>), NoError> in
             return .single(update)
             |> then(
-                rgContentFiltersDidChange()
+                rgContentFiltersDidChange(forAdScope: rgAdWork.scope)
                 |> map { _ -> (ChatHistoryViewUpdate, Int, ChatHistoryLocationInput?, ClosedRange<Int32>?, Set<MessageId>) in
+                    let _ = rgFilterRefreshToken.modify { $0 &+ 1 }
                     if case let .HistoryView(view, _, _, _, _, initialData, id) = update.0 {
                         // A rules change recomputes this window without replaying its initial scroll.
                         return (.HistoryView(view: view, type: .Generic(type: .Generic), scrollPosition: nil, flashIndicators: false, originalScrollPosition: nil, initialData: initialData, id: id), update.1, update.2, update.3, update.4)
@@ -2377,9 +2379,6 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         // MARK: Regram — match the window's messages against the filter before the main-thread
         // transition below, which then only reads cached verdicts (see rgPrepareContentFilter). In
         // order and never dropped: the first update of a view carries its scroll position.
-        let rgFilterAccountPeerId = context.account.peerId
-        let rgAdFilter = RGAdFilterSession.get(context) // MARK: Regram — local asynchronous ad projection.
-        let rgAdWork = RGAdFilterWorkScope(session: rgAdFilter, scope: .historyView(UUID())) // MARK: Regram — cancel obsolete windows and release on disposal.
         let rgFilterQueue = Queue(name: "reza.chat-history-filter", qos: .userInitiated)
         let rgProcessor = self.rgMessageProcessor ?? RGChatHistoryMessageProcessor(accountPeerId: rgFilterAccountPeerId)
         self.rgMessageProcessor = rgProcessor
@@ -2389,6 +2388,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 return .single(update)
             }
             let enabled = RGSimpleSettings.shared.mediaLoadingExperiment
+            let adEnabled = rgAdFilter.isEnabled
             // MARK: Regram — prepare both visible entries and thread-head messages for ReSieve ad projection.
             var rgAdMessages = view.entries.map(\.message)
             for additional in view.additionalData {
@@ -2396,12 +2396,19 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     rgAdMessages.append(contentsOf: threadMessages)
                 }
             }
-            rgAdWork.prepare(rgAdMessages, accountPeerId: rgFilterAccountPeerId)
-            if !enabled && RGContentFilterState(accountPeerId: rgFilterAccountPeerId).isEmpty { return .single(update) }
+            let hasContentRules = !RGContentFilterState(accountPeerId: rgFilterAccountPeerId).isEmpty
+            if !enabled && !adEnabled && !hasContentRules {
+                rgAdWork.prepare(rgAdMessages, accountPeerId: rgFilterAccountPeerId)
+                return .single(update)
+            }
             let queue = enabled ? RGChatHistoryMessageProcessor.queue : rgFilterQueue
-            // MARK: Regram — snapshot preprocessing and filter verdict preparation
-            // are ordered before main-thread UI combination, including first load.
+            // MARK: Regram — snapshot preprocessing, synchronous cached/rule ad verdicts, and
+            // keyword filter preparation all run off-main before UI combination, including first load.
             return deferred {
+                if adEnabled {
+                    rgAdFilter.prepareReadySync(rgAdMessages, accountPeerId: rgFilterAccountPeerId, scope: rgAdWork.scope, budget: 0.015)
+                }
+                rgAdWork.prepare(rgAdMessages, accountPeerId: rgFilterAccountPeerId)
                 if enabled { rgProcessor.prepare(view.entries.map(\.message)) }
                 if RGContentFilterState(accountPeerId: rgFilterAccountPeerId).isEmpty { return .single(update) }
                 let candidates = view.entries.compactMap { entry -> RGContentFilterCandidate? in
@@ -2785,7 +2792,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     adMessage: allAdMessages.fixed,
                     dynamicAdMessages: allAdMessages.opportunistic,
                     isMusicPlaylist: isMusicPlaylist,
-                    pinToTopStableId: pinToTopStableId
+                    pinToTopStableId: pinToTopStableId,
+                    rgAdScope: rgAdWork.scope // MARK: Regram
                 )
                 let lastHeaderId = filteredEntries.last.flatMap { listMessageDateHeaderId(timestamp: $0.index.timestamp) } ?? 0
                 let processedView = ChatHistoryView(originalView: view, filteredEntries: filteredEntries, associatedData: associatedData, lastHeaderId: lastHeaderId, id: id, locationInput: update.2, ignoreMessagesInTimestampRange: update.3, ignoreMessageIds: update.4, rgFilteredOutCount: updatedChatHistoryEntriesForViewState.rgFilteredOutCount, rgHasVisibleHistoryMessages: updatedChatHistoryEntriesForViewState.rgHasVisibleHistoryMessages)
@@ -2793,6 +2801,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 let _ = chatHistoryEntriesForViewState.swap(updatedChatHistoryEntriesForViewState)
                 let previous = previousValueAndVersion?.0
                 let previousSelectedMessages = previousValueAndVersion?.2
+                let currentRgFilterRefreshToken = rgFilterRefreshToken.with { $0 }
+                let previousRgFilterRefreshToken = rgLastAppliedFilterRefreshToken.swap(currentRgFilterRefreshToken)
+                let previousChatPresentationData = rgPreviousPresentationData.swap(chatPresentationData)
+                let isRgFilterRefresh = currentRgFilterRefreshToken != previousRgFilterRefreshToken
                 
                 if let previousVersion = previousValueAndVersion?.1 {
                     assert(update.1 >= previousVersion)
@@ -3046,7 +3058,32 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 }
                 
-                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: !isSavedMusic || forceUpdateAll)
+                // MARK: Regram — skip no-op filter refreshes and avoid spring-relayouting untouched bubbles.
+                let isRgFilterOnlyChange = isRgFilterRefresh
+                    && previous != nil
+                    && previous!.id == processedView.id
+                    && previous!.originalView.entries == processedView.originalView.entries
+                    && previous!.associatedData == processedView.associatedData
+                    && previousSelectedMessages == selectedMessages
+                    && previousChatPresentationData === chatPresentationData
+                    && previousHistoryAppearsClearedValue == historyAppearsCleared
+                    && allAdMessages.version == previousValueAndVersion?.3
+                    && !resetScrolling
+                    && !switchedToAnotherSource
+                    && !scrollToPinToTopStableId
+                    && updatedScrollPosition == nil
+                    && !forceUpdateAll
+                if isRgFilterOnlyChange {
+                    if let previous = previous, previous.filteredEntries == processedView.filteredEntries,
+                       self?.appliedPlayingMessageId?.0 == currentlyPlayingMessageIdAndType?.0,
+                       self?.appliedScrollToMessageId == scrollToMessageId {
+                        return
+                    }
+                    disableAnimations = true
+                    forceSynchronous = true
+                }
+
+                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: isRgFilterOnlyChange ? false : (!isSavedMusic || forceUpdateAll))
                 if !updatedScrollPositionHolds, let scrollToItem = rawTransition.scrollToItem {
                     rawTransition.scrollToItem = scrollToItem.withHold(.none)
                 }
@@ -4426,6 +4463,19 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 }
             }
             if historyView.locationInput != nil, matchesFirst, matchesLast, historyView.rgFilteredOutCount > 0 || self.rgFilterNavigationSteps > 0 {
+                // MARK: Regram — when at the newest edge of a partially filtered chat, expand the
+                // .upperBound window instead of moving the anchor to earlierId (which otherwise
+                // triggers a ping-pong loop snapping back to .upperBound on the next layout pass).
+                let maxUpperBoundBoost = historyMessageCount * 6
+                if view.laterId == nil, !view.holeLater, view.earlierId != nil, self.rgHistoryWindowBoost < maxUpperBoundBoost {
+                    self.rgHistoryWindowBoost = min(maxUpperBoundBoost, self.rgHistoryWindowBoost + historyMessageCount)
+                    let expandedCount = historyMessageCount + self.rgHistoryWindowBoost
+                    let location = ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: expandedCount, highlight: false)
+                    if self.chatHistoryLocationValue?.content != location {
+                        self.chatHistoryLocationValue = ChatHistoryLocationInput(content: location, id: self.takeNextHistoryLocationId(), keptMessageIds: self.shownMessageIds())
+                    }
+                    return
+                }
                 self.advanceFilteredHistory(historyView: historyView, count: count)
                 return
             }
@@ -4442,7 +4492,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     self.chatHistoryLocationValue = ChatHistoryLocationInput(content: location, id: self.takeNextHistoryLocationId(), keptMessageIds: self.shownMessageIds())
                 }
             } else if matchesFirst, view.laterId == nil, !view.holeLater, let current = self.chatHistoryLocationValue,
-                      !current.isAtUpperBound, view.anchorIndex != .upperBound, current == historyView.locationInput {
+                      !current.isAtUpperBound, view.anchorIndex != .upperBound, current == historyView.locationInput,
+                      self.rgFilterNavigationSteps == 0, (!isFiltered || view.entries.count <= count) {
                 self.chatHistoryLocationValue = ChatHistoryLocationInput(content: .Navigation(index: .upperBound, anchorIndex: .upperBound, count: count, highlight: false), id: self.takeNextHistoryLocationId(), keptMessageIds: self.shownMessageIds())
             } else if matchesLast, let earliest = (isFiltered ? view.earlierId : nil) ?? view.entries.first?.index {
                 let location = ChatHistoryLocation.Navigation(index: .message(earliest), anchorIndex: .message(earliest), count: count, highlight: false)
@@ -4476,7 +4527,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         guard self.chatHistoryLocationValue?.content != location else { return }
         self.rgFilterNavigationTowardsEarlier = towardsEarlier
         self.rgFilterNavigationSteps += 1
-        self.chatHistoryLocationValue = ChatHistoryLocationInput(content: location, id: self.takeNextHistoryLocationId())
+        self.chatHistoryLocationValue = ChatHistoryLocationInput(content: location, id: self.takeNextHistoryLocationId(), keptMessageIds: self.shownMessageIds())
     }
 
     private func updateMessageReadTracker() {

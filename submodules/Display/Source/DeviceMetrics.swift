@@ -590,14 +590,10 @@ public enum DeviceMetrics: CaseIterable, Equatable {
         case .iPhone16Pro, .iPhone16ProMax:
             size = CGSize(width: 126.0, height: 112.0 / 3.0)
             top = 41.0 / 3.0
-        case .iPhone18Pro:
+        case .iPhone18Pro, .iPhone18ProMax: // MARK: Regram — iPhone 18 Pro Max shares the narrower Dynamic Island geometry.
             // The simulator's `UIScreen._exclusionArea` (read in lldb, 2026-11-11): {153.667, 14, 94.667, 36.667}.
             size = CGSize(width: 284.0 / 3.0, height: 110.0 / 3.0)
             top = 14.0
-        case .iPhone18ProMax:
-            // Temporarily use the iPhone 16 Pro Max cutout geometry (not measured: no simulator).
-            size = CGSize(width: 126.0, height: 112.0 / 3.0)
-            top = 41.0 / 3.0
         case .iPhoneAir:
             size = CGSize(width: 126.0, height: 112.0 / 3.0)
             top = 59.0 / 3.0

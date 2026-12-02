@@ -124,11 +124,13 @@ func _internal_reorderPinnedItemIds(transaction: Transaction, accountPeerId: Pee
     switch location {
     case let .group(groupId):
         if transaction.getPinnedItemIds(groupId: groupId) != itemIds {
+            // MARK: Regram — record previousItemIds before mutating local pins so synchronizePinnedChats
+            // detects the reorder instead of treating the already-reordered list as the remote base.
+            addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
             transaction.setPinnedItemIds(groupId: groupId, itemIds: itemIds)
             // MARK: Regram — reordering can promote a local pin into the synchronized prefix.
             let limit = rgServerPinnedChatLimit(transaction: transaction, accountPeerId: accountPeerId, groupId: groupId)
             rgSetLocalOverflowPinnedItemIds(transaction: transaction, rgSplitPinnedItemIds(itemIds, limit: limit).overflow, accountPeerId: accountPeerId, groupId: groupId)
-            addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
             return true
         } else {
             return false

@@ -617,6 +617,7 @@ func applyUpdateGroupMessages(postbox: Postbox, stateManager: AccountStateManage
         }
         
         for (message, _, updatedMessage) in mapping {
+            var actualStoredId: MessageId?
             transaction.updateMessage(message.id, update: { currentMessage in
                 let updatedId: MessageId
                 if case let .Id(id) = updatedMessage.id {
@@ -694,12 +695,14 @@ func applyUpdateGroupMessages(postbox: Postbox, stateManager: AccountStateManage
                     localTags.insert(.DeferredCloudId)
                     storedId = currentMessage.id
                 }
+                actualStoredId = storedId
 
                 return .update(StoreMessage(id: storedId, customStableId: nil, globallyUniqueId: nil, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: updatedMessage.timestamp, flags: [], tags: tags, globalTags: globalTags, localTags: localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: text, attributes: storedAttributes, media: media))
             })
-            // MARK: Regram — the same durable reference update applies to grouped outgoing media.
-            if case let .Id(updatedId) = updatedMessage.id {
-                rgApplyStartupDailyDelivery(transaction: transaction, previousId: message.id, updatedId: updatedId)
+            // MARK: Regram — the same durable reference update applies to grouped outgoing media,
+            // using the actual stored ID (which stays Local while DeferredCloudId is active).
+            if let actualStoredId {
+                rgApplyStartupDailyDelivery(transaction: transaction, previousId: message.id, updatedId: actualStoredId)
             }
         }
         

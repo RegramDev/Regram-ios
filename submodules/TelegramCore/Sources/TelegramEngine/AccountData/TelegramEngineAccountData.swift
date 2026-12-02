@@ -17,19 +17,11 @@ private final class AccountEmojiStatusRequestDependencyTag: NetworkRequestDepend
 private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: Api.EmojiStatus, emojiStatus: PeerEmojiStatus?, files: [TelegramMediaFile], recentFile: TelegramMediaFile?) -> Signal<Never, SetEmojiStatusError> {
     let peerId = account.peerId
     let postbox = account.postbox
-    // MARK: Regram — local Premium keeps the selected status when the server rejects it.
-    rgStoreLocalPremiumEmojiStatus(peerId: peerId, status: emojiStatus)
-    return account.network.request(Api.functions.account.updateEmojiStatus(emojiStatus: apiEmojiStatus), tag: AccountEmojiStatusRequestDependencyTag())
-    |> `catch` { _ -> Signal<Api.Bool, SetEmojiStatusError> in
-        return RGSimpleSettings.shared.localPremium ? .single(.boolTrue) : .fail(.generic)
-    }
-    |> then(.fail(.generic))
-    |> take(1)
-    |> mapToSignal { result -> Signal<Never, SetEmojiStatusError> in
-        guard case .boolTrue = result else {
-            return .fail(.generic)
-        }
-        return postbox.transaction { transaction -> Void in
+    let accountKey = (account.testingEnvironment ? "test:" : "live:") + String(peerId.toInt64())
+    // MARK: Regram — for non-real-Premium accounts with local Premium enabled, keep status in local storage (never polluting Postbox storedEmojiStatus) so toggling local Premium off restores cleanly.
+    return postbox.transaction { transaction -> Bool in
+        let isRealPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
+        if !isRealPremium && rgIsLocalPremiumPeerId(peerId) {
             for file in files {
                 transaction.storeMediaIfNotPresent(media: file)
             }
@@ -37,12 +29,46 @@ private func _internal_setAccountEmojiStatus(account: Account, apiEmojiStatus: A
                 let itemEntry = OrderedItemListEntry(id: RecentMediaItemId(recentFile.fileId).rawValue, contents: entry)
                 transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudRecentStatusEmoji, item: itemEntry, removeTailIfCountExceeds: 32)
             }
-            if let peer = transaction.getPeer(peerId) as? TelegramUser {
-                updatePeersCustom(transaction: transaction, peers: [peer.withUpdatedEmojiStatus(emojiStatus)], update: { _, updated in updated })
+            if let peer = transaction.getPeer(peerId) as? TelegramUser, peer.emojiStatus != nil {
+                updatePeersCustom(transaction: transaction, peers: [peer.withUpdatedEmojiStatus(nil)], update: { _, updated in updated })
             }
+            return true
         }
-        |> castError(SetEmojiStatusError.self)
-        |> ignoreValues
+        return false
+    }
+    |> castError(SetEmojiStatusError.self)
+    |> mapToSignal { handledLocally -> Signal<Never, SetEmojiStatusError> in
+        if handledLocally {
+            rgStoreLocalPremiumEmojiStatus(peerId: peerId, status: emojiStatus)
+            rgNotifyAccountEmojiStatusUpdated(accountKey: accountKey, status: emojiStatus)
+            return .complete()
+        }
+        return account.network.request(Api.functions.account.updateEmojiStatus(emojiStatus: apiEmojiStatus), tag: AccountEmojiStatusRequestDependencyTag())
+        |> mapError { _ -> SetEmojiStatusError in
+            return .generic
+        }
+        |> mapToSignal { result -> Signal<Never, SetEmojiStatusError> in
+            guard case .boolTrue = result else {
+                return .fail(.generic)
+            }
+            return postbox.transaction { transaction -> Void in
+                for file in files {
+                    transaction.storeMediaIfNotPresent(media: file)
+                }
+                if let recentFile, let entry = CodableEntry(RecentMediaItem(recentFile)) {
+                    let itemEntry = OrderedItemListEntry(id: RecentMediaItemId(recentFile.fileId).rawValue, contents: entry)
+                    transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.CloudRecentStatusEmoji, item: itemEntry, removeTailIfCountExceeds: 32)
+                }
+                if let peer = transaction.getPeer(peerId) as? TelegramUser {
+                    updatePeersCustom(transaction: transaction, peers: [peer.withUpdatedEmojiStatus(emojiStatus)], update: { _, updated in updated })
+                }
+            }
+            |> afterCompleted {
+                rgNotifyAccountEmojiStatusUpdated(accountKey: accountKey, status: emojiStatus)
+            }
+            |> castError(SetEmojiStatusError.self)
+            |> ignoreValues
+        }
     }
 }
 

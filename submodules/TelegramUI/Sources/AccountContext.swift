@@ -629,8 +629,11 @@ public final class AccountContextImpl: AccountContext {
             strongSelf.tonGiftStickersPromise.set(.single(stickers))
         })
         
-        self.userLimitsConfigurationDisposable = (self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-        |> mapToSignal { peer -> Signal<(Bool, EngineConfiguration.UserLimits), NoError> in
+        self.userLimitsConfigurationDisposable = (combineLatest( // MARK: Regram
+            self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)),
+            rgLocalPremiumStateSignal()
+        )
+        |> mapToSignal { peer, _ -> Signal<(Bool, EngineConfiguration.UserLimits), NoError> in
             let isPremium = peer?.isPremium ?? false
             return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: isPremium))
             |> map { userLimits in
@@ -656,8 +659,11 @@ public final class AccountContextImpl: AccountContext {
             self.peerNameColors = PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors)
         })
         
-        self.audioTranscriptionTrialDisposable = (self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-        |> mapToSignal { peer -> Signal<AudioTranscription.TrialState, NoError> in
+        self.audioTranscriptionTrialDisposable = (combineLatest( // MARK: Regram
+            self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)),
+            rgLocalPremiumStateSignal()
+        )
+        |> mapToSignal { peer, _ -> Signal<AudioTranscription.TrialState, NoError> in
             let isPremium = peer?.isPremium ?? false
             if isPremium {
                 return .single(AudioTranscription.TrialState(cooldownUntilTime: nil, remainingCount: 1))

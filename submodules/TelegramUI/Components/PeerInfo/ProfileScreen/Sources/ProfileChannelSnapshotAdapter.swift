@@ -114,8 +114,8 @@ extension ProfileSnapshot {
             link: link,
             description: about,
             showsCommunityCard: showsCommunityCard,
-            // Today's Administrators, Subscribers and Requests: the owner or an admin who bans (PIT:783-804).
-            canViewMembers: isCreator || channel.adminRights?.rights.contains(.canBanUsers) == true,
+            // Today's Administrators, Subscribers and Requests: allow any channel admin to view (MARK: Regram).
+            canViewMembers: isCreator || channel.adminRights != nil,
             adminCount: cachedData?.participantsSummary.adminCount.map(Int.init),
             memberCount: cachedData?.participantsSummary.memberCount.map(Int.init),
             requestCount: data.requests.map { Int($0.count) } ?? 0,

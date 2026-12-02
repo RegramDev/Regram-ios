@@ -619,16 +619,15 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
                     self.packageDeliveryComplete = true
                     self.failure = nil; self.stage = .installerReceived
                     self.installationWatchdog?.cancel(); self.installationWatchdog = nil
-                    if self.automaticallyExitAfterInstalling {
-                        // Keep the background allowance until the final loopback bytes drain.
-                        self.automaticExitTask = Task {
-                            do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
-                            guard self.operationId == id, self.packageDeliveryComplete else { return }
-                            let shouldExit = self.automaticallyExitAfterInstalling && self.installationMethod == .certificate
-                            self.stopInstallation()
-                            if shouldExit { await self.liveActivity.end(); exit(0) }
-                        }
-                    } else { self.stopInstallation() }
+                    // Keep the loopback server and background allowance alive briefly so itunesstored
+                    // drains the final socket bytes and TCP FIN before the connection is closed.
+                    self.automaticExitTask = Task {
+                        do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                        guard self.operationId == id, self.packageDeliveryComplete else { return }
+                        let shouldExit = self.automaticallyExitAfterInstalling && self.installationMethod == .certificate
+                        self.stopInstallation()
+                        if shouldExit { await self.liveActivity.end(); exit(0) }
+                    }
                 } }
                 let packageURL = try await server.start()
                 try Task.checkCancellation()
@@ -725,7 +724,11 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
                     guard self.operationId == id else { return }
                     self.packageDeliveryComplete = true
                     self.stage = .trollStoreReceived; self.failure = nil
-                    self.stopInstallation()
+                    self.automaticExitTask = Task {
+                        do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                        guard self.operationId == id, self.packageDeliveryComplete else { return }
+                        self.stopInstallation()
+                    }
                 } }
                 let packageURL = try await server.start()
                 try Task.checkCancellation()

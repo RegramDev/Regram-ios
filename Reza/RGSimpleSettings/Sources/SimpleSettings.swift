@@ -861,7 +861,13 @@ public class RGSimpleSettings {
     public var outgoingPhotoQuality: Int32
 
     @UserDefault(key: Keys.hideStories.rawValue)
-    public var hideStories: Bool
+    public var hideStories: Bool {
+        didSet {
+            if self.hideStories != oldValue {
+                NotificationCenter.default.post(name: Self.hideStoriesDidChangeNotification, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.disableAllAds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var disableAllAds: Bool {
@@ -1008,13 +1014,52 @@ public class RGSimpleSettings {
         return self.chatPreferences(accountId: accountId, peerId: peerId).panguSpacing ?? self.panguSpacing
     }
 
+    private static let rgBackupFallbackDefaults: [String: Any] = [
+        "features.chatListFolderTabDisplayMode": RGFeatureChatListFolderTabDisplayMode.text.rawValue,
+        "features.chatListSwipeAction": RGFeatureChatListSwipeAction.both.rawValue,
+        "features.communityAvatarTapAction": RGFeatureCommunityAvatarTapAction.community.rawValue,
+        "features.groupProfileSettingItems": "",
+        "features.hideFolderUnreadCount": false,
+        "features.hideTopStories": false,
+        "features.keepNewChatsVisibleAtTop": false,
+        "features.showArchiveInFolders": false,
+        "features.showFoldersInShareSheet": false,
+        "features.chatListStartupFolderMode": RGFeatureChatListStartupFolderMode.telegramDefault.rawValue,
+        "features.startupFolders": [String: String](),
+        "features.stayAtLatestMessageAfterRefresh": false,
+        "features.autoInlineBotEnabled": false,
+        "features.tapMessageRowToOpenContextMenu": false,
+        "features.confirmUnpin": false,
+        "features.enablePanguOnEditing": false,
+        "features.enablePanguOnReceiving": false,
+        "features.textStyleMenu.order": "",
+        "features.textStyleMenu.enabled": "",
+        "features.textStyleMenu.position": RGFeatureTextStyleMenuPosition.beforeFormat.rawValue,
+        "features.hideSavedAndArchivedMessagesInList": false,
+        "features.hidePrivateChatActivities": false,
+        "features.disableChatAvatarStories": false,
+        "features.videoPIPSwipeDirection": "up",
+        "features.hideTabBarPermissionWarnings": false,
+        "messageSummaryEnabled": false,
+        "summaryLLMAPIFormat": "openai",
+        "summaryLLMBaseURL": "",
+        "summaryLLMEndpoint": "",
+        "summaryLLMModel": "",
+        "summaryLLMPrompt": "",
+        "summaryLLMTemperatureTenths": 2,
+        "customDoHEnabled": false,
+        "customDoHEndpoint": "",
+        "ipVersionPolicy": RGNetworkPolicy.IPVersion.automatic.rawValue,
+        "disableBackupAddresses": false,
+    ]
+
     public func exportPreferences(categories: Set<RGBackupCategory>) -> RGSettingsBackup {
         let wrappers = Mirror(reflecting: self).children.compactMap { $0.value as? RGPreferenceCache }
         var values: [String: RGBackupValue] = [:]
         for (category, keys) in RGSettingsBackup.categoryKeys where categories.contains(category) {
             for key in keys {
                 let storage = self.backupStorage(key: key, wrappers: wrappers)
-                var raw: Any? = storage.object(forKey: key) ?? Self.defaultValues[key] ?? Self.groupDefaultValues[key]
+                var raw: Any? = storage.object(forKey: key) ?? Self.defaultValues[key] ?? Self.groupDefaultValues[key] ?? Self.rgBackupFallbackDefaults[key]
                 if key == RGBottomBarSettings.storageKey { raw = self.bottomBarSettings.storedValues }
                 if key == Keys.chatListLines.rawValue { raw = self.chatListLines } // MARK: Regram
                 if key == RGNotificationExperiment.key { raw = RGNotificationExperiment.isEnabled }
@@ -1096,6 +1141,7 @@ public class RGSimpleSettings {
         let center = NotificationCenter.default
         if keys.contains(where: { $0.hasPrefix("font") }) { center.post(name: RGFontConfiguration.settingsChanged, object: nil) }
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
+        if touches("hideStories") { center.post(name: Self.hideStoriesDidChangeNotification, object: nil) }
         if touches("hideChatListSeparators", "compactChatList", "chatListLines") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
@@ -1111,6 +1157,7 @@ public class RGSimpleSettings {
         if touches("features.showFoldersInShareSheet") { center.post(name: Self.shareSettingsDidChange, object: nil) }
         if touches("fixLinkPreviews", "linkPreviewXHost", "linkPreviewInstagramHost") { center.post(name: RGLinkPreviewRules.didChangeNotification, object: nil) }
         if touches("customDoHEnabled", "customDoHEndpoint", "ipVersionPolicy", "disableBackupAddresses", "localDNSForProxyHost") { center.post(name: RGNetworkPolicy.didChange, object: nil) }
+        if touches(Keys.localPremium.rawValue, Keys.localPremiumEmojiStatus.rawValue) { center.post(name: Self.localPremiumDidChange, object: nil) } // MARK: Regram
         if !keys.isEmpty { center.post(name: RGFeaturePreferences.didChange, object: RGFeaturePreferences.shared) }
     }
 
@@ -1232,8 +1279,16 @@ public class RGSimpleSettings {
     // signed-in accounts read back as Premium inside the app so the client-side gates open. Nothing
     // is sent to Telegram and nothing is written to the database — see `rgIsLocalPremiumPeerId` in
     // TelegramCore. Features the server enforces still need a real subscription.
+    public static let localPremiumDidChange = Notification.Name("RGSimpleSettings.localPremiumDidChange")
+
     @UserDefault(key: Keys.localPremium.rawValue)
-    public var localPremium: Bool
+    public var localPremium: Bool {
+        didSet {
+            if localPremium != oldValue {
+                NotificationCenter.default.post(name: Self.localPremiumDidChange, object: nil)
+            }
+        }
+    }
 
     /// Emoji status picked while local Premium is on, keyed by account peer id. The server drops the
     /// status for a non-Premium account and pushes the empty one back, so it is kept here and
@@ -1494,6 +1549,7 @@ public class RGSimpleSettings {
     /// notification a newly added rule would not take effect until some unrelated update happened
     /// to arrive.
     public static let contentFiltersDidChangeNotification = Notification.Name("RGSimpleSettings.contentFiltersDidChange")
+    public static let hideStoriesDidChangeNotification = Notification.Name("RGSimpleSettings.hideStoriesDidChange")
 
     private func notifyContentFiltersChanged(postNotification: Bool = true) {
         self.contentFilterCacheLock.lock()

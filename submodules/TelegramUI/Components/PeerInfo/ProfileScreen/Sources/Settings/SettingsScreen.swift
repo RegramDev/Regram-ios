@@ -25,6 +25,7 @@ import LegacyComponents
 import TelegramUIPreferences // MARK: Regram
 import RGSimpleSettings // MARK: Regram
 import RGFeatureSignals // MARK: Regram
+import RGLocalGifts // MARK: Regram
 
 // MARK: Regram — swipe right on root Settings v2 to return to Chats when the bottom bar is hidden.
 private final class RGRootSettingsV2BackGestureDelegate: NSObject, UIGestureRecognizerDelegate {
@@ -154,12 +155,28 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     weak var expansionQrCodeToPush: ViewController?
     weak var expandedQrCode: ViewController?
     // MARK: Regram — live Settings v2 sync (Reza Pro icon, Contacts/Calls visibility, hidden-bar back gesture).
+    private struct RGRezaStateSnapshot: Equatable {
+        let alternateIconName: String?
+        let showCallsTab: Bool
+        let bottomBarSettings: RGBottomBarSettings
+        let hidePhoneInSettings: Bool
+        let displayedPhone: String?
+        let hideTabBarPermissionWarnings: Bool
+        let localPremium: Bool
+        let localGiftsEnabled: Bool
+        let localStarsBalance: Int64?
+        let localTonBalance: Int64?
+    }
     private var rgFeatureShowCallsTab: Bool = false
     private var rgRevision: Int = 0
+    private var rgLastAppliedSnapshot: RGRezaStateSnapshot?
+    private var rgPendingRezaRefresh: Bool = false
+    private var rgPendingForceRezaRefresh: Bool = false
     private var rgFeatureTabEntriesDisposable: Disposable?
     private var rgAppIconObserver: NSObjectProtocol?
     private var rgAppIconForegroundObserver: NSObjectProtocol?
     private var rgFeaturePreferencesObserver: NSObjectProtocol?
+    private var rgLocalPremiumObserver: NSObjectProtocol?
     private var rgRootBackGestureDelegate: RGRootSettingsV2BackGestureDelegate?
     private var rgRootBackGesture: UIPanGestureRecognizer?
     private weak var rgRootBackTabs: TabBarController?
@@ -259,15 +276,18 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         self.headerTapHandler = ProfileHeaderTapHandler(environment: actionEnvironment)
         self.orbitIntro.land()
 
-        // MARK: Regram — refresh Settings v2 when app icon, bottom bar, or privacy preferences change.
+        // MARK: Regram — refresh Settings v2 asynchronously & only when Reza state changes (avoids ComponentHostView._update re-entrancy & idle rebuilds).
         self.rgAppIconObserver = NotificationCenter.default.addObserver(forName: PresentationResourcesSettings.rezaAppIconDidChange, object: nil, queue: .main) { [weak self] _ in
-            self?.rgRefreshRezaState()
+            self?.rgScheduleRefreshRezaState(force: true)
         }
         self.rgAppIconForegroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.rgRefreshRezaState()
+            self?.rgScheduleRefreshRezaState()
         }
         self.rgFeaturePreferencesObserver = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: .main) { [weak self] _ in
-            self?.rgRefreshRezaState()
+            self?.rgScheduleRefreshRezaState()
+        }
+        self.rgLocalPremiumObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.localPremiumDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgScheduleRefreshRezaState()
         }
         let showCallsTab = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -283,7 +303,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
                 return
             }
             self.rgFeatureShowCallsTab = showCallsTab
-            self.rgRefreshRezaState()
+            self.rgScheduleRefreshRezaState()
         })
 
         self.startData()
@@ -417,7 +437,50 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         }
     }
 
-    private func rgRefreshRezaState() {
+    private func rgCurrentRezaStateSnapshot() -> RGRezaStateSnapshot {
+        var displayedPhone: String?
+        if case let .user(user) = self.currentData?.peer {
+            displayedPhone = rgFormattedDisplayedPhone(context: self.context, peerId: user.id, phone: user.phone)
+        }
+        return RGRezaStateSnapshot(
+            alternateIconName: self.context.sharedContext.applicationBindings.getAlternateIconName(),
+            showCallsTab: self.rgFeatureShowCallsTab,
+            bottomBarSettings: RGSimpleSettings.shared.bottomBarSettings,
+            hidePhoneInSettings: RGSimpleSettings.shared.hidePhoneInSettings,
+            displayedPhone: displayedPhone,
+            hideTabBarPermissionWarnings: RGSimpleSettings.shared.hideTabBarPermissionWarnings,
+            localPremium: RGSimpleSettings.shared.localPremium,
+            localGiftsEnabled: rgLocalGiftsEnabled(context: self.context),
+            localStarsBalance: rgLocalGiftBalance(context: self.context),
+            localTonBalance: rgLocalGiftBalance(context: self.context, ton: true)
+        )
+    }
+
+    private func rgScheduleRefreshRezaState(force: Bool = false) {
+        if force {
+            self.rgPendingForceRezaRefresh = true
+        }
+        guard !self.rgPendingRezaRefresh else {
+            return
+        }
+        self.rgPendingRezaRefresh = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            let forceRefresh = self.rgPendingForceRezaRefresh
+            self.rgPendingRezaRefresh = false
+            self.rgPendingForceRezaRefresh = false
+            self.rgRefreshRezaStateIfNeeded(force: forceRefresh)
+        }
+    }
+
+    private func rgRefreshRezaStateIfNeeded(force: Bool) {
+        let snapshot = self.rgCurrentRezaStateSnapshot()
+        if !force && snapshot == self.rgLastAppliedSnapshot {
+            return
+        }
+        self.rgLastAppliedSnapshot = snapshot
         self.rgRevision += 1
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         self.barKeys?.update(isEditing: self.pageView?.isEditing ?? false, presentationData: presentationData, buttonColor: nil, animated: false)
@@ -445,7 +508,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
 
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        self.rgRefreshRezaState()
+        self.rgScheduleRefreshRezaState()
     }
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -632,6 +695,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         if let observer = self.rgAppIconObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgAppIconForegroundObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgFeaturePreferencesObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgLocalPremiumObserver { NotificationCenter.default.removeObserver(observer) }
         if let gesture = self.rgRootBackGesture {
             if Thread.isMainThread {
                 gesture.view?.removeGestureRecognizer(gesture)
@@ -705,6 +769,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
                 self.appliedBackTitleStrings = presentationData.strings
                 self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
             }
+            self.rgLastAppliedSnapshot = self.rgCurrentRezaStateSnapshot() // MARK: Regram
             self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision)), transition: transition)
             // Today's `ready`: on the first data, so a tab switch waits for the filled page.
             if !self.didSetReady {

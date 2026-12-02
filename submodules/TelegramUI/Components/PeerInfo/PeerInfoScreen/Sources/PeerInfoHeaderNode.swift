@@ -2160,6 +2160,17 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             
             self.avatarListNode.topCoverNode.position = self.avatarListNode.maskNode.position
             self.avatarListNode.topCoverNode.bounds = self.avatarListNode.maskNode.bounds
+            // MARK: Regram — apply narrower horizontal mask scale on iPhone 18 Pro / 18 Pro Max during compact scroll.
+            if !self.isAvatarExpanded {
+                let compactScale = self.rgDynamicIslandMaskScale(deviceMetrics: deviceMetrics, width: width)
+                if self.rgAppliedCompactMaskScale != compactScale {
+                    self.rgAppliedCompactMaskScale = compactScale
+                    let scaleTransform = CATransform3DMakeScale(compactScale.x, compactScale.y, 1.0)
+                    self.avatarListNode.maskNode.layer.transform = scaleTransform
+                    self.avatarListNode.bottomCoverNode.layer.transform = scaleTransform
+                    self.avatarListNode.topCoverNode.layer.transform = scaleTransform
+                }
+            }
         } else {
             self.avatarListNode.bottomCoverNode.isHidden = true
             self.avatarListNode.topCoverNode.isHidden = true
@@ -3104,11 +3115,26 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
     }
     
+    // MARK: Regram — narrow legacy UserAvatarMask (~96.9 pt) on iPhone 18 Pro / 18 Pro Max (94.67 pt island).
+    private var rgAppliedCompactMaskScale: CGPoint?
+
+    private func rgDynamicIslandMaskScale(deviceMetrics: DeviceMetrics, width: CGFloat) -> CGPoint {
+        if self.isAvatarExpanded {
+            let scale = width / 100.0
+            return CGPoint(x: scale, y: scale)
+        }
+        if deviceMetrics == .iPhone18Pro || deviceMetrics == .iPhone18ProMax {
+            return CGPoint(x: 92.0 / 96.9, y: 1.0)
+        }
+        return CGPoint(x: 1.0, y: 1.0)
+    }
+
     private func updateAvatarMask(transition: ContainedViewLayoutTransition) {
         guard let (width, statusBarHeight, deviceMetrics) = self.validLayout, deviceMetrics.hasDynamicIsland && statusBarHeight > 0.0 else {
             return
         }
-        let maskScale: CGFloat = isAvatarExpanded ? width / 100.0 : 1.0
+        let maskScale = self.rgDynamicIslandMaskScale(deviceMetrics: deviceMetrics, width: width)
+        self.rgAppliedCompactMaskScale = self.isAvatarExpanded ? nil : maskScale
         transition.updateTransformScale(layer: self.avatarListNode.maskNode.layer, scale: maskScale)
         transition.updateTransformScale(layer: self.avatarListNode.bottomCoverNode.layer, scale: maskScale)
         transition.updateTransformScale(layer: self.avatarListNode.topCoverNode.layer, scale: maskScale)

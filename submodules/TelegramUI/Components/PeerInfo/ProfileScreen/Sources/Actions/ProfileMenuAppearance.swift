@@ -5,6 +5,7 @@ import TelegramPresentationData
 import ContextUI
 import AppBundle
 import ProfileModel
+import RGStrings // MARK: Regram
 
 /// How a menu item looks: today's title, icon and text style for each kind (report I §2–§4).
 struct ProfileMenuItemAppearance {
@@ -356,5 +357,19 @@ func profileMenuItemAppearance(_ item: ProfileMenuItem, strings: PresentationStr
         return ProfileMenuItemAppearance(text: strings.PeerInfo_ButtonStop, icon: contextIcon("Restrict", destructive: item.isDestructive), actsAfterDismissal: true)
     case .addToGroup:
         return ProfileMenuItemAppearance(text: strings.Bot_AddToChat, icon: contextIcon("AddUser"), actsAfterDismissal: true)
+    case .rgCommonGroupMessages: // MARK: Regram
+        return ProfileMenuItemAppearance(
+            text: "CommonGroups.Action".i18n(strings.rgLanguageCode),
+            icon: { theme in
+                generateTintedImage(image: UIImage(systemName: "person.2"), color: theme.contextMenu.primaryColor)
+            },
+            actsAfterDismissal: true
+        )
+    case .rgAddToFolder: // MARK: Regram
+        return ProfileMenuItemAppearance(
+            text: strings.ChatList_Context_AddToFolder,
+            icon: contextIcon("Folder"),
+            actsAfterDismissal: true
+        )
     }
 }

@@ -403,7 +403,7 @@ extension SettingsScreen {
             if case let .instantView(webPage, _) = resolvedUrl, let customAnchor = anchor {
                 resolvedUrl = .instantView(webPage, customAnchor)
             }
-            self.context.sharedContext.openResolvedUrl(resolvedUrl, context: self.context, urlContext: .generic, navigationController: self.navigationController as? NavigationController, forceExternal: false, forceUpdate: false, openPeer: { _, _ in
+            self.context.sharedContext.openResolvedUrl(resolvedUrl, context: self.context, urlContext: .generic, navigationController: self.resolvedNavigationController, forceExternal: false, forceUpdate: false, openPeer: { _, _ in
             }, sendFile: nil, sendSticker: nil, sendEmoji: nil, requestMessageActionUrlAuth: nil, joinVoiceChat: nil, present: { [weak self] controller, _ in
                 self?.push(controller)
             }, dismissInput: {}, contentContext: nil, progress: nil, completion: nil)
@@ -416,7 +416,7 @@ extension SettingsScreen {
         let controller = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: nil))
         self.present(controller, in: .window(.root))
         let context = self.context
-        let navigationController = self.navigationController as? NavigationController
+        let navigationController = self.resolvedNavigationController
         self.tipsPeerDisposable.set((context.engine.peers.resolvePeerByName(name: presentationData.strings.Settings_TipsUsername, referrer: nil)
         |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
             guard case let .result(result) = result else {

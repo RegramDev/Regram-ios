@@ -137,6 +137,10 @@ public func transformOutgoingMessageMedia(postbox: Postbox, network: Network, me
                 }
             }
         case let image as TelegramMediaImage:
+            // MARK: Regram — existing cloud photos already carry server thumbnails; skip synthesizing local thumbs or stalling 2s on enqueue (e.g. no-quote repeat).
+            if image.reference != nil {
+                return .single(nil)
+            }
             if let representation = largestImageRepresentation(image.representations) {
                 let signal = Signal<MediaResourceData, NoError> { subscriber in
                     let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: .image, reference: media.resourceReference(representation.resource)).start()
