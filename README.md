@@ -1,181 +1,158 @@
-# Reza
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-dark.png" />
+    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-light.png" alt="Reza" width="112" />
+  </picture>
 
-[English](README.en.md) · 简体中文 · [LINUX DO 社区](https://linux.do/)
+  <h1>Reza</h1>
 
-Reza 是基于 Telegram iOS 源码维护的非官方客户端，提供消息管理、隐私控制、翻译与语音识别、界面定制和应用内更新。
+  <p>
+    <strong>基于 Telegram iOS 13.5 源码维护的开源第三方客户端</strong><br />
+    端侧广告过滤 · 隐私防撤回 · 多引擎 AI 翻译与语音识别 · 深度外观定制 · 应用内无缝更新
+  </p>
 
-最新公开版本 **Reza 13.2 / b34666** 使用橘猫主图标，在频道和群聊资料页新增「ReSieve 过滤记录」。从 b34665 或更早版本首次升级，请手动下载 IPA 并沿用原安装身份覆盖安装。[发布说明与下载](https://github.com/RegramDev/Regram-ios/releases/tag/v13.2-b34666) · [功能清单](docs/features.md) · [更新记录](docs/changelog.md)
+  <p>
+    <a href="https://github.com/RegramDev/Regram-ios/releases/latest">
+      <img src="https://img.shields.io/github/v/release/RegramDev/Regram-ios?label=Release&color=f59e0b" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
+    <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
+    <a href="https://github.com/RegramDev/ReSieve">
+      <img src="https://img.shields.io/badge/ReSieve-1.4.0-10b981" alt="ReSieve 1.4.0" />
+    </a>
+  </p>
 
-`master` 用于侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，发布入口及分支约定见 [CI 说明](build-system/ci/README.md)。
+  <p>
+    <strong>简体中文</strong> ·
+    <a href="README.en.md">English</a> ·
+    <a href="https://github.com/RegramDev/Regram-ios/releases/latest">下载最新 IPA</a> ·
+    <a href="docs/features.md">完整功能清单</a> ·
+    <a href="docs/changelog.md">更新记录</a> ·
+    <a href="https://linux.do/">LINUX DO 社区</a>
+  </p>
+</div>
 
-## 功能
+---
 
-### 消息与聊天管理
+## 核心亮点
 
-- 不限数量的聊天置顶，支持普通列表与归档的本机排序；超过 Telegram 账户额度的部分仅保存在本机。
-- 最近会话：按账号保存最近 50 个打开过的聊天，支持快速返回与清空记录。
-- 群聊与频道备注：从资料页设置本机显示名称，按账号保存，用于聊天列表、标题及本地搜索；清空后恢复原名。
-- 消息书签与标签：长按消息添加，在设置首页「我的收藏」下方管理，支持标签筛选、编辑及返回原消息。
-- 双击消息动作：回应、查看回应、回复、复读、无引用复读、翻译、编辑或关闭；无法编辑的消息可以单独设置。
-- 消息菜单管理：启用、隐藏和排序真实可用的操作，按消息类型与账户权限展示。
-- 查看此人在当前会话或话题中的所有消息：长按头像进入独立分页页面，支持关键词搜索、清空恢复全部消息及返回原消息。
-- 共同群组发言：从个人资料页「更多」进入，汇总对方在共同群组内的可搜索消息，采用原生分组列表，支持按群筛选、按需分页与原消息高亮；返回保留头像和列表状态，查询并发随低电量与温度状态调整。
-- 编辑历史：保存本机观察到的文本、说明、实体、结构化富文本和图片替换前的版本；补齐富文本缓存不产生虚假编辑，支持图片预览与持久存储。
-- 自动显示剧透文字、图片和视频，默认关闭；显示群组／频道消息 ID、时间秒数及转发消息原始时间。
-- 加入群组／频道后选择分组，记住上次分组，调整分组位置、标签及聊天列表显示；分组标签的本机开关及颜色按账号保存，重启和同步后保留。
-- 独立的「每日首次启动」任务：在定时发送的重复菜单选择一次，从所选日期起每天首次打开时静默发送，当天不重复；按账号保存在本机，支持编辑、删除和立即发送。会员原生每日／每周等服务端定时保持原有行为。
+| 能力 | 特性概览 |
+| --- | --- |
+| **ReSieve 1.4.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
+| **隐私控制与防撤回** | 全局／单会话防撤回（可选排除机器人）、本地撤回记录与自定义标记、编辑历史、幽灵模式、群成员定向屏蔽与特别提醒。 |
+| **AI 翻译、总结与语音转文字** | 支持 Telegram / Apple / Google / Yandex / 腾讯 TranSmart 及 OpenAI / Anthropic LLM；独立消息总结接口；支持 13.5 `tinyasr`、Apple 与 OpenAI 兼容 STT。 |
+| **13.5 原生体验与深度外观** | 完整适配新版 ChatList v2、Profile v2 与 Settings v2；提供 28 套明暗双版桌面图标（默认橘猫）、底栏精简定制、拉丁/CJK 分离字体与富文本编辑。 |
+| **可控网络与诊断** | 内置 HTTPS DNS / 系统 DNS / 自定义 DoH 与五档 IPv4/IPv6 策略；自带 DC1–DC5 时延测速与独立 A/AAAA DNS 诊断页。 |
+| **应用内更新与备份** | 直连 GitHub Releases，校验版本、大小与 SHA-256；支持后台下载、灵动岛进度、本地证书重签（LCSign）与 TrollStore 安装，支持分类 JSON 备份。 |
 
-本轮聊天、分组、搜索与界面增强的入口及逐项状态见[实现清单](docs/chat-and-interface-tools.md)。新增分享文件夹、群资料管理项、批量撤销邀请、搜索链接与独立隐私选项。格式工具栏保留原样。
+---
+
+## 下载与安装
+
+最新正式版：**[Reza 13.5 (b34668)](https://github.com/RegramDev/Regram-ios/releases/latest)**（`master` 分支面向侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，详见 [CI 说明](build-system/ci/README.md)）。
+
+- **应用内更新（推荐，`b34666+`）**：前往 **设置 → Reza Pro → 管理与工具 → Reza 更新**，检查并下载新版，支持配置个人 P12/PFX 证书与描述文件本地重签安装，或直接交给 TrollStore 安装。
+- **TrollStore**：在 [Releases](https://github.com/RegramDev/Regram-ios/releases/latest) 下载最新 `Reza-*.ipa`，直接导入覆盖安装。
+- **自签／侧载工具**（LCSign、AltStore、SideStore、LiveContainer 等）：下载最新参考 IPA，沿用原有的应用身份（Bundle ID / App Group）覆盖安装即可保留数据。
+
+> [!TIP]
+> 从 `b34665` 或更早版本首次升级到新版，请先手动下载最新 IPA 并沿用原安装身份覆盖安装，之后即可正常使用应用内更新。
+
+---
+
+## 功能特性
+
+### 消息与会话管理
+- **无限本机置顶 & 最近会话**：主列表与归档均支持突破账号上限的本机置顶排序；按账号记录最近打开的 50 个聊天。
+- **群聊／频道备注 & 书签**：为群聊与频道设置本机备注名（列表、标题与搜索同步生效）；长按消息收藏书签并按标签筛选管理。
+- **双击动作 & 消息菜单定制**：双击可自定义回应、回复、复读、无引用复读、翻译、编辑或关闭；消息长按菜单支持自由显隐与排序。
+- **发言追踪与编辑历史**：支持查看某成员在当前会话／话题或所有共同群组中的全部发言；本地记录观察到的文本、说明、富文本与图片替换历史。
+- **分组与定时工具**：入群后快捷选分组、记住上次分组、自定义分组图标与展示方式；支持独立本机「每日首次启动」静默发送任务（与会员服务端定时互不干扰）。
+- **实用信息增强**：可选自动展开剧透、显示消息 ID / 时间秒数 / 转发原始时间、批量撤销邀请与快速搜索链接。
 
 ### 过滤与隐私
-
-- 关键词及正则过滤，支持隐藏／保留规则、全局或会话范围、规则测试、导入与导出。
-- ReSieve 本机广告识别：在「Reza Pro → 隐私与过滤 → 消息过滤器」启用，处理频道、群聊、置顶和主页摘要中的推广内容。在频道或群聊资料页点「ReSieve 过滤记录」可查看并纠正当前会话的记录。消息保存在本机；[模型与使用边界](docs/ad-semantic-model.md)和[模型仓库](https://github.com/RegramDev/ReSieve)公开提供。
-- 隐藏指定发送者，按会话关闭规则过滤，或临时显示被隐藏内容。
-- 群内定向屏蔽：只隐藏指定成员在所选群中的消息，按账号保存；群内长按头像或从群资料页管理。
-- 群聊特别提醒：指定成员发言时提醒，屏蔽及过滤优先；后台提醒取决于 Telegram 推送与系统通知权限。
-- 全局／会话独立防撤回及本地撤回记录，可选择不保留机器人新撤回的消息；部分自动删除和媒体保存控制。
-- 已撤回消息标记可选图标、文字或隐藏，可自定义文字和颜色，也可半透明显示撤回的内容。
-- 幽灵模式：控制动态浏览、在线状态及输入状态上报。
-- 用户 ID 提及链接、设置页手机号隐藏、资料 ID、DC 地区及注册日期估算。
-- 通知内容过滤，置顶及提及／回复通知策略，空提醒容错与过滤权限诊断。
-- Reza Pro → 通知与提醒提供实验性通知恢复，默认关闭并保留旧配置；`tg://rg/rgdebug` 仍提供缓存清理，保留账号、数据库、设置、证书和更新包。
-
-防撤回和编辑历史只能保留本机已经收到或观察到的内容。幽灵模式不包含普通聊天已读回执屏蔽；客户端选项不能授予 Telegram 服务端或 iOS 尚未授权的能力。
+- **规则 + ReSieve 本机广告识别**：支持隐藏／保留关键词与正则规则（含测试与导入导出）；开启 ReSieve 后可在群／频道资料页打开「ReSieve 过滤记录」查看并纠正判断（详见 [模型边界](docs/ad-semantic-model.md) 与 [ReSieve 仓库](https://github.com/RegramDev/ReSieve)）。
+- **定向屏蔽与特别提醒**：支持群内屏蔽指定成员、按会话豁免过滤、临时显示隐藏内容，以及指定群成员发言特别提醒。
+- **防撤回与撤回标记**：全局或按会话开关防撤回（支持忽略机器人新撤回消息）、本地撤回记录归档；已撤回标记支持图标、自定义文字／颜色、隐藏或半透明正文。
+- **幽灵模式与隐私信息**：细粒度控制动态浏览、在线状态与输入状态上报；支持设置页隐藏手机号、用户 ID 提及链接、资料 ID / DC 地区 / 注册日期估算。
+- **通知控制**：支持通知内容过滤、置顶与提及／回复策略、权限诊断与实验性通知恢复。
 
 ### 翻译、总结与语音识别
+- **多后端翻译**：内置 Telegram、Apple、Google、Yandex、腾讯 TranSmart 与自定义 LLM（OpenAI Chat Completions / Anthropic Messages），覆盖单条消息、聊天、发送前及应用内网页翻译，完整保留代码、链接与格式。
+- **AI 消息总结**：默认关闭，使用独立接口、模型、提示词与密钥；支持按时间范围（最近一小时／今天／最近一天／自定义，上限 5000 条或 64,000 字节）或单条／多选消息（上限 100 条）总结，提交前显式确认内容。
+- **语音与圆视频转文字**：支持 Telegram（含 13.5 本地 `tinyasr`）、Apple 语音识别及自定义 OpenAI 兼容 Transcriptions API，结果直接嵌入原消息并支持复制、继续翻译与重试。
 
-- Telegram、Apple、Google、Yandex、腾讯 TranSmart 等翻译路径。
-- LLM 翻译：OpenAI Chat Completions／Anthropic Messages 格式，自定义接口、模型列表、模型测试、提示词、温度及可选聊天上下文。
-- 单条消息、聊天内容、发送前及应用内网页翻译，保护链接、代码和文字格式；网页可取消翻译或恢复原文。
-- 消息总结默认关闭，使用独立接口、模型、提示词及密钥；支持最近一小时、今天、最近一天、自定义时间范围，以及单条或多选文字，提交前确认上传内容。
-- 总结时间范围最多 5000 条、64,000 字节文字；单条／多选最多 100 条，超出范围要求调整，不静默截断。不上传媒体，排除秘密聊天、一次性及受保护内容。
-- 语音转文字可选 Telegram、Apple 或自定义 OpenAI-compatible Transcriptions API；支持语音消息和圆视频音轨、接口测试、语言及提示词。
-- 转写结果显示在原消息中，可复制、继续翻译、取消或重新识别。
+### 媒体、外观与网络
+- **媒体增强**：本地音频（MP3/M4A/OGG/Opus 等，最长 60 分钟）直接作为语音消息试听发送；主流社交平台链接预览修复（X/Twitter、Instagram、TikTok、Reddit、Bluesky、Pixiv）；贴纸保存 PNG/GIF 与贴纸包 ZIP 备份；单条消息截图、媒体编码信息查看、相册大图与画质控制、合并视频多时长角标及播放器手势优化。
+- **外观与输入**：28 套明暗双版图标（含猫咪系列，默认橘猫）；底栏支持联系人／通话标签显隐、隐藏底栏后的顶部设置与长按切号入口、自动及 50%–100% 宽度调节；拉丁与中日韩字体独立选择与 TTF/OTF/TTC 导入；支持盘古之白（收／发／编辑三开关）、回车发送、完整富文本编辑渲染与「显摆一下」本地装扮体验。
+- **网络与诊断**：提供内置 HTTPS DNS / 系统 DNS / 自定义 DoH 与 5 种 IPv4/IPv6 策略（启用自定义网络策略时自动回退 `MtProtoKit` 严格执行）；内置 DC1–DC5 测速页与独立 DNS A/AAAA 诊断工具。
+- **账号与数据**：支持彩色二维码登录、无限本机登录账号、离开 5 秒自动锁定、分类 JSON 设置备份恢复与一键清理本地数据。
 
-自定义识别由用户主动发起，排除秘密聊天和一次性媒体；音频转为 M4A，上传上限 25 MB。API Key 保存在本机钥匙串，不进入设置备份。第三方 API 的连通性、额度和费用由所选服务商决定。
+> [!NOTE]
+> **使用边界与隐私说明**
+> - 防撤回与编辑历史仅能保留本机实际收到或观察到的内容；客户端功能无法绕过 Telegram 服务端或 iOS 系统的权限限制。
+> - 自定义 AI 总结与语音转文字均由用户主动触发，自动排除私密聊天、一次性与受保护内容；API Key 仅保存在本机钥匙串，不会进入设置备份。
+> - 自定义 DoH 与 IP 策略作用于原生 Telegram DC 及 SOCKS5/MTProto 代理连接，DoH 失败时不会静默降级至系统 DNS。
 
-### 媒体与链接
+---
 
-- 本地音频按语音消息发送：从聊天附件选择单个 MP3／M4A／OGG／Opus 等音频，选择「以语音消息发送」后进入原生试听预览；支持取消，单个文件最长 60 分钟。
-- 链接预览修复：X／Twitter、Instagram、TikTok、Reddit、Bluesky、Pixiv 等域名规则，支持缓存、更新及自定义 X／Instagram 预览服务域名；保留消息原链接。
-- 静态贴纸保存为 PNG，动画／视频贴纸转为 GIF 后保存到相册。
-- 贴纸包 ZIP 备份：原始 WebP／PNG、TGS、WebM 文件及顺序、表情元数据；最多 500 个文件、32 MiB／文件、256 MiB／包。
-- 单条消息截图：头像在左，名字与正文在右侧上下排列，保留媒体，不带气泡背景，避免名字重复或缺失；通过系统分享保存或发送。
-- 媒体信息：分辨率、格式／编码、码率、帧率、时长及大小，缺失字段显示未知。
-- 照片质量与大图发送；粘贴图片默认 HD、最高 JPEG 质量，照片尺寸上限 2560px。
-- 贴纸大小与最近贴纸数量、相机和录制、上传／下载及默认视频画质选项。
-- 视频播放器底部集中显示后退 15 秒、播放／暂停、快进 15 秒；小窗、倍速及画质从右上角菜单进入。
-- 多个视频合并发送时，每个视频缩略图独立显示时长，下载过程中也保留时长角标。
-- 普通全屏视频在回桌面或锁屏后暂停并保留进度，底部播放／暂停图标随实际状态切换；已开启的画中画保留播放行为。
-- 可选媒体加载试验：预取、播放准入、播放器复用及首帧交接，可使用同一安装包对照。
+## 设置入口（Reza Pro）
 
-预览效果取决于 Telegram 和第三方服务。贴纸备份不等于恢复已删除的服务端贴纸包；媒体加载试验的实际收益需要设备对照。
+所有增强配置集中在 **设置 → Reza Pro**，首页内置全局设置搜索（与原生设置页搜索共用目录与定位），长按任意设置项可复制不含敏感值的设置深链；书签入口位于设置首页「我的收藏」下方。
 
-### 外观与输入
-
-- 设置及 Reza 新增功能页统一使用 Telegram 主题、分组列表与玻璃导航，保留原有返回手势；旧系统沿用上游回退样式。
-- 默认图标是橘猫，可在「设置 → 外观」选择三花猫、暹罗猫、黑白猫，也可继续使用原有的 11 款图标。Reza Pro 入口跟随当前图标，登录欢迎页和更新实时活动使用橘猫。
-- 图标切换成功后同步并保存选中项，冷启动恢复 Pro 入口与外观页图标，延后校对系统读值；切换失败及过期回调不覆盖已有选择。
-- 底栏沿用上游 Telegram 的组件、动画与手势，支持实时预览、拖动排序、标签显隐、独立按钮及自动／手动宽度。
-- 聊天与设置必须保留，底栏整体居中，自动宽度随导航项数量收紧。搜索开关位于「显示项目」，默认关闭；使用 Swiftgram 原生右侧按钮与展开输入框，搜索当前页，通话页打开新通话选择器。隐藏后仍可进入设置，从内容区域右滑返回聊天，过渡跟随手指并支持取消回弹；取消隐藏即时恢复。
-- 聊天列表分隔线开关、紧凑显示、一／二行正文预览及配色选项；旧三行配置与备份自动归为两行。
-- 拉丁与中日韩字体分别选择，支持下载、导入 TTF／OTF／TTC、预览、管理及缺字回退。
-- 输入工具栏、默认文字格式、盘古空格、回车发送及会话独立输入设置；盘古之白集中为接收、发送、编辑三个独立开关。
-- 富文本编辑与渲染：标题、引用、代码、列表、表格、链接、媒体和草稿；关键词过滤、总结、翻译、无引用复读及本机预览使用完整正文，发送仍遵循账户权限。
-- 「显摆一下」提供本地会员、星币／TON、礼物与装扮、手机号、正负评级和 TON 资料卡。普通礼物保持直接结算；本地限定礼物可在原生详情中升级，引用名称与首页礼物状态同步本机装扮。
-- 用户资料角色徽章：开发者、核心测试及赞助者。
-
-### 网络与诊断
-
-- DC1–DC5 连接测试位于独立二级页面：首次连接请求、三次时延采样、平均／最低时延、波动及失败次数，显示当前连接方式和所属 DC。
-- DC 地区标签：DC1／3 Miami、DC2／4 Amsterdam、DC5 Singapore；复制只输出五个 DC 的平均 Ping，并立即反馈。
-- 三种解析方式：内置 HTTPS DNS、系统 DNS、自定义 DoH；自定义默认关闭，系统 DNS 与 DoH 使用同一设置，避免冲突。
-- 五种 IP 策略：自动、仅 IPv4、优先 IPv4、优先 IPv6、仅 IPv6；优先模式允许回退，仅模式严格限制地址族。
-- 内置 Google／Cloudflare HTTPS 解析；自定义支持 DNS JSON 及地址查询的 DNS 报文兼容，也用于备用 DC 配置 TXT 查询，保留签名和有效期校验。
-- 域名代理保留多个地址，按策略尝试；失败或四秒未响应时轮换，重新握手，短时缓存成功地址。
-- 独立 A／AAAA 测试页显示解析地址、策略筛选及耗时，可取消，不读取应用内 DNS 缓存；保留媒体传输统计和过滤性能测试。
-
-IP 策略约束原生 Telegram DC 和 SOCKS5／MTProto 代理连接；网页、HTTP 接口、更新和 Web 代理仍使用系统网络。自定义 DoH 失败不降级到系统解析，解析服务自身域名仍由系统引导。DNS 耗时不等于 DC Ping，地区标签不代表用户所在地。
-
-### 登录、备份与更新
-
-- 彩色二维码登录：令牌刷新、数据中心迁移、两步验证与失败重试；仍需能够连接 Telegram。
-- 不设本机登录账号数量上限；服务端登录及风控规则仍适用。
-- 按类别备份／恢复 JSON 设置，支持导入预览；不包含登录会话、聊天数据库、证书、API Key 或字体文件。
-- 本地 Premium 显示、缓存管理、离开 5 秒自动锁定及清除全部本地数据；清除前确认，避免启动阶段白屏和弹窗提前消失。
-- 更新源为本项目 GitHub Releases，发行一份客户端 IPA，核对正式版本、文件大小、SHA-256、包结构和安装身份。
-- 没有证书也能检查更新；发布页有独立按钮。自动检查默认关闭，关闭时不弹全局更新提醒。
-- 可选自动下载：发现新版后点击更新，静默下载并准备，完成后再提示安装；已下载文件跨重启复用，避免重复下载／发现新版弹窗。
-- 证书安装：同时选择 P12／PFX 与描述文件，再输入密码统一验证，材料长期保存在本机；本地签名后通过 LCSign 清单服务交给 iOS。
-- TrollStore 安装：复用下载和校验，无需证书或重签，交给已配置的 TrollStore 安装。
-- 系统后台下载，iOS 16.1 起支持锁屏／灵动岛实时活动；可关闭，点击返回更新页。签名在前台继续，安装需用户确认。
-- 可选在完整交付安装包后自动退出；新版启动确认安装后清理下载和签名 IPA，保留证书。
-
-## 设置入口
-
-功能配置集中在 **设置 → Reza Pro**，首页按九个分类与「显摆一下」专区组织：
-
-| 分类 | 内容 |
+| 分类 | 主要配置项 |
 | --- | --- |
-| 聊天与消息 | 消息总结接口、消息动作、聊天列表、分组 |
-| 输入与发送 | 输入工具、默认格式、发送方式、会话独立输入设置 |
-| 翻译与语音 | 翻译服务、LLM、自定义识别、转写方式 |
-| 隐私与过滤 | 规则、隐藏用户、防撤回、撤回记录、幽灵模式、动态 |
-| 媒体与链接 | 预览修复、照片、贴纸、录制、播放 |
-| 外观与界面 | 字体、图标、截图标记、底栏、资料显示 |
-| 通知与提醒 | 实验性通知恢复、内容过滤、置顶、提及与回复 |
-| 网络与传输 | DNS／IP、传输参数、通话连接、性能及 DC 测试 |
-| 显摆一下 | 本地会员、星币／TON 礼物模拟、手机号、评级和资料卡 |
-| 管理与工具 | 备份、更新、数据清理 |
+| **聊天与消息** | 消息总结接口、消息动作与双击、聊天列表样式、分组与标签 |
+| **输入与发送** | 输入工具栏、默认文字格式、盘古之白、回车发送、会话独立设置 |
+| **翻译与语音** | 翻译引擎、自定义 LLM、网页翻译、语音／圆视频转文字后端 |
+| **隐私与过滤** | 规则过滤、ReSieve 广告识别、隐藏用户、防撤回、撤回记录、幽灵模式 |
+| **媒体与链接** | 链接预览修复、照片画质、贴纸保存、语音导入、录制与播放 |
+| **外观与界面** | 字体管理、28 套桌面图标、底栏布局、截图标记、资料页显示 |
+| **通知与提醒** | 实验性通知恢复、通知内容过滤、置顶与提及／回复提醒 |
+| **网络与传输** | DNS / DoH / IP 策略、传输参数、通话连接、DC1–DC5 与 DNS 诊断 |
+| **显摆一下** | 本地会员、星币／TON 与本地礼物装扮、手机号显示、评级与资料卡 |
+| **管理与工具** | 分类设置备份与恢复、应用内更新（证书 / TrollStore）、本地数据清理 |
 
-分类内直接展示基础设置，聊天与消息、媒体与链接通过文件夹式原生横栏切换相关选项；底栏路径为「Reza Pro → 外观与界面 → 底栏布局」。复杂编辑器保留独立页面。
+---
 
-Pro 内的全局设置搜索放在首页，覆盖分类与高级页面，点击结果打开并定位对应项；分类页不重复放置搜索或常用区。长按设置项可复制设置深链，链接只包含页面和控件标识，不包含保存值。书签管理入口独立放在设置首页「我的收藏」下方。
+## 从源码构建
 
-设置页右下角原生搜索与 Pro 首页共用设置目录、别名和页面定位；支持无结果、清空恢复及输入法组合文字。共同群组分页、拖动预览与顶部标记修正见[本轮记录](docs/groups-settings-search-drag-fixes.md)。
+### 环境要求
+- macOS + 完整版 **Xcode 27.1**、**Bazel 9.2.0**、**Python 3**、**Git**（精确版本见 [versions.json](versions.json)）
+- 主应用构建目标：`//Telegram:Reza`
 
-## 构建与校验
-
-b34663 在 iPhone 16 Pro 的独立诊断应用中完成 939 条样本对照，过滤结果一致。完整 arm64 Release 构建及主应用、六个扩展、签名、模型资源和 12 份匹配 dSYM 校验通过。80 项过滤模块测试和 86 项项目检查通过。具体耗时、冷启动边界和构建记录见 [iPhone 加速说明](docs/ad-filter-neural-engine-34663.md)。
-
-## 构建
-
-需要 macOS、完整 Xcode 27.1、Python 3 和 Git。版本要求见 [versions.json](versions.json)，构建目标为 **//Telegram:Reza**。13.1.1 上游同步及兼容检查范围见[同步记录](docs/upstream-sync-20261023.md)。
+### 1. 获取源码并应用兼容补丁
 
 ```sh
 git clone --recursive https://github.com/RegramDev/Regram-ios.git Reza-ios
 cd Reza-ios
 git submodule update --init --recursive
-```
 
-按[兼容补丁说明](build-system/patches/README.md)检查并应用 rules_apple 补丁：
-
-```sh
+# 检查并应用 rules_apple 兼容补丁（详见 build-system/patches/README.md）
 git -C build-system/bazel-rules/rules_apple apply --check ../../patches/rules_apple-local.patch
 git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-local.patch
 ```
 
-复制模板到被 Git 忽略的 `build-input/`，填写自己的 Bundle ID、Telegram API 凭据和 Team ID。Telegram API 凭据可从 [my.telegram.org](https://my.telegram.org/apps) 申请。
+### 2. 准备本地构建配置
+
+复制模板到已被 Git 忽略的 `build-input/`，填入你自己的 Bundle ID、Team ID 与 Telegram API 凭据（可在 [my.telegram.org](https://my.telegram.org/apps) 申请）：
 
 ```sh
 mkdir -p build-input
 cp build-system/template_minimal_development_configuration.json build-input/reza-development.json
 ```
 
-生成模拟器项目：
+### 3. 生成模拟器工程或构建真机 IPA
 
 ```sh
+# 生成 Xcode 模拟器开发工程
 python3 build-system/Make/Make.py --overrideXcodeVersion \
   --cacheDir="$PWD/build-input/bazel-cache" \
   generateProject \
   --configurationPath=build-input/reza-development.json \
   --xcodeManagedCodesigning --disableProvisioningProfiles
-```
 
-构建真机 IPA，使用与主应用和六个扩展匹配的签名材料：
-
-```sh
+# 构建真机 arm64 Release IPA（需准备匹配主应用与 6 个扩展的签名材料）
 python3 build-system/Make/Make.py --overrideXcodeVersion \
   --cacheDir="$PWD/build-input/bazel-cache" \
   build \
@@ -185,22 +162,32 @@ python3 build-system/Make/Make.py --overrideXcodeVersion \
   --target=//Telegram:Reza
 ```
 
-输出为 `bazel-bin/Telegram/Reza.ipa`。需要给 LCSign 等工具处理的 ad-hoc 参考包时，按[参考包说明](docs/lcsign-reference-packaging.md)打包。覆盖升级需保留相同的应用身份和数据容器。
+产物位于 `bazel-bin/Telegram/Reza.ipa`。如需制作供 LCSign 等工具重签名的 ad-hoc 参考包，请参考 [LCSign 参考包打包说明](docs/lcsign-reference-packaging.md)。
 
-`--overrideXcodeVersion` 只跳过版本检查，不保证工具链兼容。不要提交 API 凭据、证书、描述文件、IPA 或真实账号数据。
+> [!WARNING]
+> 切勿将 `build-input/` 下的 API 凭据、证书、描述文件、IPA 或真实账号数据提交到任何公开仓库。`--overrideXcodeVersion` 仅跳过版本校验，不保证其他 Xcode 版本的工具链兼容。
 
-## 文档与贡献
+---
 
-- [完整功能、入口及限制](docs/features.md)
-- [近期更新记录](docs/changelog.md)
-- [文档导航](docs/README.md)
-- [自动更新与安装](docs/app-updates.md)
-- [富文本输入](docs/richtext-composer.md)
-- [UI 测试](docs/ui-testing.md)
-- [贡献指南](.github/CONTRIBUTING.md)
+## 文档导航
 
-Reza 与 Telegram 官方没有隶属关系。分发修改版请遵守仓库及第三方依赖的许可证，并明确标识为非官方客户端。
+| 文档 | 说明 |
+| --- | --- |
+| [docs/features.md](docs/features.md) | 完整功能清单、入口、默认值与限制边界 |
+| [docs/changelog.md](docs/changelog.md) | 历次版本更新记录 |
+| [docs/upstream-sync/13.5.md](docs/upstream-sync/13.5.md) | Telegram 13.5 上游同步与适配记录 |
+| [docs/ad-semantic-model.md](docs/ad-semantic-model.md) | ReSieve 本机广告识别模型与使用边界 |
+| [docs/app-updates.md](docs/app-updates.md) | 应用内更新机制、证书签名与 TrollStore 安装说明 |
+| [docs/lcsign-reference-packaging.md](docs/lcsign-reference-packaging.md) | 可重签参考 IPA 打包与校验流程 |
+| [docs/richtext-composer.md](docs/richtext-composer.md) | 富文本编辑与渲染实现说明 |
+| [docs/ui-testing.md](docs/ui-testing.md) | XCUITest 与离线回归检查说明 |
+| [build-system/ci/README.md](build-system/ci/README.md) | 分支约定、GitHub Actions 构建与发布流程 |
+| [docs/README.md](docs/README.md) | 全站文档目录 |
+| [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) | 贡献指南 |
 
-## 社区与致谢
+---
 
-感谢 [LINUX DO](https://linux.do/) 社区为开源项目提供交流与分享的平台，欢迎佬友交流 Reza 的使用体验与改进建议。
+## 免责声明与致谢
+
+- Reza 为独立维护的非官方客户端，与 Telegram 官方无任何隶属关系；二次分发请遵守本仓库及上游第三方依赖的开源协议，并明确标注为非官方版本。
+- 感谢 [LINUX DO](https://linux.do/) 社区为开源项目提供交流与反馈平台，欢迎分享使用体验、提交 Issue 或 PR 共同完善 Reza。
