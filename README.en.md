@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-dark.png" />
-    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-light.png" alt="Reza" width="112" />
+    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-dark.png" />
+    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-light.png" alt="Reza" width="112" />
   </picture>
 
   <h1>Reza</h1>
@@ -41,7 +41,7 @@
 | **ReSieve 1.4.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
 | **Privacy & Anti-Revoke** | Global and per-chat anti-revoke (with optional bot exclusion), local revoked archive and customizable markers, local edit history, ghost controls, per-group member hiding, and member alerts. |
 | **AI Translation, Summary & STT** | Telegram, Apple, Google, Yandex, TranSmart, and custom LLM (OpenAI / Anthropic) translation; dedicated message summarization; 13.5 `tinyasr`, Apple, and OpenAI-compatible speech transcription. |
-| **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (orange tabby by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
+| **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (including 17 cat icons, Fluffy Mint Cat by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
 | **Network Policy & Diagnostics** | Built-in HTTPS DNS, System DNS, or custom DoH plus five IPv4/IPv6 modes, DC1–DC5 latency testing, and standalone A/AAAA DNS diagnostics. |
 | **In-App Updates & Backups** | Direct GitHub Releases updater with version, size, and SHA-256 verification; background downloads, Live Activity progress, local certificate signing (LCSign) or TrollStore handoff, and categorized JSON backups. |
 

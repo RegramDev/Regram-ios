@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-dark.png" />
-    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-light.png" alt="Reza" width="112" />
+    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-dark.png" />
+    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-light.png" alt="Reza" width="112" />
   </picture>
 
   <h1>Reza</h1>
@@ -41,7 +41,7 @@
 | **ReSieve 1.4.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
 | **隐私控制与防撤回** | 全局／单会话防撤回（可选排除机器人）、本地撤回记录与自定义标记、编辑历史、幽灵模式、群成员定向屏蔽与特别提醒。 |
 | **AI 翻译、总结与语音转文字** | 支持 Telegram / Apple / Google / Yandex / 腾讯 TranSmart 及 OpenAI / Anthropic LLM；独立消息总结接口；支持 13.5 `tinyasr`、Apple 与 OpenAI 兼容 STT。 |
-| **13.5 原生体验与深度外观** | 完整适配新版 ChatList v2、Profile v2 与 Settings v2；提供 28 套明暗双版桌面图标（默认橘猫）、底栏精简定制、拉丁/CJK 分离字体与富文本编辑。 |
+| **13.5 原生体验与深度外观** | 完整适配新版 ChatList v2、Profile v2 与 Settings v2；提供 28 套明暗双版桌面图标（含 17 款猫咪系列，默认大围脖橘白·浅绿）、底栏精简定制、拉丁/CJK 分离字体与富文本编辑。 |
 | **可控网络与诊断** | 内置 HTTPS DNS / 系统 DNS / 自定义 DoH 与五档 IPv4/IPv6 策略；自带 DC1–DC5 时延测速与独立 A/AAAA DNS 诊断页。 |
 | **应用内更新与备份** | 直连 GitHub Releases，校验版本、大小与 SHA-256；支持后台下载、灵动岛进度、本地证书重签（LCSign）与 TrollStore 安装，支持分类 JSON 备份。 |
 
@@ -84,7 +84,7 @@
 
 ### 媒体、外观与网络
 - **媒体增强**：本地音频（MP3/M4A/OGG/Opus 等，最长 60 分钟）直接作为语音消息试听发送；主流社交平台链接预览修复（X/Twitter、Instagram、TikTok、Reddit、Bluesky、Pixiv）；贴纸保存 PNG/GIF 与贴纸包 ZIP 备份；单条消息截图、媒体编码信息查看、相册大图与画质控制、合并视频多时长角标及播放器手势优化。
-- **外观与输入**：28 套明暗双版图标（含猫咪系列，默认橘猫）；底栏支持联系人／通话标签显隐、隐藏底栏后的顶部设置与长按切号入口、自动及 50%–100% 宽度调节；拉丁与中日韩字体独立选择与 TTF/OTF/TTC 导入；支持盘古之白（收／发／编辑三开关）、回车发送、完整富文本编辑渲染与「显摆一下」本地装扮体验。
+- **外观与输入**：28 套明暗双版图标（含 17 款猫咪系列，默认大围脖橘白·浅绿）；底栏支持联系人／通话标签显隐、隐藏底栏后的顶部设置与长按切号入口、自动及 50%–100% 宽度调节；拉丁与中日韩字体独立选择与 TTF/OTF/TTC 导入；支持盘古之白（收／发／编辑三开关）、回车发送、完整富文本编辑渲染与「显摆一下」本地装扮体验。
 - **网络与诊断**：提供内置 HTTPS DNS / 系统 DNS / 自定义 DoH 与 5 种 IPv4/IPv6 策略（启用自定义网络策略时自动回退 `MtProtoKit` 严格执行）；内置 DC1–DC5 测速页与独立 DNS A/AAAA 诊断工具。
 - **账号与数据**：支持彩色二维码登录、无限本机登录账号、离开 5 秒自动锁定、分类 JSON 设置备份恢复与一键清理本地数据。
 
