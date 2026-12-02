@@ -389,7 +389,7 @@ final class ContactsControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
             chatListTitle: NetworkStatusTitle(text: title, activity: false, hasProxy: false, connectsViaProxy: false, isPasscodeSet: false, isManuallyLocked: false, peerStatus: nil),
             leftButton: leftButton,
             rightButtons: rightButtons,
-            backPressed: rgFeatureIsPushed ? backPressed : nil // MARK: Regram
+            backPressed: backPressed
         )
         
         let navigationBarSize = self.navigationBarView.update(

@@ -10,6 +10,7 @@ import ContextUI
 import SearchUI
 import SettingsUI
 import UndoUI
+import RGStrings // MARK: Regram
 
 /// Settings' search (today's `activateSearch` for Settings, `PeerInfoScreen.swift:5143-5226`): today's
 /// `SettingsSearchContainerNode` with its eight inputs (the FAQ preloaded), its four presentation modes and the results'
@@ -43,7 +44,7 @@ final class SettingsSearch {
         let contentNode = SettingsSearchContainerNode(
             context: context,
             openResult: { [weak self] result in
-                guard let self, let controller = self.controller, let navigationController = controller.navigationController as? NavigationController else {
+                guard let self, let controller = self.controller, let navigationController = controller.resolvedNavigationController else { // MARK: Regram
                     return
                 }
                 result.present(context, navigationController, { [weak self] mode, resultController in
@@ -53,7 +54,7 @@ final class SettingsSearch {
                     switch mode {
                     case .push:
                         if let resultController {
-                            controller.push(resultController)
+                            navigationController.pushViewController(resultController)
                         }
                     case .modal:
                         if let resultController {
@@ -74,8 +75,8 @@ final class SettingsSearch {
                 guard let self, let controller = self.controller else {
                     return
                 }
-                // Today's "Copy Link" (English, as today's).
-                let link = "tg://settings/\(item.id)"
+                // MARK: Regram — copy canonical clickable tg://rg/settings links for Reza search items.
+                let link = rgSettingsSearchLink(itemId: "\(item.id)")
                 let items: [ContextMenuItem] = [
                     .action(ContextMenuActionItem(
                         text: "Copy Link",

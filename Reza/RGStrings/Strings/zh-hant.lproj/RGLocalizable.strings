@@ -294,9 +294,13 @@
 "AntiRevoke.PerChat.Title" = "防收回";
 "AntiRevoke.PerChat.Notice" = "開啟後，此對話中被收回的訊息會保留下來，並標記為已刪除。";
 "AntiRevoke.PerChat.AllChats" = "已對所有對話開啟防收回，可在 Reza Pro →「防刪除與限制解除」中變更。";
+"AntiRevoke.PerChat.AllChatsNotice" = "已開啟全域防收回，關閉此開關可僅對此對話停用防收回。";
 "AntiRevoke.Chats.Title" = "防收回的對話";
 "AntiRevoke.Chats.Notice" = "這些對話中被收回的訊息會保留下來，並標記為已刪除。左滑可移除，點擊可查看資料。";
 "AntiRevoke.Chats.Empty" = "尚未加入任何對話。打開對話的資料頁，開啟「防收回」即可。";
+"AntiRevoke.ExcludedChats.Title" = "停用防收回的對話";
+"AntiRevoke.ExcludedChats.Notice" = "全域防收回已開啟，但這些對話已單獨關閉防收回。左滑可恢復防收回，點擊可查看資料。";
+"AntiRevoke.ExcludedChats.Empty" = "尚未排除任何對話。打開對話的資料頁，關閉「防收回」即可單獨停用。";
 
 // MARK: Regram — default playback quality.
 "Settings.DefaultVideoQuality" = "預設影片畫質";
@@ -768,7 +772,7 @@
 "RG.BottomBarLayout.Alignment.center" = "整體置中";
 "RG.BottomBarLayout.Alignment.disabled" = "佔滿時不適用";
 "RG.BottomBarLayout.Reset" = "重置底欄佈局";
-"RG.BottomBarLayout.Footer" = "在預覽區拖動導覽按鈕調整順序。對話和設定必須保留。搜尋在底欄項目中開啟，原生搜尋按鈕開啟目前頁面的搜尋；頂部搜尋可單獨關閉。搜尋開啟時，獨立導覽按鈕暫時併入標籤列。自動寬度跟隨可見項目數量，關閉後可手動調整寬度。";
+"RG.BottomBarLayout.Footer" = "可隱藏整個底欄、對話列表頂部搜尋列，以及底欄中的「聯絡人」和「通話」標籤；「對話」和「設定」始終保留。自動寬度會隨可見項目數量自動調整，關閉後可手動調節底欄寬度。";
 "RG.BottomBarLayout.Item.contacts" = "聯絡人";
 "RG.BottomBarLayout.Item.calls" = "通話";
 "RG.BottomBarLayout.Item.chats" = "聊天";
@@ -1213,7 +1217,7 @@
 "Settings.Editor.messageFilter.Description" = "關鍵字、正則與對話範圍";
 "Settings.Editor.networkPolicy.Description" = "DNS 解析、IP 策略與代理連線";
 "Settings.Editor.diagnostics.Description" = "資料中心連線、解析與傳輸診斷";
-"Settings.Editor.bottomBarLayout.Description" = "顯示項目、順序、標籤、高度與寬度";
+"Settings.Editor.bottomBarLayout.Description" = "隱藏底欄、頂部搜尋、可選標籤與寬度";
 "Settings.Editor.llmTranslationSettings.Description" = "介面位址、模型、金鑰與提示詞";
 "Settings.Editor.contextMenuOrder.Description" = "顯示項目、拖移排序與分組";
 

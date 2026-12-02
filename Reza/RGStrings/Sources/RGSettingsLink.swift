@@ -27,7 +27,7 @@ public struct RGSettingsDestination: Hashable {
         if page == "settings.input", ["enablePanguOnEditing", "enablePanguOnReceiving"].contains(item ?? "") { self.page = "pro.input"; self.item = item; return }
         // MARK: Regram — old copied links follow moved controls without another visible entry.
         if page == "diagnostics", item == "datacenters" { self.page = "datacenters"; self.item = "start"; return }
-        if page == "bottomBar", item == "bottomSearch" || item == "searchMode" { self.page = page; self.item = "visibility"; return }
+        if page == "bottomBar", ["bottomSearch", "searchMode", "labels", "height", "external", "layout"].contains(item ?? "") { self.page = page; self.item = "visibility"; return }
         let moves: [String: String] = [
             "settings.privacy:hideTabBarPermissionWarnings": "pro.notifications", "settings.app:hideTabBarPermissionWarnings": "pro.notifications",
             "pro.messages:inputToolbar": "pro.input", "pro.messages:mentionAsUserIdLink": "pro.input", "pro.messages:panguSpacing": "pro.input", "pro.messages:defaultOutgoingFormatting": "pro.input", "pro.messages:chatPreferences": "pro.input",
@@ -44,8 +44,9 @@ public struct RGSettingsDestination: Hashable {
         !value.isEmpty && value.count <= 96 && value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46,95].contains($0) }
     }
     public var url: URL {
+        // MARK: Regram — emit tg://rg/settings so Telegram chats auto-link copied settings URLs.
         var components = URLComponents()
-        components.scheme = "reza"; components.host = "settings"
+        components.scheme = "tg"; components.host = "rg"; components.path = "/settings"
         components.queryItems = [URLQueryItem(name: "page", value: page)] + (item.map { [URLQueryItem(name: "item", value: $0)] } ?? [])
         return components.url!
     }
@@ -60,4 +61,26 @@ public struct RGSettingsDestination: Hashable {
               let page = query.first(where: { $0.name == "page" })?.value else { return nil }
         return Self(page: page, item: query.first(where: { $0.name == "item" })?.value)
     }
+}
+
+// MARK: Regram — map Settings search item IDs to canonical clickable settings links and destinations.
+public func rgSettingsSearchDestination(path: String) -> RGSettingsDestination? {
+    if path == "reza" {
+        return RGSettingsDestination(page: "pro.home")
+    }
+    guard path.hasPrefix("reza/") else { return nil }
+    let rest = String(path.dropFirst(5))
+    if let separator = rest.firstIndex(of: ":") {
+        let page = String(rest[..<separator])
+        let item = String(rest[rest.index(after: separator)...])
+        return RGSettingsDestination(page: page, item: item.isEmpty ? nil : item)
+    }
+    return RGSettingsDestination(page: rest)
+}
+
+public func rgSettingsSearchLink(itemId: String) -> String {
+    if let destination = rgSettingsSearchDestination(path: itemId) {
+        return destination.url.absoluteString
+    }
+    return "tg://settings/\(itemId)"
 }

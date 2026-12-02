@@ -146,7 +146,7 @@ private class AdMessagesHistoryContextImpl {
 
         self.stateValue = State(interPostInterval: nil, messages: [])
 
-        if messageId == nil {
+        if messageId == nil && !RGSimpleSettings.shared.disableAllAds { // MARK: Regram
             self.state.set(CachedState.getCached(postbox: account.postbox, peerId: peerId)
             |> mapToSignal { cachedState -> Signal<State, NoError> in
                 if let cachedState = cachedState, cachedState.timestamp >= Int32(Date().timeIntervalSince1970) - 5 * 60 {
@@ -172,6 +172,9 @@ private class AdMessagesHistoryContextImpl {
     }
     
     func activate() {
+        if RGSimpleSettings.shared.disableAllAds { // MARK: Regram — skip sponsored-message RPC while Disable All Ads is enabled.
+            return
+        }
         if self.isActivated {
             return
         }
@@ -281,22 +284,34 @@ public class AdMessagesHistoryContext {
     public let messageId: EngineMessage.Id?
     
     public var state: Signal<(interPostInterval: Int32?, messages: [Message], startDelay: Int32?, betweenDelay: Int32?), NoError> {
-        // MARK: Regram — every sponsored-message consumer subscribes to this signal, so emitting
-        // an empty state here removes ads from chats and the chat list without touching call sites.
-        if RGSimpleSettings.shared.disableAllAds {
-            return .single((nil, [], nil, nil))
-        }
-        return Signal { subscriber in
-            let disposable = MetaDisposable()
-            
-            self.impl.with { impl in
-                let stateDisposable = impl.state.get().start(next: { state in
-                    subscriber.putNext((state.interPostInterval, state.messages, state.startDelay, state.betweenDelay))
-                })
-                disposable.set(stateDisposable)
+        // MARK: Regram — observe Disable All Ads live so toggling removes/restores sponsored ads immediately.
+        let disableAllAdsSignal = Signal<Bool, NoError> { subscriber in
+            let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: nil) { _ in
+                subscriber.putNext(RGSimpleSettings.shared.disableAllAds)
             }
-            
-            return disposable
+            subscriber.putNext(RGSimpleSettings.shared.disableAllAds)
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+        |> distinctUntilChanged
+        return disableAllAdsSignal
+        |> mapToSignal { [weak self] disabled -> Signal<(interPostInterval: Int32?, messages: [Message], startDelay: Int32?, betweenDelay: Int32?), NoError> in
+            guard let self, !disabled else {
+                return .single((nil, [], nil, nil))
+            }
+            return Signal { subscriber in
+                let disposable = MetaDisposable()
+
+                self.impl.with { impl in
+                    let stateDisposable = impl.state.get().start(next: { state in
+                        subscriber.putNext((state.interPostInterval, state.messages, state.startDelay, state.betweenDelay))
+                    })
+                    disposable.set(stateDisposable)
+                }
+
+                return disposable
+            }
         }
     }
     

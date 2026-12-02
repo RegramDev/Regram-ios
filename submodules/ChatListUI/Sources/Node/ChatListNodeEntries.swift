@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramPresentationData
 import MergeLists
 import AccountContext
+import RGSimpleSettings // MARK: Regram
 
 public enum ChatListNodeEntryId: Hashable {
     case Header
@@ -695,6 +696,9 @@ public func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNode
     }
     
     let filteredAdditionalItemEntries = view.additionalItems.filter { item -> Bool in
+        if RGSimpleSettings.shared.disableAllAds { // MARK: Regram — hide proxy/PSA promo rows when Disable All Ads is enabled.
+            return false
+        }
         return item.item.renderedPeer.peerId != state.hiddenPsaPeerId
     }
     

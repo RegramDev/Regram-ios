@@ -10,6 +10,8 @@ import TranslateUI
 import WalletContext
 import ProfileModel
 import PeerInfoPaneNode
+import RGSimpleSettings // MARK: Regram
+import RGLocalGifts // MARK: Regram
 
 extension ProfileRGB {
     /// Reads a `UIColor` through `getRed`, which works for any colour space UIKit can convert to sRGB.
@@ -174,7 +176,13 @@ extension ProfileSnapshot {
             isFake: user.isFake,
             isScam: user.isScam,
             isBlocked: cachedUserData?.isBlocked ?? false,
-            phone: user.phone.flatMap { $0.isEmpty ? nil : formatPhoneNumber(context: context, number: $0) },
+            // MARK: Regram — respect hidePhoneInSettings on My Profile and format local displayed phone.
+            phone: (RGSimpleSettings.shared.hidePhoneInSettings && isMyProfile) ? nil : user.phone.flatMap { number -> String? in
+                guard !number.isEmpty, let formatted = rgFormattedDisplayedPhone(context: context, peerId: user.id, phone: number), !formatted.isEmpty else {
+                    return nil
+                }
+                return formatted
+            },
             usernames: usernames,
             birthday: birthday,
             about: cachedUserData?.about,

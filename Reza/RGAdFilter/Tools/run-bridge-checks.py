@@ -84,12 +84,17 @@ final class AccountContext {
     let account: Account
     init(_ path: String) { account = Account(basePath: path) }
 }
+struct RGChatPreferences {
+    var adFiltering: Bool?
+    init(adFiltering: Bool? = RGSimpleSettings.shared.adFiltering) { self.adFiltering = adFiltering }
+    static func key(accountId: Int64, peerId: Int64) -> String { "\(accountId):\(peerId)" }
+}
 final class RGSimpleSettings {
     static let shared = RGSimpleSettings(), contentFiltersDidChangeNotification = Notification.Name("AdBridgeChecks.changed")
     var messageFilterDisabledPeerIds = Set<Int64>(), revealed = Set<Int64>()
-    struct ChatPreferences { var adFiltering: Bool? }
     var adFiltering: Bool? = nil
-    func chatPreferences(accountId: Int64, peerId: Int64) -> ChatPreferences { ChatPreferences(adFiltering: adFiltering) }
+    var chatPreferencesSnapshot: [String: RGChatPreferences] { [:] }
+    func chatPreferences(accountId: Int64, peerId: Int64) -> RGChatPreferences { RGChatPreferences(adFiltering: adFiltering) }
     func temporarilyVisiblePeerIds(accountId: Int64) -> Set<Int64> { revealed }
 }
 '''

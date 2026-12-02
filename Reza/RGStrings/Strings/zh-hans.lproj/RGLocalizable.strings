@@ -316,9 +316,13 @@
 "AntiRevoke.PerChat.Title" = "防撤回";
 "AntiRevoke.PerChat.Notice" = "开启后，此对话中被撤回的消息会保留下来，并标记为已删除。";
 "AntiRevoke.PerChat.AllChats" = "已对所有对话开启防撤回，可在 Reza Pro →「防删除与限制解除」中更改。";
+"AntiRevoke.PerChat.AllChatsNotice" = "已开启全局防撤回，关闭此开关可仅对此对话停用防撤回。";
 "AntiRevoke.Chats.Title" = "防撤回的对话";
 "AntiRevoke.Chats.Notice" = "这些对话中被撤回的消息会保留下来，并标记为已删除。左滑可移除，点击可查看资料。";
 "AntiRevoke.Chats.Empty" = "还没有添加任何对话。打开对话的资料页，开启「防撤回」即可。";
+"AntiRevoke.ExcludedChats.Title" = "停用防撤回的对话";
+"AntiRevoke.ExcludedChats.Notice" = "全局防撤回已开启，但这些对话已单独关闭防撤回。左滑可恢复防撤回，点击可查看资料。";
+"AntiRevoke.ExcludedChats.Empty" = "还没有排除任何对话。打开对话的资料页，关闭「防撤回」即可单独停用。";
 
 // MARK: Regram — default playback quality.
 "Settings.DefaultVideoQuality" = "默认视频画质";
@@ -790,7 +794,7 @@
 "RG.BottomBarLayout.Alignment.center" = "整体居中";
 "RG.BottomBarLayout.Alignment.disabled" = "占满时不适用";
 "RG.BottomBarLayout.Reset" = "重置底栏布局";
-"RG.BottomBarLayout.Footer" = "在预览区拖动导航按钮调整顺序。聊天和设置必须保留。搜索在底栏项目中开启，原生搜索按钮打开当前页面的搜索；顶部搜索可单独关闭。搜索开启时，独立导航按钮暂时并入标签栏。自动宽度跟随可见项目数量，关闭后可手动调整宽度。";
+"RG.BottomBarLayout.Footer" = "可隐藏整个底栏、聊天列表顶部搜索栏，以及底栏中的「联系人」和「通话」标签；「聊天」和「设置」始终保留。自动宽度会随可见项目数量自动调整，关闭后可手动调节底栏宽度。";
 "RG.BottomBarLayout.Item.contacts" = "联系人";
 "RG.BottomBarLayout.Item.calls" = "通话";
 "RG.BottomBarLayout.Item.chats" = "聊天";
@@ -1215,7 +1219,7 @@
 "Settings.Editor.messageFilter.Description" = "关键词、正则与会话范围";
 "Settings.Editor.networkPolicy.Description" = "DNS 解析、IP 策略与代理连接";
 "Settings.Editor.diagnostics.Description" = "数据中心连接、解析与传输诊断";
-"Settings.Editor.bottomBarLayout.Description" = "显示项目、顺序、标签、高度和宽度";
+"Settings.Editor.bottomBarLayout.Description" = "隐藏底栏、顶部搜索、可选标签和宽度";
 "Settings.Editor.llmTranslationSettings.Description" = "接口地址、模型、密钥与提示词";
 "Settings.Editor.contextMenuOrder.Description" = "显示项目、拖动排序与分组";
 

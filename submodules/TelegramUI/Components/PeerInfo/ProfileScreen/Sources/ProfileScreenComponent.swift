@@ -64,8 +64,9 @@ final class ProfileScreenComponent: Component {
     let storyState: PeerExpiringStoryListContext.State?
     /// The initial data's mark files (`ProfileScreenInitialData.markFiles`): the header keeps them for its first layout.
     let markFiles: [Int64: TelegramMediaFile]
+    let rgRevision: Int // MARK: Regram
 
-    init(context: AccountContext, peerId: EnginePeer.Id, isOpenedFromChat: Bool, data: PeerInfoScreenData?, presentationData: PresentationData, isContactForced: Bool, reaction: ProfileReactionState?, callEntries: [ProfileCallEntry], accountIsFromUS: Bool, translationSettings: TranslationSettings, storyListContext: PeerExpiringStoryListContext?, storyState: PeerExpiringStoryListContext.State?, markFiles: [Int64: TelegramMediaFile] = [:]) {
+    init(context: AccountContext, peerId: EnginePeer.Id, isOpenedFromChat: Bool, data: PeerInfoScreenData?, presentationData: PresentationData, isContactForced: Bool, reaction: ProfileReactionState?, callEntries: [ProfileCallEntry], accountIsFromUS: Bool, translationSettings: TranslationSettings, storyListContext: PeerExpiringStoryListContext?, storyState: PeerExpiringStoryListContext.State?, markFiles: [Int64: TelegramMediaFile] = [:], rgRevision: Int = 0) {
         self.context = context
         self.peerId = peerId
         self.isOpenedFromChat = isOpenedFromChat
@@ -79,6 +80,7 @@ final class ProfileScreenComponent: Component {
         self.storyListContext = storyListContext
         self.storyState = storyState
         self.markFiles = markFiles
+        self.rgRevision = rgRevision
     }
 
     static func ==(lhs: ProfileScreenComponent, rhs: ProfileScreenComponent) -> Bool {
@@ -119,6 +121,9 @@ final class ProfileScreenComponent: Component {
             return false
         }
         if Set(lhs.markFiles.keys) != Set(rhs.markFiles.keys) {
+            return false
+        }
+        if lhs.rgRevision != rhs.rgRevision { // MARK: Regram
             return false
         }
         return true
@@ -980,6 +985,7 @@ final class ProfileScreenComponent: Component {
         /// What each info row does, and each action row's action, from the last layout.
         private var infoInteractions: [String: ProfileRowInteraction] = [:]
         private var actionRowActions: [String: ProfileAction] = [:]
+        private var rgRowTapActions: [String: (UIView) -> Void] = [:] // MARK: Regram
         /// Rows taken into their menus: the page's layout is held until they are put back (as for the expansion loan).
         private var rowsInMenu = 0
         /// The tabs were created on an initial pane: the page is scrolled to them before it shows (today's
@@ -1087,7 +1093,9 @@ final class ProfileScreenComponent: Component {
                 guard let self else {
                     return
                 }
-                if let action = self.actionRowActions[id] {
+                if let rgAction = self.rgRowTapActions[id] { // MARK: Regram
+                    rgAction(view)
+                } else if let action = self.actionRowActions[id] {
                     self.controller?.actionRouter.perform(action, source: .row(id, view))
                 } else {
                     self.infoRowTapped(id, view: view)
@@ -1471,6 +1479,18 @@ final class ProfileScreenComponent: Component {
                     }
                     stackSections.append(ProfileSectionStackView.Section(id: sectionId, header: header, rows: rows, footer: footer))
                 }
+                // MARK: Regram — append Reza metadata, local remark/member tools, and per-chat filter/anti-revoke cards.
+                let rgSections = rgBuildProfileRezaSections(
+                    data: component.data,
+                    snapshot: snapshot,
+                    context: component.context,
+                    presentationData: component.presentationData,
+                    rowsContext: botRowsContext,
+                    contents: &botRowContents,
+                    controller: self.controller
+                )
+                stackSections.append(contentsOf: rgSections.sections)
+                self.rgRowTapActions = rgSections.tapActions
                 // Contents of rows that are gone are dropped.
                 self.botRowContents = botRowContents.filter { key, _ in stackSections.contains(where: { $0.rows.contains(where: { $0.id == key }) }) }
                 self.stackFooters = stackFooters

@@ -1,0 +1,367 @@
+// MARK: Regram — Reza profile cards (ID, DC, dates, remarks, member controls, per-chat filters & anti-revoke) for Profile v2.
+import Foundation
+import UIKit
+import Display
+import TelegramCore
+import TelegramPresentationData
+import TelegramStringFormatting
+import AccountContext
+import PeerInfoData
+import ProfileModel
+import LocalizedPeerData
+import UndoUI
+import RGSimpleSettings
+import RGStrings
+import RGSettingsUI
+import RGRegDateScheme
+
+struct RGProfileRezaSectionsResult {
+    var sections: [ProfileSectionStackView.Section]
+    var tapActions: [String: (UIView) -> Void]
+}
+
+private func rgEmojiFlag(for countryCode: String) -> String {
+    guard countryCode.count == 2 else { return "" }
+    let base: UInt32 = 127397
+    var scalarView = String.UnicodeScalarView()
+    for scalar in countryCode.uppercased().unicodeScalars {
+        guard scalar.value >= 65 && scalar.value <= 90, let flagScalar = UnicodeScalar(base + scalar.value) else {
+            return ""
+        }
+        scalarView.append(flagScalar)
+    }
+    return String(scalarView)
+}
+
+func rgBuildProfileRezaSections(
+    data: PeerInfoScreenData?,
+    snapshot: ProfileSnapshot,
+    context: AccountContext,
+    presentationData: PresentationData,
+    rowsContext c: ProfileBotRowsContext,
+    contents: inout [String: ProfileInfoRowCustomContent],
+    controller: ProfileScreen?
+) -> RGProfileRezaSectionsResult {
+    guard let data, let peer = data.peer, !snapshot.isMediaOnly else {
+        return RGProfileRezaSectionsResult(sections: [], tapActions: [:])
+    }
+
+    let strings = presentationData.strings
+    let lang = strings.rgLanguageCode
+    let baseLang = strings.baseLanguageCode
+    let font = Font.regular(c.fontSize)
+    var sections: [ProfileSectionStackView.Section] = []
+    var tapActions: [String: (UIView) -> Void] = [:]
+
+    func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+        let currentPresentation = context.sharedContext.currentPresentationData.with { $0 }
+        controller?.present(
+            UndoOverlayController(
+                presentationData: currentPresentation,
+                content: .copy(text: currentPresentation.strings.Conversation_TextCopied),
+                elevatedLayout: false,
+                animateInAsReplacement: false,
+                action: { _ in return false }
+            ),
+            in: .current
+        )
+    }
+
+    func infoRow(id: String, label: String, value: String, onTap: @escaping (UIView) -> Void) -> ProfileInfoCardView.Row {
+        tapActions[id] = onTap
+        let attrValue = NSAttributedString(string: value, font: font, textColor: ProfileInfoCardView.textSentinels.value)
+        return ProfileInfoCardView.Row(
+            id: id,
+            label: label,
+            value: attrValue,
+            hasTap: true,
+            hasMenu: false,
+            accessibilityLabel: label.isEmpty ? value : "\(label), \(value)"
+        )
+    }
+
+    func switchRow(id: String, title: String, icon: UIImage? = nil, value: Bool, onToggle: @escaping (Bool) -> Void) -> ProfileInfoCardView.Row {
+        let content = (contents[id] as? ProfileSwitchRowContent) ?? ProfileSwitchRowContent()
+        contents[id] = content
+        content.state = ProfileSwitchRowContent.State(
+            icon: icon,
+            title: title,
+            isOn: value,
+            titleColor: c.colors.value,
+            frameColor: c.theme.list.itemSwitchColors.frameColor,
+            contentColor: c.theme.list.itemSwitchColors.contentColor,
+            accessibilityOn: strings.VoiceOver_Common_On,
+            accessibilityOff: strings.VoiceOver_Common_Off,
+            accessibilityHint: strings.VoiceOver_Common_SwitchHint
+        )
+        content.onToggle = onToggle
+        return ProfileInfoCardView.Row(
+            id: id,
+            label: "",
+            value: NSAttributedString(),
+            hasTap: false,
+            hasMenu: false,
+            accessibilityLabel: title,
+            custom: content
+        )
+    }
+
+    // 1. Peer metadata card: ID, DC + region, creation date, registration date.
+    var infoRows: [ProfileInfoCardView.Row] = []
+    let idText: String
+    switch peer {
+    case let .user(user):
+        idText = String(user.id.id._internalGetInt64Value())
+    case let .legacyGroup(group):
+        idText = String(group.id.id._internalGetInt64Value())
+    case let .channel(channel):
+        idText = "-100" + String(channel.id.id._internalGetInt64Value())
+    case let .secretChat(secretChat):
+        idText = String(secretChat.id.id._internalGetInt64Value())
+    case let .community(community):
+        idText = String(community.id.id._internalGetInt64Value())
+    }
+
+    if RGSimpleSettings.shared.showProfileId {
+        infoRows.append(infoRow(id: "rg.id", label: "ID", value: idText, onTap: { _ in
+            copyToPasteboard(idText)
+        }))
+    }
+
+    if RGSimpleSettings.shared.showDC {
+        var dcId: Int? = nil
+        var phoneCountryText = ""
+        if let cachedData = data.cachedData as? CachedUserData, let phoneCountry = cachedData.peerStatusSettings?.phoneCountry {
+            var countryName = ""
+            let countriesConfiguration = context.currentCountriesConfiguration.with { $0 }
+            if let country = countriesConfiguration.countries.first(where: { $0.id == phoneCountry }) {
+                countryName = country.localizedName ?? country.name
+            } else if phoneCountry == "FT" {
+                countryName = strings.Chat_NonContactUser_AnonymousNumber
+            } else if phoneCountry == "TS" {
+                countryName = "Test"
+            }
+            let flag = rgEmojiFlag(for: phoneCountry)
+            phoneCountryText = flag.isEmpty ? countryName : "\(flag) \(countryName)"
+        }
+        if let smallProfileImage = peer.smallProfileImage, let cloudResource = smallProfileImage.resource as? CloudPeerPhotoSizeMediaResource {
+            dcId = cloudResource.datacenterId
+        }
+        let dcValue: String
+        let dcLabel: String
+        if let dcId {
+            let title = RGDatacenterLocation.title(dcId)
+            if phoneCountryText.isEmpty {
+                dcLabel = "DC"
+                dcValue = title
+            } else {
+                dcLabel = title
+                dcValue = phoneCountryText
+            }
+        } else if !phoneCountryText.isEmpty {
+            dcLabel = "DC"
+            dcValue = phoneCountryText
+        } else {
+            dcLabel = ""
+            dcValue = ""
+        }
+        if !dcValue.isEmpty {
+            infoRows.append(infoRow(id: "rg.dc", label: dcLabel, value: dcValue, onTap: { _ in
+                copyToPasteboard(dcLabel == "DC" ? dcValue : "\(dcLabel) · \(dcValue)")
+            }))
+        }
+    }
+
+    if RGSimpleSettings.shared.showCreationDate, let channelCreationTimestamp = data.channelCreationTimestamp {
+        let creationDateString = stringForDate(timestamp: channelCreationTimestamp, strings: strings)
+        let title = i18n("Chat.Created", lang, creationDateString)
+        infoRows.append(infoRow(id: "rg.created", label: "", value: title, onTap: { _ in
+            copyToPasteboard(creationDateString)
+        }))
+    }
+
+    if RGSimpleSettings.shared.showRegDate {
+        var regDateString = ""
+        if let cachedData = data.cachedData as? CachedUserData, let registrationDate = cachedData.peerStatusSettings?.registrationDate {
+            let components = registrationDate.components(separatedBy: ".")
+            if components.count == 2, let first = Int32(components[0]), let second = Int32(components[1]) {
+                regDateString = stringForMonth(strings: strings, month: first - 1, ofYear: second - 1900)
+            }
+        }
+        if let regDate = data.regDate, regDateString.isEmpty {
+            let regTimestamp = Int32((regDate.from + regDate.to) / 2)
+            let estimatedDate = Date(timeIntervalSince1970: Double(regTimestamp))
+            let windowIsWide = (regDate.to - regDate.from) > 400 * 86_400
+            switch context.currentAppConfiguration.with({ $0 }).rgWebSettings.global.regdateFormat {
+            case "year":
+                regDateString = stringForDateWithoutDayAndMonth(date: estimatedDate, strings: strings)
+            default:
+                if windowIsWide {
+                    regDateString = stringForDateWithoutDayAndMonth(date: estimatedDate, strings: strings)
+                } else {
+                    regDateString = stringForDateWithoutDay(date: estimatedDate, strings: strings)
+                }
+            }
+            regDateString = "~\(regDateString)"
+        }
+        if !regDateString.isEmpty {
+            infoRows.append(infoRow(id: "rg.regDate", label: i18n("Chat.RegDate", lang), value: regDateString, onTap: { _ in
+                copyToPasteboard(regDateString)
+            }))
+        }
+    }
+
+    if !infoRows.isEmpty {
+        sections.append(ProfileSectionStackView.Section(id: "rg.info", header: nil, rows: infoRows, footer: nil))
+    }
+
+    // 2. Group / Channel local tools: local remark & scoped group member controls.
+    var groupRows: [ProfileInfoCardView.Row] = []
+    if peer.rgCanSetGroupRemark {
+        let remark = RGGroupRemarks.shared.name(accountId: context.account.peerId.toInt64(), peerId: peer.id.toInt64())
+        let id = "rg.remark"
+        tapActions[id] = { [weak controller] _ in
+            guard let navigation = controller?.navigationController as? NavigationController else { return }
+            navigation.pushViewController(rgGroupRemarkController(context: context, peer: peer))
+        }
+        groupRows.append(ProfileScreenComponent.disclosureRow(
+            id: id,
+            icon: nil,
+            title: "\(peer.rgRemarkLocalizationPrefix).Title".i18n(lang),
+            value: .text(remark ?? "GroupRemark.NotSet".i18n(lang)),
+            rowsContext: c,
+            contents: &contents
+        ))
+    }
+
+    let isGroup: Bool
+    switch peer {
+    case .legacyGroup:
+        isGroup = true
+    case let .channel(channel):
+        if case .group = channel.info { isGroup = true } else { isGroup = false }
+    default:
+        isGroup = false
+    }
+    if isGroup {
+        let accountId = context.account.peerId.toInt64()
+        for mode in [RGGroupMemberSettingsMode.hidden, .reminders] {
+            let id = mode == .hidden ? "rg.groupHidden" : "rg.groupReminders"
+            let selection = mode == .hidden ? RGSimpleSettings.shared.groupHiddenSenders : RGSimpleSettings.shared.groupNotificationSenders
+            let count = selection.senderIds(accountId: accountId, groupId: peer.id.toInt64()).count
+            tapActions[id] = { [weak controller] _ in
+                guard let navigation = controller?.navigationController as? NavigationController else { return }
+                navigation.pushViewController(rgGroupMemberSettingsController(context: context, groupId: peer.id, mode: mode))
+            }
+            groupRows.append(ProfileScreenComponent.disclosureRow(
+                id: id,
+                icon: nil,
+                title: (mode == .hidden ? "GroupMembers.Hidden.Title" : "GroupMembers.Reminders.Title").i18n(lang),
+                value: count == 0 ? .none : .text("\(count)"),
+                rowsContext: c,
+                contents: &contents
+            ))
+        }
+    }
+
+    if !groupRows.isEmpty {
+        sections.append(ProfileSectionStackView.Section(id: "rg.groupTools", header: nil, rows: groupRows, footer: nil))
+    }
+
+    // 3. Per-chat Reza switches (skip on My Profile / Saved Messages).
+    if !snapshot.isMyProfile && peer.id != context.account.peerId {
+        let peerIdInt64 = peer.id.toInt64()
+
+        // Client-side hide sender messages (for users and bots).
+        if case let .user(user) = peer, !user.isDeleted && !user.flags.contains(.isSupport) {
+            let hideRow = switchRow(
+                id: "rg.hideSender",
+                title: "BlockUser.Block".i18n(lang),
+                icon: PresentationResourcesSettings.block,
+                value: RGSimpleSettings.shared.isPeerBlocked(peerIdInt64),
+                onToggle: { value in
+                    RGSimpleSettings.shared.setPeerBlocked(peerIdInt64, blocked: value)
+                }
+            )
+            let footer = ProfileScreenComponent.botCommentText("BlockUser.Notice".i18n(lang), rowsContext: c)
+            sections.append(ProfileSectionStackView.Section(id: "rg.hideSender", header: nil, rows: [hideRow], footer: footer))
+        }
+
+        // Per-chat Message Filter + ReSieve Ad Filter & Records.
+        var filterRows: [ProfileInfoCardView.Row] = []
+        filterRows.append(switchRow(
+            id: "rg.messageFilter",
+            title: "MessageFilter.PerChat.Title".i18n(baseLang),
+            value: RGSimpleSettings.shared.isMessageFilterEnabled(forPeer: peerIdInt64),
+            onToggle: { value in
+                RGSimpleSettings.shared.setMessageFilterEnabled(value, forPeer: peerIdInt64)
+            }
+        ))
+
+        let isAdFilteringPeer: Bool
+        switch peer {
+        case .channel, .legacyGroup:
+            isAdFilteringPeer = true
+        default:
+            isAdFilteringPeer = false
+        }
+
+        let filterFooterText: String
+        if isAdFilteringPeer {
+            let accountId = context.account.peerId.toInt64()
+            let preferences = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
+            filterRows.append(switchRow(
+                id: "rg.adFilter",
+                title: "AdSamples.PerChat.Title".i18n(baseLang),
+                value: preferences.adFiltering != false,
+                onToggle: { value in
+                    var updated = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
+                    updated.adFiltering = value ? nil : false
+                    RGSimpleSettings.shared.setChatPreferences(updated, accountId: accountId, peerId: peerIdInt64)
+                }
+            ))
+            let recordsId = "rg.adRecords"
+            tapActions[recordsId] = { [weak controller] _ in
+                guard let navigation = controller?.navigationController as? NavigationController else { return }
+                navigation.pushViewController(context.sharedContext.makeRGAdRecordsController(context: context, peerId: peer.id))
+            }
+            filterRows.append(ProfileScreenComponent.disclosureRow(
+                id: recordsId,
+                icon: nil,
+                title: "AdSamples.PerChat.Records".i18n(baseLang),
+                value: .none,
+                rowsContext: c,
+                contents: &contents
+            ))
+            filterFooterText = "AdSamples.PerChat.Notice".i18n(baseLang)
+        } else {
+            filterFooterText = "MessageFilter.PerChat.Notice".i18n(baseLang)
+        }
+        sections.append(ProfileSectionStackView.Section(
+            id: "rg.messageFilters",
+            header: nil,
+            rows: filterRows,
+            footer: ProfileScreenComponent.botCommentText(filterFooterText, rowsContext: c)
+        ))
+
+        // Per-chat Anti-Revoke (always offered so users can individually disable even when global anti-revoke is ON).
+        let antiRevokeRow = switchRow(
+            id: "rg.antiRevoke",
+            title: "AntiRevoke.PerChat.Title".i18n(baseLang),
+            value: RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerIdInt64),
+            onToggle: { value in
+                RGSimpleSettings.shared.setAntiRevokeEnabled(value, forPeer: peerIdInt64)
+            }
+        )
+        let antiRevokeFooterKey = RGSimpleSettings.shared.antiRevoke ? "AntiRevoke.PerChat.AllChatsNotice" : "AntiRevoke.PerChat.Notice"
+        sections.append(ProfileSectionStackView.Section(
+            id: "rg.antiRevoke",
+            header: nil,
+            rows: [antiRevokeRow],
+            footer: ProfileScreenComponent.botCommentText(antiRevokeFooterKey.i18n(baseLang), rowsContext: c)
+        ))
+    }
+
+    return RGProfileRezaSectionsResult(sections: sections, tapActions: tapActions)
+}

@@ -200,7 +200,7 @@ API_AVAILABLE(ios(10))
     return APP_CONFIG_IS_SIRI_ENABLED;
 }
 
-+ (NSString * _Nullable)bundleSeedId {
++ (NSString * _Nullable)defaultKeychainAccessGroup { // MARK: Regram
     NSDictionary *query = [NSDictionary dictionaryWithObjectsAndKeys:
        (__bridge NSString *)kSecClassGenericPassword, (__bridge NSString *)kSecClass,
        @"bundleSeedID", kSecAttrAccount,
@@ -212,17 +212,29 @@ API_AVAILABLE(ios(10))
     if (status == errSecItemNotFound) {
         status = SecItemAdd((__bridge CFDictionaryRef)query, (CFTypeRef *)&result);
     }
-    if (status != errSecSuccess) {
+    if (status != errSecSuccess || result == nil) {
         return nil;
     }
     NSString *accessGroup = [(__bridge NSDictionary *)result objectForKey:(__bridge NSString *)kSecAttrAccessGroup];
-    NSArray *components = [accessGroup componentsSeparatedByString:@"."];
-    NSString *bundleSeedID = [[components objectEnumerator] nextObject];
     CFRelease(result);
-    return bundleSeedID;
+    return accessGroup;
+}
+
++ (NSString * _Nullable)bundleSeedId {
+    NSString *accessGroup = [self defaultKeychainAccessGroup];
+    if (accessGroup.length == 0) {
+        return nil;
+    }
+    NSArray *components = [accessGroup componentsSeparatedByString:@"."];
+    return [[components objectEnumerator] nextObject];
 }
 
 + (NSString * _Nullable)keychainAccessGroupForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
+    // MARK: Regram — prefer the process's real non-group default keychain access group so re-signed and LiveContainer builds match their granted entitlements.
+    NSString *defaultGroup = [self defaultKeychainAccessGroup];
+    if (defaultGroup.length > 0 && ![defaultGroup hasPrefix:@"group."] && [defaultGroup rangeOfString:@"."].location != NSNotFound) {
+        return defaultGroup;
+    }
     NSString *bundleSeedId = [self bundleSeedId];
     if (bundleSeedId.length == 0 || baseAppBundleId.length == 0) {
         return nil;

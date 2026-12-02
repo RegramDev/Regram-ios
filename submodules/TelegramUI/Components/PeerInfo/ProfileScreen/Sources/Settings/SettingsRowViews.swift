@@ -14,6 +14,9 @@ import SettingsModel
 import WalletContext
 import NewsFeedSupport
 import DeviceAccess
+import RGSimpleSettings // MARK: Regram
+import RGStrings // MARK: Regram
+import RGLocalGifts // MARK: Regram
 
 /// What a Settings row's tap does (today's `PeerInfoInteraction` calls from `PeerInfoSettingsItems.swift`).
 enum SettingsRowAction {
@@ -188,8 +191,16 @@ enum SettingsRowBuilder {
                         label = strings.SocksProxySetup_ProxySocks5
                     }
                     cardRows.append(disclosure("proxy", icon: PresentationResourcesSettings.proxy, title: strings.Settings_Proxy, value: .text(label), destination: .proxy))
+                case .rezaPro: // MARK: Regram
+                    let appIcons = context.sharedContext.applicationBindings.getAvailableAlternateIcons()
+                    let selectedName = context.sharedContext.applicationBindings.getAlternateIconName()
+                    let selectedIcon = appIcons.first(where: { selectedName == nil ? $0.isDefault : $0.name == selectedName })
+                    let proIcon = PresentationResourcesSettings.rezaProIcon(imageName: selectedIcon?.imageName ?? RGAppIconNames.previewName(nil), dark: theme.overallDarkAppearance)
+                    cardRows.append(disclosure("rezaPro", icon: proIcon, title: "Settings.Pro.Title".i18n(strings.rgLanguageCode), destination: .rezaPro))
                 case .savedMessages:
                     cardRows.append(disclosure("savedMessages", icon: PresentationResourcesSettings.savedMessages, title: strings.Settings_SavedMessages, destination: .savedMessages))
+                case .messageBookmarks: // MARK: Regram
+                    cardRows.append(disclosure("messageBookmarks", icon: PresentationResourcesSettings.messageBookmarks, title: "Bookmarks.Title".i18n(strings.rgLanguageCode), destination: .messageBookmarks))
                 case .recentCalls:
                     cardRows.append(disclosure("recentCalls", icon: PresentationResourcesSettings.recentCalls, title: strings.CallSettings_RecentCalls, destination: .recentCalls))
                 case let .contacts(warning):
@@ -224,14 +235,14 @@ enum SettingsRowBuilder {
                     cardRows.append(disclosure("premium", icon: PresentationResourcesSettings.premium, title: strings.Settings_Premium, destination: .premium))
                 case let .stars(showsBalance):
                     var value: ProfileDisclosureRowContent.Value = .none
-                    if showsBalance, let starsState = data.starsState {
-                        value = .attributed(balanceText(formatStarsAmountText(starsState.balance, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
+                    if showsBalance, let balance = rgLocalGiftBalance(context: context).map({ StarsAmount(value: $0, nanos: 0) }) ?? data.starsState?.balance { // MARK: Regram
+                        value = .attributed(balanceText(formatStarsAmountText(balance, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
                     }
                     cardRows.append(disclosure("stars", icon: PresentationResourcesSettings.stars, title: strings.Settings_Stars, value: value, destination: .stars))
                 case .ton:
                     var value: ProfileDisclosureRowContent.Value = .none
-                    if let tonState = data.tonState {
-                        value = .attributed(balanceText(formatTonAmountText(tonState.balance.value, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
+                    if let balance = rgLocalGiftBalance(context: context, ton: true) ?? data.tonState?.balance.value { // MARK: Regram
+                        value = .attributed(balanceText(formatTonAmountText(balance, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
                     }
                     cardRows.append(disclosure("ton", icon: PresentationResourcesSettings.gramEarnings, title: strings.Settings_MyTon, value: value, destination: .ton))
                 case .business:
@@ -259,10 +270,11 @@ enum SettingsRowBuilder {
 }
 
 /// The facts the Settings model needs, from the settings data (today's `settingsItems` reads).
-func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> SettingsFacts {
+func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureShowCallsTab: Bool = false) -> SettingsFacts {
     var f = SettingsFacts()
     if case let .user(user) = data.peer {
-        f.isPremium = user.isPremium
+        // MARK: Regram — local Premium cannot grant server-side emoji status or profile colors.
+        f.isPremium = user.isPremium && !RGSimpleSettings.shared.localPremium
         f.hasEmojiStatus = user.emojiStatus != nil
     }
     f.hasPhoto = !(data.peer?.profileImageRepresentations.isEmpty ?? true)
@@ -277,7 +289,7 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
         }
         f.suggestion = settingsSuggestion(gracePremium: settings.premiumGracePeriod, validatePhone: settings.suggestPhoneNumberConfirmation && isUser, validatePassword: settings.suggestPasswordConfirmation, setupPassword: settings.suggestPasswordSetup)
         f.otherAccounts = settings.accountsAndPeers.map { SettingsAccount(id: $0.0.account.id.int64, unread: $0.2) }
-        f.walletAvailable = WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable
+        f.walletAvailable = WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable && context.walletContext != nil // MARK: Regram
         f.walletBalanceNano = settings.walletBalance
         if !settings.proxySettings.servers.isEmpty {
             if settings.proxySettings.enabled, let activeServer = settings.proxySettings.activeServer {
@@ -294,10 +306,10 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
             }
         }
         f.bots = settings.bots.map { SettingsBot(id: $0.peer.id.id._internalGetInt64Value(), isNew: $0.flags.contains(.notActivated) || $0.flags.contains(.showInSettingsDisclaimer)) }
-        f.contactsWarning = settings.contactsWarning
+        f.contactsWarning = !RGSimpleSettings.shared.hideTabBarPermissionWarnings && settings.contactsWarning // MARK: Regram
         f.otherSessionsCount = settings.otherSessionsCount
         f.qrLoginEnabled = settings.enableQRLogin
-        f.notificationsWarning = shouldDisplayNotificationsPermissionWarning(status: settings.notificationAuthorizationStatus, suppressed: settings.notificationWarningSuppressed)
+        f.notificationsWarning = !settings.hidePermissionWarnings && shouldDisplayNotificationsPermissionWarning(status: settings.notificationAuthorizationStatus, suppressed: settings.notificationWarningSuppressed) // MARK: Regram
         f.hasPassport = settings.hasPassport
         f.hasWatchApp = settings.hasWatchApp
     }
@@ -307,6 +319,14 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
         isAccountPremium = user.isPremium
     }
     f.newsFeedEnabled = isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isAccountPremium)
+    // MARK: Regram — Reza Pro hub, Bookmarks, and dynamic Contacts/Calls entries matching the bottom bar.
+    let rgBottomBarSettings = RGSimpleSettings.shared.bottomBarSettings
+    let rgVisibleTabs = rgBottomBarSettings.isBottomBarVisible ? rgBottomBarSettings.visibleNavigationItems : []
+    f.showRezaPro = true
+    f.showBookmarks = true
+    f.showContactsRow = !rgVisibleTabs.contains(.contacts) || f.newsFeedEnabled
+    f.showRecentCallsRow = !(rgFeatureShowCallsTab && rgVisibleTabs.contains(.calls))
+    f.hideSendGift = !appConfiguration.rgWebSettings.global.canGrant
     #if DEBUG
     // `SIMCTL_CHILD_TG_SETTINGS_V2_FAKE_ROWS=1`: a password check's notice and this account again as another account (its
     // actions only log), to see those rows on a simulator with one account and no suggestion.
@@ -318,12 +338,12 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
     f.powerSavingOn = data.isPowerSavingEnabled == true
     f.premiumDisabled = PremiumConfiguration.with(appConfiguration: appConfiguration).isPremiumDisabled
     f.contextIsPremium = context.isPremium
-    if let starsState = data.starsState {
-        f.starsValue = starsState.balance.value
-        f.starsIsPositive = starsState.balance > StarsAmount.zero
+    if let starsBalance = rgLocalGiftBalance(context: context).map({ StarsAmount(value: $0, nanos: 0) }) ?? data.starsState?.balance { // MARK: Regram
+        f.starsValue = starsBalance.value
+        f.starsIsPositive = starsBalance > StarsAmount.zero
     }
-    if let tonState = data.tonState {
-        f.tonValue = tonState.balance.value
+    if let tonBalance = rgLocalGiftBalance(context: context, ton: true) ?? data.tonState?.balance.value { // MARK: Regram
+        f.tonValue = tonBalance
     }
     return f
 }

@@ -710,7 +710,8 @@ final class ChatListV2HeaderModel {
                 } else {
                     self.rightButton = NavigationBarComponent.Button(id: "compose",
                         content: .icon(imageName: "Chat List/ComposeIcon"),
-                        tint: .accent,
+                        tint: .generic, // MARK: Regram — use the same neutral glass as Edit.
+                        requiresOwnSection: true,
                         action: { [weak self] _ in
                             self?.screen?.composePressed()
                         }

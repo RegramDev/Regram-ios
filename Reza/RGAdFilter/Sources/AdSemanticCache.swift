@@ -16,6 +16,7 @@ public final class RGAdSemanticCache {
     }
     private struct Snapshot: Codable { let namespace: String; let entries: [Entry] }
     private struct Envelope: Codable { let version: Int; let payload: Data; let checksum: String }
+    private let lock = NSLock() // MARK: Regram — allow non-blocking in-memory lookups before first preview emit.
     private let namespace: String?
     private let salt: String
     private let file: URL
@@ -24,8 +25,8 @@ public final class RGAdSemanticCache {
     private var dirty = false
     private var evictedFromMemory = false
     private static let lifetime: Double = 7 * 24 * 3600
-    public var count: Int { values.count }
-    public var estimatedMemoryCost: Int { values.totalCost }
+    public var count: Int { lock.lock(); defer { lock.unlock() }; return values.count }
+    public var estimatedMemoryCost: Int { lock.lock(); defer { lock.unlock() }; return values.totalCost }
 
     public init(accountDirectory: URL, namespace: String?, salt: String, now: @escaping () -> Double = { Date().timeIntervalSince1970 }) {
         self.namespace = namespace; self.salt = salt; self.now = now
@@ -80,20 +81,38 @@ public final class RGAdSemanticCache {
             && result.promotionalQuotes.allSatisfy { rgAdValid($0, boundaries: boundaries) }
     }
     private func restoreIfEvicted() {
-        guard evictedFromMemory else { return }
-        evictedFromMemory = false
+        lock.lock()
+        let shouldRestore = evictedFromMemory
+        if shouldRestore { evictedFromMemory = false }
+        lock.unlock()
+        guard shouldRestore else { return }
         load()
+    }
+    /// Pure in-memory lookup that never triggers disk restoration.
+    public func inMemoryResult(for key: String?, input: RGAdInput) -> RGAdSemanticResult? {
+        guard let key else { return nil }
+        lock.lock()
+        let entry = evictedFromMemory ? nil : values[key]
+        lock.unlock()
+        guard let entry, current(entry), valid(entry.result, for: input) else { return nil }
+        return entry.result
     }
     public func result(for key: String?, input: RGAdInput) -> RGAdSemanticResult? {
         restoreIfEvicted()
-        guard let key, let entry = values[key], current(entry), valid(entry.result, for: input) else { return nil }
+        guard let key else { return nil }
+        lock.lock()
+        let entry = values[key]
+        lock.unlock()
+        guard let entry, current(entry), valid(entry.result, for: input) else { return nil }
         return entry.result
     }
     public func insert(_ result: RGAdSemanticResult, for key: String?, input: RGAdInput) {
         restoreIfEvicted()
         guard let key, key.count == 64, valid(result, for: input) else { return }
-        if let previous = values[key], current(previous), previous.result == result { return }
         let entry = Entry(key: key, result: result, createdAt: now())
+        lock.lock()
+        defer { lock.unlock() }
+        if let previous = values[key], current(previous), previous.result == result { return }
         values.insert(entry, for: key, cost: entry.cost); dirty = true
     }
 
@@ -107,16 +126,23 @@ public final class RGAdSemanticCache {
             let snapshot = try JSONDecoder().decode(Snapshot.self, from: envelope.payload)
             guard snapshot.namespace == namespace, snapshot.entries.count <= 1024,
                   Set(snapshot.entries.map(\.key)).count == snapshot.entries.count else { return }
-            for entry in snapshot.entries where entry.key.count == 64 && entry.key.allSatisfy(\.isHexDigit) && entry.result.completed && current(entry) {
+            let validEntries = snapshot.entries.filter { $0.key.count == 64 && $0.key.allSatisfy(\.isHexDigit) && $0.result.completed && current($0) }
+            lock.lock()
+            for entry in validEntries {
                 values.insert(entry, for: entry.key, cost: entry.cost)
             }
+            lock.unlock()
         } catch { /* Optional cache: leave original content and fall back to fresh inference. */ }
     }
 
     public func takeWriter() -> (() -> Void)? {
-        guard dirty, let namespace else { return nil }
+        guard let namespace else { return nil }
+        lock.lock()
+        guard dirty else { lock.unlock(); return nil }
         dirty = false
-        let snapshot = Snapshot(namespace: namespace, entries: values.orderedEntries.map { $0.1 }.filter(current))
+        let entries = values.orderedEntries.map { $0.1 }
+        lock.unlock()
+        let snapshot = Snapshot(namespace: namespace, entries: entries.filter(current))
         let file = self.file
         return {
             do {
@@ -141,5 +167,9 @@ public final class RGAdSemanticCache {
         }
     }
 
-    public func removeAllFromMemory() { values.removeAll(); dirty = false; evictedFromMemory = true }
+    public func removeAllFromMemory() {
+        lock.lock()
+        values.removeAll(); dirty = false; evictedFromMemory = true
+        lock.unlock()
+    }
 }

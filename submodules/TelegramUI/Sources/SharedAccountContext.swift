@@ -3065,8 +3065,8 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                     textSelection.perform(.speak(text.string))
                 case .translate:
                     textSelection.perform(.translate(text.string, entities ?? [], canCopy: canCopy))
-                case .quote:
-                    // A feed bubble's selection offers no Quote: it replies in a chat.
+                case .quote, .rgAddToMessageFilter: // MARK: Regram
+                    // A feed bubble's selection offers no Quote or chat-only message filter.
                     break
                 }
             },

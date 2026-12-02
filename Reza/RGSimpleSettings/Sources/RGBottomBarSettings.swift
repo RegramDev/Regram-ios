@@ -126,7 +126,7 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     public func isVisible(_ item: RGBottomBarItemId) -> Bool {
-        if item == .search { return self.searchMode != .hidden && !self.hiddenItems.contains(.search) }
+        if item == .search { return false }
         if self.hiddenItems.contains(item) {
             return false
         }
@@ -134,8 +134,9 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     public var hiddenOrAvailableItems: [RGBottomBarItemId] {
-        let hiddenItems = RGBottomBarItemId.allCases.filter { self.hiddenItems.contains($0) }
-        let availableItems = RGBottomBarItemId.allCases.filter { item in
+        let navigationItems = RGBottomBarItemId.allCases.filter(\.isNavigationItem)
+        let hiddenItems = navigationItems.filter { self.hiddenItems.contains($0) }
+        let availableItems = navigationItems.filter { item in
             !self.hiddenItems.contains(item) && !self.isVisible(item)
         }
         return hiddenItems + availableItems
@@ -146,7 +147,10 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     public mutating func toggleHidden(_ item: RGBottomBarItemId) {
-        if item == .search { self.setSearchMode(self.isVisible(.search) ? .hidden : .button); return }
+        if item == .search {
+            self.setSearchMode(.hidden)
+            return
+        }
         if self.hiddenItems.contains(item) {
             self.show(item)
         } else {
@@ -171,7 +175,10 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     public mutating func show(_ item: RGBottomBarItemId) {
-        if item == .search { self.setSearchMode(.button); return }
+        if item == .search {
+            self.setSearchMode(.hidden)
+            return
+        }
         self.hiddenItems.remove(item)
         if self.externalItem != item && !self.bottomItems.contains(item) {
             self.bottomItems.append(item)
@@ -188,47 +195,28 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     public mutating func moveBottomItem(from sourceIndex: Int, to targetIndex: Int) {
-        let visible = self.activeBottomItems
-        guard visible.indices.contains(sourceIndex) else {
-            return
-        }
-        self.moveToBottom(visible[sourceIndex], at: targetIndex)
+        // MARK: Regram — bottom bar customization is visibility-only; keep Telegram's native tab order.
+        self.normalize()
     }
 
     public mutating func moveToExternal(_ item: RGBottomBarItemId) {
-        // Search uses the native search control, never a navigation-item slot.
-        if item == .search {
-            self.setSearchMode(.button)
-            return
+        // MARK: Regram — standalone external slot is retired; visibility-only customization keeps native tabs.
+        if item.isNavigationItem {
+            self.hiddenItems.remove(item)
         }
-        self.hiddenItems.remove(item)
-        let replacementIndex = self.bottomItems.firstIndex(of: item) ?? self.bottomItems.count
-        self.bottomItems.removeAll(where: { $0 == item })
-        if let previous = self.externalItem, previous != item, previous.isNavigationItem {
-            let index = max(0, min(replacementIndex, self.bottomItems.count))
-            self.bottomItems.insert(previous, at: index)
-        }
-        self.externalItem = item
         self.normalize()
     }
 
     public mutating func moveToBottom(_ item: RGBottomBarItemId, at targetIndex: Int) {
-        if item == .search { self.setSearchMode(.button); return }
-        self.hiddenItems.remove(item)
-        if self.externalItem == item {
-            self.externalItem = nil
+        if item.isNavigationItem {
+            self.hiddenItems.remove(item)
         }
-        self.bottomItems.removeAll(where: { $0 == item })
-        let visible = self.activeBottomItems
-        let visibleIndex = max(0, min(targetIndex, visible.count))
-        let index = visibleIndex < visible.count ? self.bottomItems.firstIndex(of: visible[visibleIndex])! : self.bottomItems.count
-        self.bottomItems.insert(item, at: index)
         self.normalize()
     }
 
     public mutating func setSearchMode(_ mode: RGBottomBarSearchMode) {
-        self.searchMode = mode
-        if mode == .hidden { self.hiddenItems.insert(.search) } else { self.hiddenItems.remove(.search) }
+        self.searchMode = .hidden
+        self.hiddenItems.insert(.search)
         self.normalize()
     }
 
@@ -237,42 +225,18 @@ public struct RGBottomBarSettings: Equatable {
     }
 
     private mutating func normalize() {
-        // Required tabs are restored even in old backups or externally modified preferences.
-        self.hiddenItems.subtract([.chats, .settings])
-        self.alignment = .center
-        // Legacy search placements become the native search control. Hidden wins over stale data.
-        let searchEnabled = !self.hiddenItems.contains(.search) && (self.bottomItems.contains(.search) || self.externalItem == .search || self.searchMode != .hidden)
-        self.bottomItems.removeAll(where: { $0 == .search })
-        if self.externalItem == .search { self.externalItem = nil }
-        self.searchMode = searchEnabled ? .button : .hidden
-        if searchEnabled { self.hiddenItems.remove(.search) } else { self.hiddenItems.insert(.search) }
-
-        var seen = Set<RGBottomBarItemId>()
-        self.bottomItems = self.bottomItems.compactMap { item in
-            guard !seen.contains(item), self.externalItem != item else {
-                return nil
-            }
-            seen.insert(item)
-            return item
-        }
-
-        if let externalItem = self.externalItem {
-            seen.insert(externalItem)
-        }
-
-        self.hiddenItems = self.hiddenItems.filter { RGBottomBarItemId.allCases.contains($0) }
-        for item in RGBottomBarItemId.allCases where !seen.contains(item) && item != .search {
-            // Old settings removed hidden tabs entirely. Recover their standard position once;
-            // subsequent visibility changes retain the complete saved order.
-            if self.hiddenItems.contains(item), let rank = Self.defaultBottomItems.firstIndex(of: item),
-               let index = self.bottomItems.firstIndex(where: { (Self.defaultBottomItems.firstIndex(of: $0) ?? Int.max) > rank }) {
-                self.bottomItems.insert(item, at: index)
-            } else {
-                self.bottomItems.append(item)
-            }
-            seen.insert(item)
-        }
+        // MARK: Regram — keep Telegram's native order, height, and labels while supporting visibility and automatic/manual width.
+        self.bottomItems = Self.defaultBottomItems
+        self.externalItem = nil
+        self.showLabels = true
+        self.height = .regular
         self.buttonWidthFillRatio = max(0, min(100, self.buttonWidthFillRatio))
+        self.widthMode = self.buttonWidthFillRatio >= 100 ? .full : .adaptive
+        self.slotMode = self.buttonWidthFillRatio <= 0 ? .preserveHidden : .visibleOnly
+        self.alignment = .center
+        self.searchMode = .hidden
+        self.hiddenItems = self.hiddenItems.filter { $0 == .contacts || $0 == .calls }
+        self.hiddenItems.insert(.search)
     }
 
     private var activeBottomItems: [RGBottomBarItemId] {
@@ -288,11 +252,13 @@ public extension RGBottomBarSettings {
     static func load(from defaults: UserDefaults = .standard) -> RGBottomBarSettings {
         guard let values = defaults.dictionary(forKey: storageKey) as? [String: String] else {
             let showLabels = defaults.object(forKey: "showTabNames") as? Bool ?? true
+            let legacyPercent = (defaults.object(forKey: "tabBarWidthPercent") as? NSNumber)?.int32Value ?? 0
             return RGBottomBarSettings(
+                automaticWidth: legacyPercent <= 0,
                 isBottomBarVisible: !defaults.bool(forKey: "hideTabBar"),
                 showLabels: showLabels,
                 height: showLabels ? .regular : .compact,
-                buttonWidthFillRatio: (defaults.object(forKey: "tabBarWidthPercent") as? NSNumber)?.int32Value ?? 100
+                buttonWidthFillRatio: legacyPercent > 0 ? min(100, max(50, legacyPercent)) : 100
             )
         }
         return RGBottomBarSettings(storedValues: values)

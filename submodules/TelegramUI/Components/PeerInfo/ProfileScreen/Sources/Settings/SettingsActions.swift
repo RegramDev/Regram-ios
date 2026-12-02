@@ -27,9 +27,11 @@ enum SettingsDestination {
     case avatar
     case edit
     case proxy
+    case rezaPro // MARK: Regram
     case profile
     case stories
     case savedMessages
+    case messageBookmarks // MARK: Regram
     case recentCalls
     case contacts
     case devices
@@ -92,10 +94,17 @@ extension SettingsScreen {
         return false
     }
 
+    // MARK: Regram — resolve navigationController even when Settings v2 is off-tab or hosted via parentController.
+    var resolvedNavigationController: NavigationController? {
+        return (self.navigationController as? NavigationController)
+            ?? self.parentController
+            ?? (self.context.sharedContext.mainWindow?.viewController as? NavigationController)
+    }
+
     /// Today's trim push (PSA:24-53): what is above the Settings tab goes, then `c`; on a regular width a page replaces the
     /// detail without the animation.
     private func trimPush(_ c: ViewController) {
-        guard let navigationController = self.navigationController as? NavigationController else {
+        guard let navigationController = self.resolvedNavigationController else {
             return
         }
         var updatedControllers = navigationController.viewControllers
@@ -128,6 +137,8 @@ extension SettingsScreen {
             self.activateEdit()
         case .proxy:
             self.push(proxySettingsController(context: context))
+        case .rezaPro: // MARK: Regram
+            self.push(context.sharedContext.makeRGProController(context: context))
         case .profile:
             guard let peer = self.currentData?.peer else {
                 return
@@ -142,10 +153,12 @@ extension SettingsScreen {
             }
         case .stories:
             self.trimPush(PeerInfoStoryGridScreen(context: context, peerId: context.account.peerId, scope: .saved))
+        case .messageBookmarks: // MARK: Regram
+            self.trimPush(context.sharedContext.makeRGBookmarksController(context: context))
         case .savedMessages:
             let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
             |> deliverOnMainQueue).startStandalone(next: { [weak self] peer in
-                guard let self, let peer, let navigationController = self.navigationController as? NavigationController else {
+                guard let self, let peer, let navigationController = self.resolvedNavigationController else {
                     return
                 }
                 context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer)))
@@ -153,7 +166,8 @@ extension SettingsScreen {
         case .recentCalls:
             self.trimPush(CallListController(context: context, mode: .navigation))
         case .contacts:
-            self.trimPush(ContactsController(context: context, mode: .navigation))
+            // MARK: Regram — pushed Contacts keeps its native back button.
+            self.trimPush(ContactsController(context: context, rgFeatureIsPushed: true))
         case .devices:
             let _ = (self.activeSessionsContextAndCount.get()
             |> take(1)
@@ -260,7 +274,7 @@ extension SettingsScreen {
             }
             if case let .user(user) = self.currentData?.peer, let phoneNumber = user.phone {
                 let introController = PrivacyIntroController(context: context, mode: .changePhoneNumber(phoneNumber), proceedAction: { [weak self] in
-                    if let navigationController = self?.navigationController as? NavigationController {
+                    if let navigationController = self?.resolvedNavigationController {
                         navigationController.replaceTopController(ChangePhoneNumberController(context: context), animated: true)
                     }
                 })
@@ -274,7 +288,7 @@ extension SettingsScreen {
         case .addAccount:
             self.addAccount()
         case .logout:
-            if case let .user(user) = self.currentData?.peer, let phoneNumber = user.phone, let navigationController = self.navigationController as? NavigationController {
+            if case let .user(user) = self.currentData?.peer, let phoneNumber = user.phone, let navigationController = self.resolvedNavigationController {
                 self.push(logoutOptionsController(context: context, navigationController: navigationController, canAddAccounts: true, phoneNumber: phoneNumber))
             }
         case .rememberPassword:
@@ -307,16 +321,21 @@ extension SettingsScreen {
             guard !url.isEmpty else {
                 return
             }
-            context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: !url.hasPrefix("tg://") && !url.contains("?start="), presentationData: self.presentationData, navigationController: self.navigationController as? NavigationController, dismissInput: {})
+            context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: !url.hasPrefix("tg://") && !url.contains("?start="), presentationData: self.presentationData, navigationController: self.resolvedNavigationController, dismissInput: {})
         case .stars:
-            if let starsContext = self.starsContext {
+            if let starsContext = self.starsContext ?? context.starsContext { // MARK: Regram
                 self.trimPush(context.sharedContext.makeStarsTransactionsScreen(context: context, starsContext: starsContext))
             }
         case .ton:
-            if let tonContext = self.tonContext {
+            if let tonContext = self.tonContext ?? context.tonContext { // MARK: Regram
                 self.trimPush(context.sharedContext.makeStarsTransactionsScreen(context: context, starsContext: tonContext))
             }
         case .wallet:
+            // MARK: Regram — guard walletContext before makeWalletScreen and show unavailable toast cleanly.
+            guard context.walletContext != nil else {
+                self.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: self.presentationData.strings.Wallet_Unavailable, timeout: nil, customUndoText: nil), action: { _ in return false }), in: .window(.root))
+                return
+            }
             guard WalletConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).isAvailable else {
                 // `wallet_available` can be stale: the server is asked once before saying so (e777572b6c).
                 if self.isRefreshingWalletAvailability {
@@ -331,7 +350,7 @@ extension SettingsScreen {
                         return
                     }
                     self.isRefreshingWalletAvailability = false
-                    if let appConfiguration, WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable {
+                    if let appConfiguration, WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable, context.walletContext != nil {
                         let _ = context.currentAppConfiguration.swap(appConfiguration)
                         self.trimPush(context.sharedContext.makeWalletScreen(context: context))
                     } else {
@@ -344,33 +363,10 @@ extension SettingsScreen {
         }
     }
 
-    /// Today's Add Account (PSA:225-263): the Premium limit screen at the limit (`settingsAddAccountLimit`), else a new
-    /// authorization.
+    /// Today's Add Account (PSA:225-263): adding a local account has no client-side quota in Reza.
     func addAccount() {
-        let context = self.context
-        let _ = (activeAccountsAndPeers(context: context)
-        |> take(1)
-        |> deliverOnMainQueue).startStandalone(next: { accountAndPeer, accountsAndPeers in
-            let current = SettingsAccountKind(isPremium: accountAndPeer?.1.isPremium == true, isTest: context.account.testingEnvironment)
-            let others = accountsAndPeers.map { SettingsAccountKind(isPremium: $0.1.isPremium, isTest: $0.0.account.testingEnvironment) }
-            let limit = settingsAddAccountLimit(current: current, others: others)
-            if limit.reached {
-                var replaceImpl: ((ViewController) -> Void)?
-                let controller = PremiumLimitScreen(context: context, subject: .accounts, count: Int32(limit.count), action: {
-                    let controller = PremiumIntroScreen(context: context, source: .accounts)
-                    replaceImpl?(controller)
-                    return true
-                })
-                replaceImpl = { [weak controller] c in
-                    controller?.replace(with: c)
-                }
-                if let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController {
-                    navigationController.pushViewController(controller)
-                }
-            } else {
-                context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
-            }
-        })
+        // MARK: Regram — adding a local account has no client-side quota.
+        self.context.sharedContext.beginNewAuth(testingEnvironment: self.context.account.testingEnvironment)
     }
 
     func setupFaqIfNeeded() {

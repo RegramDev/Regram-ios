@@ -3,6 +3,7 @@ import Postbox
 import SwiftSignalKit
 import MtProtoKit
 internal import TelegramApi
+import RGSimpleSettings // MARK: Regram
 
 /// The feed whose ads `feed.getSponsoredMessages` gives: For you's with `for_you`, Added's without (layer 236).
 public enum EngineFeedSponsoredMessagesFeed: UInt8 {
@@ -92,6 +93,7 @@ final class FeedSponsoredMessagesContextImpl {
     private let statePromise = ValuePromise<FeedSponsoredMessagesContext.State>(ignoreRepeated: true)
     private let cacheDisposable = MetaDisposable()
     private let requestDisposable = MetaDisposable()
+    private var rgAdsSettingsObserver: NSObjectProtocol? // MARK: Regram
 
     var stateSignal: Signal<FeedSponsoredMessagesContext.State, NoError> {
         return self.statePromise.get()
@@ -102,6 +104,26 @@ final class FeedSponsoredMessagesContextImpl {
         self.storeCache = storeCache
         self.request = request
         self.hold = FeedRequestHold(isHeld: requestsHeld)
+        // MARK: Regram — react live when Disable All Ads is toggled.
+        self.rgAdsSettingsObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            queue.async {
+                guard let self else {
+                    return
+                }
+                if RGSimpleSettings.shared.disableAllAds {
+                    self.requestDisposable.set(nil)
+                    self.isRequesting = false
+                    if self.hasPublished {
+                        self.pushState()
+                    }
+                } else if !self.hold.isHeld {
+                    self.pushState()
+                    if self.entries.isEmpty {
+                        self.startRequest()
+                    }
+                }
+            }
+        }
         self.cacheDisposable.set(loadCache().start(next: { [weak self] cache in
             guard let self else {
                 return
@@ -119,6 +141,9 @@ final class FeedSponsoredMessagesContextImpl {
     deinit {
         self.cacheDisposable.dispose()
         self.requestDisposable.dispose()
+        if let observer = self.rgAdsSettingsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     /// Ends the hold: a fresh cache is published, then the first request goes out. Later calls do nothing.
@@ -157,6 +182,12 @@ final class FeedSponsoredMessagesContextImpl {
 
     /// Before any answer of its own, once released and loaded: a cache under `cacheLifetime` old.
     private func publishCacheIfFresh() {
+        if RGSimpleSettings.shared.disableAllAds { // MARK: Regram
+            if !self.hold.isHeld && !self.hasPublished {
+                self.apply(firstAfterPosts: nil, postsBetween: nil, entries: [])
+            }
+            return
+        }
         guard !self.hold.isHeld, self.isCacheLoaded, !self.hasPublished, let cache = self.cache, self.now() - cache.timestamp < FeedSponsoredMessagesContextImpl.cacheLifetime else {
             return
         }
@@ -164,6 +195,12 @@ final class FeedSponsoredMessagesContextImpl {
     }
 
     private func startRequest() {
+        if RGSimpleSettings.shared.disableAllAds { // MARK: Regram — skip sponsored-feed RPC while Disable All Ads is enabled.
+            if !self.hasPublished {
+                self.apply(firstAfterPosts: nil, postsBetween: nil, entries: [])
+            }
+            return
+        }
         guard !self.isRequesting else {
             return
         }
@@ -196,6 +233,15 @@ final class FeedSponsoredMessagesContextImpl {
     }
 
     private func pushState() {
+        if RGSimpleSettings.shared.disableAllAds { // MARK: Regram
+            self.statePromise.set(FeedSponsoredMessagesContext.State(
+                firstAfterPosts: nil,
+                postsBetween: nil,
+                messages: [],
+                generation: self.generation
+            ))
+            return
+        }
         self.statePromise.set(FeedSponsoredMessagesContext.State(
             firstAfterPosts: self.firstAfterPosts,
             postsBetween: self.postsBetween,

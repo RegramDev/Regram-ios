@@ -364,8 +364,14 @@ actor WalletContextImpl {
         self.screenDemand = demand
         if previousWalletCount > 0 && self.walletScreenCount == 0 {
             self.scheduleCardStickerSave(immediate: true)
-        } else if previousWalletCount == 0 && self.walletScreenCount > 0 && self.cardStickerSaveSchedule.pending == nil {
-            self.scheduleCardStickerSave(immediate: false)
+        } else if previousWalletCount == 0 && self.walletScreenCount > 0 {
+            if self.cardStickerSaveSchedule.pending == nil {
+                self.scheduleCardStickerSave(immediate: false)
+            }
+            // MARK: Regram — retry activation when opening WalletScreen after a previous failure.
+            if case .failed = self.currentState.phase {
+                self.serverStateNeedsActivation = true
+            }
         }
         self.pendingScreenSynchronizationScope.formUnion(openedScope)
         self.pendingScreenSynchronizationScope.formIntersection(self.visibleScreenSynchronizationScope)

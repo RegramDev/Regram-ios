@@ -20,12 +20,10 @@ import UIKit
 
 private final class RGBottomBarArguments {
     let update: ((inout RGBottomBarSettings) -> Void) -> Void
-    let selectHeight: () -> Void
     let reset: () -> Void
 
-    init(update: @escaping ((inout RGBottomBarSettings) -> Void) -> Void, selectHeight: @escaping () -> Void, reset: @escaping () -> Void) {
+    init(update: @escaping ((inout RGBottomBarSettings) -> Void) -> Void, reset: @escaping () -> Void) {
         self.update = update
-        self.selectHeight = selectHeight
         self.reset = reset
     }
 }
@@ -33,7 +31,6 @@ private final class RGBottomBarArguments {
 private enum RGBottomBarSwitchOption: Int32 {
     case hidden
     case topSearch
-    case labels
     case automaticWidth
 }
 
@@ -42,7 +39,6 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
     case header(stableId: Int32, section: Int32, text: String)
     case toggle(stableId: Int32, section: Int32, title: String, value: Bool, option: RGBottomBarSwitchOption)
     case visibility(stableId: Int32, section: Int32, title: String, settings: RGBottomBarSettings, itemTitles: [RGBottomBarItemId: String])
-    case height(stableId: Int32, section: Int32, title: String, value: String)
     case slider(stableId: Int32, section: Int32, title: String, value: Int32)
     case reset(stableId: Int32, section: Int32, title: String)
     case footer(stableId: Int32, section: Int32, text: String)
@@ -57,7 +53,7 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
             return section
         case let .visibility(_, section, _, _, _):
             return section
-        case let .height(_, section, _, _), let .slider(_, section, _, _):
+        case let .slider(_, section, _, _):
             return section
         case let .reset(_, section, _):
             return section
@@ -76,7 +72,7 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
             return stableId
         case let .visibility(stableId, _, _, _, _):
             return stableId
-        case let .height(stableId, _, _, _), let .slider(stableId, _, _, _):
+        case let .slider(stableId, _, _, _):
             return stableId
         case let .reset(stableId, _, _):
             return stableId
@@ -107,11 +103,6 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
                 return lId == rId && lSection == rSection && lTitle == rTitle && lSettings == rSettings && lItemTitles == rItemTitles
             }
             return false
-        case let .height(lId, lSection, lTitle, lValue):
-            if case let .height(rId, rSection, rTitle, rValue) = rhs {
-                return lId == rId && lSection == rSection && lTitle == rTitle && lValue == rValue
-            }
-            return false
         case let .slider(lId, lSection, lTitle, lValue):
             if case let .slider(rId, rSection, rTitle, rValue) = rhs {
                 return lId == rId && lSection == rSection && lTitle == rTitle && lValue == rValue
@@ -138,7 +129,6 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
         switch self {
         case let .toggle(_, _, _, _, option): return String(describing: option)
         case .visibility: return "visibility"
-        case .height: return "height"
         case .slider: return "width"
         case .reset: return "reset"
         default: return nil
@@ -163,8 +153,7 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
                 topSearchHiddenHint: topSearchHiddenHint,
                 bottomBarTitle: bottomBarTitle,
                 emptyBottomTitle: emptyBottomTitle,
-                sectionId: self.section,
-                update: arguments.update
+                sectionId: self.section
             )
         case let .header(_, section, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: section)
@@ -177,39 +166,34 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
                         settings.topSearchVisible = value
                     case .automaticWidth:
                         settings.automaticWidth = value
-                        if !value { settings.buttonWidthFillRatio = max(50, settings.buttonWidthFillRatio) }
-                    case .labels:
-                        settings.showLabels = value
+                        if !value {
+                            settings.buttonWidthFillRatio = max(50, min(100, settings.buttonWidthFillRatio))
+                        }
                     }
                 }
             }, tag: self.tag)
         case let .visibility(_, section, title, settings, itemTitles):
-            let chips = RGBottomBarItemId.allCases.map { id in
+            let chips = RGBottomBarItemId.allCases.filter(\.isNavigationItem).map { id in
                 let isSelected = settings.isVisible(id)
                 let isEnabled = settings.canHide(id)
                 return RGBottomBarChipRowItem.Chip(id: id.rawValue, title: itemTitles[id] ?? id.rawValue, isSelected: isSelected, isEnabled: isEnabled)
             }
             return RGBottomBarChipRowItem(presentationData: presentationData, title: title, chips: chips, sectionId: section, selected: { rawValue in
-                guard let id = RGBottomBarItemId(rawValue: rawValue) else {
+                guard let id = RGBottomBarItemId(rawValue: rawValue), id.isNavigationItem else {
                     return
                 }
                 arguments.update { settings in
-                    if id == .search {
-                        settings.toggleHidden(.search)
+                    if settings.isVisible(id) {
+                        settings.hide(id)
                     } else {
-                        if settings.isVisible(id) {
-                            settings.hide(id)
-                        } else {
-                            settings.show(id)
-                        }
+                        settings.show(id)
                     }
                 }
             })
-        case let .height(_, section, title, value):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: section, style: .blocks, action: arguments.selectHeight, tag: self.tag)
         case let .slider(_, section, title, value):
             return RGSliderItem(theme: presentationData.theme, minValue: 50, maxValue: 100, value: value, title: title, sectionId: section, updated: { value in
                 arguments.update { settings in
+                    settings.automaticWidth = false
                     settings.buttonWidthFillRatio = value
                     settings.widthMode = value >= 100 ? .full : .adaptive
                     settings.slotMode = value <= 0 ? .preserveHidden : .visibleOnly
@@ -232,11 +216,16 @@ private func rgBottomBarSettings(_ settings: RGBottomBarSettings, applyingShowCa
     return result
 }
 
-private func rgBottomBarHeightTitle(_ height: RGBottomBarHeight, language: String) -> String {
-    return String(format: i18n("RG.BottomBarLayout.Height.Value", language), Int32(height.rawValue))
+private func rgResolvedBottomBarFocusSetting(_ focusSetting: String?) -> String? {
+    guard let focusSetting else { return nil }
+    if ["bottomSearch", "searchMode", "labels", "height", "external", "layout"].contains(focusSetting) {
+        return "visibility"
+    }
+    return focusSetting
 }
 
 public func rgBottomBarSettingsController(context: AccountContext, focusSetting: String? = nil) -> ViewController {
+    let resolvedFocusSetting = rgResolvedBottomBarFocusSetting(focusSetting)
     let updatePromise = ValuePromise<Int32>(0, ignoreRepeated: false)
     var updateValue: Int32 = 0
     let bump: () -> Void = {
@@ -274,31 +263,12 @@ public func rgBottomBarSettingsController(context: AccountContext, focusSetting:
         saveSettings(settings)
         bump()
     }
-    var presentController: ((ViewController) -> Void)?
-    let arguments = RGBottomBarArguments(update: updateSettings, selectHeight: {
-        let data = context.sharedContext.currentPresentationData.with { $0 }
-        let currentHeight = RGSimpleSettings.shared.bottomBarSettings.height
-        let sheet = ActionSheetController(presentationData: data)
-        let choices: [ActionSheetItem] = RGBottomBarHeight.allCases.map { height in
-            ActionSheetCheckboxItem(title: rgBottomBarHeightTitle(height, language: data.strings.rgLanguageCode), label: "", value: height == currentHeight, style: .alignRight, action: { [weak sheet] _ in
-                sheet?.dismissAnimated()
-                if height != currentHeight {
-                    updateSettings { $0.height = height }
-                }
-            })
-        }
-        sheet.setItemGroups([
-            ActionSheetItemGroup(items: choices),
-            ActionSheetItemGroup(items: [
-                ActionSheetButtonItem(title: data.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak sheet] in sheet?.dismissAnimated() })
-            ])
-        ])
-        presentController?(sheet)
-    }, reset: {
+    let arguments = RGBottomBarArguments(update: updateSettings, reset: {
         saveSettings(RGBottomBarSettings())
         bump()
     })
 
+    let initialScroll = RGSettingsOneShotScroll()
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         updatePromise.get(),
@@ -327,10 +297,10 @@ public func rgBottomBarSettingsController(context: AccountContext, focusSetting:
             .contacts: i18n("RG.BottomBarLayout.Item.contacts", lang),
             .calls: i18n("RG.BottomBarLayout.Item.calls", lang),
             .chats: i18n("RG.BottomBarLayout.Item.chats", lang),
-            .settings: i18n("RG.BottomBarLayout.Item.settings", lang),
-            .search: i18n("RG.BottomBarLayout.Item.search", lang)
+            .settings: i18n("RG.BottomBarLayout.Item.settings", lang)
         ]
 
+        // MARK: Regram — bottom bar visibility toggles plus automatic/manual width adjustment.
         var entries: [RGBottomBarEntry] = [
             .preview(
                 section: 0,
@@ -347,28 +317,24 @@ public func rgBottomBarSettingsController(context: AccountContext, focusSetting:
             .toggle(stableId: 2, section: 1, title: i18n("Settings.Tabs.HideTabBar", lang), value: !settings.isBottomBarVisible, option: .hidden),
             .toggle(stableId: 3, section: 1, title: i18n("RG.BottomBarLayout.TopSearch", lang), value: settings.topSearchVisible, option: .topSearch),
             .visibility(stableId: 5, section: 1, title: i18n("RG.BottomBarLayout.Visibility", lang), settings: settings, itemTitles: itemTitles),
-            .header(stableId: 6, section: 2, text: i18n("RG.BottomBarLayout.Options", lang)),
-            .toggle(stableId: 7, section: 2, title: i18n("Settings.Tabs.Width.Automatic", lang), value: settings.automaticWidth, option: .automaticWidth),
-            .toggle(stableId: 8, section: 2, title: i18n("RG.BottomBarLayout.ShowLabels", lang), value: settings.showLabels, option: .labels),
-            .height(stableId: 9, section: 2, title: i18n("RG.BottomBarLayout.Height", lang), value: rgBottomBarHeightTitle(settings.height, language: lang)),
-            .reset(stableId: 11, section: 3, title: i18n("RG.BottomBarLayout.Reset", lang)),
-            .footer(stableId: 12, section: 3, text: i18n("RG.BottomBarLayout.Footer", lang))
+            .header(stableId: 6, section: 2, text: i18n("RG.BottomBarLayout.Width", lang)),
+            .toggle(stableId: 7, section: 2, title: i18n("Settings.Tabs.Width.Automatic", lang), value: settings.automaticWidth, option: .automaticWidth)
         ]
-
         if !settings.automaticWidth {
-            entries.insert(.slider(stableId: 10, section: 2, title: i18n("RG.BottomBarLayout.Width", lang), value: settings.buttonWidthFillRatio), at: entries.count - 2)
+            entries.append(.slider(stableId: 8, section: 2, title: i18n("Settings.Tabs.Width", lang), value: max(50, min(100, settings.buttonWidthFillRatio))))
         }
+        entries.append(.reset(stableId: 11, section: 3, title: i18n("RG.BottomBarLayout.Reset", lang)))
+        entries.append(.footer(stableId: 12, section: 3, text: i18n("RG.BottomBarLayout.Footer", lang)))
+
+        let focusTarget = resolvedFocusSetting == "width" && settings.automaticWidth ? "automaticWidth" : resolvedFocusSetting
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n("RG.BottomBarLayout", lang)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, initialScrollToItem: rgSettingsScrollTarget(entries, item: focusSetting == "bottomSearch" || focusSetting == "searchMode" ? "visibility" : focusSetting == "width" && settings.automaticWidth ? "automaticWidth" : focusSetting), animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, initialScrollToItem: initialScroll.target(in: entries, item: focusTarget), animateChanges: false)
         return (controllerState, (listState, arguments))
     }
 
     let controller = RGSettingsListController(context: context, state: signal)
-    controller.focusSetting = focusSetting == "bottomSearch" || focusSetting == "searchMode" ? "visibility" : focusSetting == "width" && RGSimpleSettings.shared.bottomBarSettings.automaticWidth ? "automaticWidth" : focusSetting
+    controller.focusSetting = resolvedFocusSetting
     controller.navigationPresentation = .default
-    presentController = { [weak controller] sheet in
-        controller?.present(sheet, in: .window(.root), with: nil)
-    }
     return controller
 }
 
@@ -655,9 +621,8 @@ private final class RGBottomBarPreviewItem: ListViewItem, ItemListItem {
     let bottomBarTitle: String
     let emptyBottomTitle: String
     let sectionId: ItemListSectionId
-    let update: ((inout RGBottomBarSettings) -> Void) -> Void
 
-    init(theme: PresentationTheme, settings: RGBottomBarSettings, strings: PresentationStrings, itemTitles: [RGBottomBarItemId: String], topSearchTitle: String, topSearchVisibleHint: String, topSearchHiddenHint: String, bottomBarTitle: String, emptyBottomTitle: String, sectionId: ItemListSectionId, update: @escaping ((inout RGBottomBarSettings) -> Void) -> Void) {
+    init(theme: PresentationTheme, settings: RGBottomBarSettings, strings: PresentationStrings, itemTitles: [RGBottomBarItemId: String], topSearchTitle: String, topSearchVisibleHint: String, topSearchHiddenHint: String, bottomBarTitle: String, emptyBottomTitle: String, sectionId: ItemListSectionId) {
         self.theme = theme
         self.settings = settings
         self.strings = strings
@@ -668,7 +633,6 @@ private final class RGBottomBarPreviewItem: ListViewItem, ItemListItem {
         self.bottomBarTitle = bottomBarTitle
         self.emptyBottomTitle = emptyBottomTitle
         self.sectionId = sectionId
-        self.update = update
     }
 
     var selectable: Bool {
@@ -704,7 +668,7 @@ private final class RGBottomBarPreviewItem: ListViewItem, ItemListItem {
     }
 }
 
-private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNode, UIGestureRecognizerDelegate {
+private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNode {
     private var item: RGBottomBarPreviewItem?
     private let topSearchTitleLabel = UILabel()
     private let topSearchHintLabel = UILabel()
@@ -714,14 +678,6 @@ private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNo
     private let topSearchView = UIView()
     private var topSearchNode: SearchBarNode?
     private let tabBarComponentView = ComponentView<Empty>()
-    private let externalDropView = UIView()
-    private var itemFrames: [RGBottomBarItemId: CGRect] = [:]
-    private var componentIdsByItemId: [RGBottomBarItemId: AnyHashable] = [:]
-    private var itemIdsByComponentId: [AnyHashable: RGBottomBarItemId] = [:]
-    private var bottomFrame: CGRect = .zero
-    private var externalFrame: CGRect = .zero
-    private var draggingItem: RGBottomBarItemId?
-    private var panGestureRecognizer: UIPanGestureRecognizer?
 
     var tag: ItemListItemTag? {
         return nil
@@ -739,15 +695,7 @@ private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNo
         self.backgroundView.addSubview(self.topSearchHintLabel)
         self.backgroundView.addSubview(self.bottomBarTitleLabel)
         self.backgroundView.addSubview(self.emptyBottomLabel)
-        self.backgroundView.addSubview(self.externalDropView)
-
         self.topSearchView.isUserInteractionEnabled = false
-
-        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(self.panGesture(_:)))
-        panGesture.cancelsTouchesInView = false
-        panGesture.delegate = self
-        self.backgroundView.addGestureRecognizer(panGesture)
-        self.panGestureRecognizer = panGesture
     }
 
     func asyncLayout() -> (_ item: RGBottomBarPreviewItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
@@ -828,14 +776,10 @@ private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNo
         var previewSettings = item.settings
         previewSettings.isBottomBarVisible = true
 
-        self.componentIdsByItemId.removeAll()
-        self.itemIdsByComponentId.removeAll()
-        self.itemFrames.removeAll()
-
-        let makeComponentItem: (RGBottomBarItemId) -> TabBarComponent.Item = { [weak self] id in
+        var componentIdsByItemId: [RGBottomBarItemId: AnyHashable] = [:]
+        let makeComponentItem: (RGBottomBarItemId) -> TabBarComponent.Item = { id in
             let componentId = AnyHashable("rg.preview.\(id.rawValue)")
-            self?.componentIdsByItemId[id] = componentId
-            self?.itemIdsByComponentId[componentId] = id
+            componentIdsByItemId[id] = componentId
 
             let icon: TabBarComponent.Item.Content.CustomItem.Icon
             switch id {
@@ -861,42 +805,33 @@ private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNo
 
         let visibleBottomItems = previewSettings.visibleBottomItems
         let visibleComponentItems = visibleBottomItems.map(makeComponentItem)
-        let externalComponentItem: TabBarComponent.Item?
-        if let externalItem = previewSettings.externalItem, !previewSettings.hiddenItems.contains(externalItem) {
-            externalComponentItem = makeComponentItem(externalItem)
-        } else {
-            externalComponentItem = nil
-        }
-
-        let selectedId = self.componentIdsByItemId[.chats] ?? visibleBottomItems.compactMap { self.componentIdsByItemId[$0] }.first ?? previewSettings.externalItem.flatMap { self.componentIdsByItemId[$0] }
+        let selectedId = componentIdsByItemId[.chats] ?? visibleBottomItems.compactMap { componentIdsByItemId[$0] }.first
         let previewSideInset: CGFloat = 12.0
         let availableWidth = max(120.0, contentWidth - previewSideInset * 2.0)
-        let barHeight = previewSettings.height.points
-        let allButtonsHidden = visibleComponentItems.isEmpty && externalComponentItem == nil
-        if allButtonsHidden {
+        let barHeight = RGBottomBarHeight.regular.points
+
+        if visibleComponentItems.isEmpty {
             self.emptyBottomLabel.isHidden = false
             self.emptyBottomLabel.frame = CGRect(x: previewSideInset, y: 130.0, width: availableWidth, height: barHeight)
             self.tabBarComponentView.view?.isHidden = true
-            self.bottomFrame = self.emptyBottomLabel.frame
-            self.externalFrame = CGRect(x: previewSideInset + availableWidth - barHeight, y: 130.0, width: barHeight, height: barHeight)
-            self.externalDropView.isHidden = true
             return
         } else {
             self.emptyBottomLabel.isHidden = true
         }
+
         let tabBarSize = self.tabBarComponentView.update(
             transition: .immediate,
             component: AnyComponent(RGConfigurableTabBarComponent(
                 theme: theme,
                 strings: item.strings,
                 items: visibleComponentItems,
-                externalItem: externalComponentItem,
-                search: previewSettings.isVisible(.search) ? TabBarComponent.Search(isActive: false, activate: {}, deactivate: {}) : nil,
+                externalItem: nil,
                 selectedId: selectedId,
                 outerInsets: .zero,
-                showItemTitles: previewSettings.showLabels,
-                height: previewSettings.height,
-                rgWidthPercent: previewSettings.automaticWidth ? 0 : RGTabBarLayoutPolicy.normalizedPercent(previewSettings.buttonWidthFillRatio)
+                showItemTitles: true,
+                height: .regular,
+                rgWidthPercent: previewSettings.automaticWidth ? 0 : RGTabBarLayoutPolicy.normalizedPercent(previewSettings.buttonWidthFillRatio),
+                usesSystemLayout: true
             )),
             environment: {},
             containerSize: CGSize(width: availableWidth, height: 80.0)
@@ -909,120 +844,9 @@ private final class RGBottomBarPreviewItemNode: ListViewItemNode, ItemListItemNo
             tabBarView.isHidden = false
 
             let tabBarX = previewSideInset + floor((availableWidth - tabBarSize.width) * 0.5)
-            let tabBarFrame = CGRect(origin: CGPoint(x: tabBarX, y: 130.0), size: tabBarSize)
-            tabBarView.frame = tabBarFrame
+            tabBarView.frame = CGRect(origin: CGPoint(x: tabBarX, y: 130.0), size: tabBarSize)
             tabBarView.isUserInteractionEnabled = false
             tabBarView.alpha = item.settings.isBottomBarVisible ? 1.0 : 0.45
-
-            for (componentId, itemId) in self.itemIdsByComponentId {
-                if let componentView = tabBarView as? RGConfigurableTabBarComponent.View, let frame = componentView.frameForItem(id: componentId) {
-                    self.itemFrames[itemId] = self.backgroundView.convert(frame, from: componentView)
-                }
-            }
-
-            let previewCapsuleItems = visibleBottomItems + (previewSettings.isVisible(.search) ? previewSettings.externalItem.map { [$0] } ?? [] : [])
-            let bottomItemFrames = previewCapsuleItems.compactMap { self.itemFrames[$0] }
-            self.bottomFrame = bottomItemFrames.reduce(CGRect.null) { partialResult, frame in
-                return partialResult.isNull ? frame : partialResult.union(frame)
-            }
-            if self.bottomFrame.isNull {
-                self.bottomFrame = CGRect(x: tabBarFrame.minX, y: tabBarFrame.minY, width: max(48.0, tabBarFrame.width - barHeight - 8.0), height: barHeight)
-            }
-
-            let fixedExternalFrame = CGRect(x: previewSideInset + availableWidth - barHeight, y: tabBarFrame.minY, width: barHeight, height: barHeight)
-            if let externalItem = previewSettings.externalItem, let frame = self.itemFrames[externalItem] {
-                self.externalFrame = frame
-
-            } else {
-                self.externalFrame = fixedExternalFrame
-            }
-
-            let hasExternalSlotContent = externalComponentItem != nil
-            self.externalDropView.isHidden = true
-            self.externalDropView.frame = self.externalFrame
-            self.externalDropView.layer.cornerRadius = barHeight * 0.5
-            self.externalDropView.layer.borderWidth = 1.0
-            self.externalDropView.layer.borderColor = theme.list.itemBlocksSeparatorColor.cgColor
-            self.externalDropView.backgroundColor = theme.list.itemInputField.backgroundColor.withAlphaComponent(0.55)
-            if !hasExternalSlotContent {
-                self.backgroundView.bringSubviewToFront(self.externalDropView)
-            }
         }
-    }
-
-    @objc private func panGesture(_ gesture: UIPanGestureRecognizer) {
-        let point = gesture.location(in: self.backgroundView)
-        switch gesture.state {
-        case .began:
-            self.draggingItem = self.itemId(at: point)
-        case .ended, .cancelled:
-            guard let draggingItem = self.draggingItem else {
-                return
-            }
-            self.draggingItem = nil
-            if self.item?.settings.isVisible(.search) == false, !self.bottomFrame.contains(point), self.externalFrame.insetBy(dx: -16.0, dy: -16.0).contains(point) {
-                self.item?.update { settings in
-                    settings.moveToExternal(draggingItem)
-                }
-            } else if self.bottomFrame.insetBy(dx: -16.0, dy: -16.0).contains(point) {
-                let visibleItems = self.previewVisibleBottomItems()
-                var targetIndex = self.targetBottomIndex(at: point, visibleItems: visibleItems)
-                if let sourceIndex = visibleItems.firstIndex(of: draggingItem), targetIndex > sourceIndex {
-                    targetIndex -= 1
-                }
-                self.item?.update { settings in
-                    settings.moveToBottom(draggingItem, at: targetIndex)
-                }
-            }
-        default:
-            break
-        }
-    }
-
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if let panGestureRecognizer = self.panGestureRecognizer, gestureRecognizer === panGestureRecognizer {
-            let point = gestureRecognizer.location(in: self.backgroundView)
-            return self.itemId(at: point) != nil
-        }
-        return true
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        let point = touch.location(in: self.backgroundView)
-        if self.topSearchView.frame.contains(point) || self.bottomBarTitleLabel.frame.contains(point) {
-            return false
-        }
-        return true
-    }
-
-    private func itemId(at point: CGPoint) -> RGBottomBarItemId? {
-        if let match = self.itemFrames.first(where: { $0.value.insetBy(dx: -8.0, dy: -8.0).contains(point) }) {
-            return match.key
-        }
-        return nil
-    }
-
-    private func previewVisibleBottomItems() -> [RGBottomBarItemId] {
-        guard let item = self.item else {
-            return []
-        }
-        var settings = item.settings
-        settings.isBottomBarVisible = true
-        return settings.visibleBottomItems
-    }
-
-    private func targetBottomIndex(at point: CGPoint, visibleItems: [RGBottomBarItemId]) -> Int {
-        guard !visibleItems.isEmpty else {
-            return 0
-        }
-        for (index, id) in visibleItems.enumerated() {
-            guard let frame = self.itemFrames[id] else {
-                continue
-            }
-            if point.x < frame.midX {
-                return index
-            }
-        }
-        return visibleItems.count
     }
 }

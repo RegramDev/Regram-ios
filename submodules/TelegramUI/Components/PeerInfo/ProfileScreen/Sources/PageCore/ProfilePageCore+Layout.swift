@@ -9,6 +9,7 @@ import AccountContext
 import CoreList
 import ProfileModel
 import ProfileMotion
+import RGLocalGifts // MARK: Regram
 
 /// The header's layout input: what `layOutPage` computed before its header steps (the band, the snapshot, the look) and
 /// what only the host knows (its cards' heights, the title row's keys).
@@ -107,7 +108,9 @@ extension ProfilePageCore {
         }
         var balanceAmount: String?
         let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
-        if profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano), let balance = snapshot.walletBalanceNano {
+        // MARK: Regram — show local TON profile card pill on My Profile v2 even below 0.1 TON (matching PeerInfoHeaderNode:724).
+        let rgShowsLocalWallet = page.headerPeer.map { rgLocalWalletEnabled(context: context, peerId: $0.id) } ?? false
+        if (profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano) || rgShowsLocalWallet), let balance = snapshot.walletBalanceNano {
             let amount = formatTonAmountText(balance, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 2)
             balanceAmount = amount
             input.balancePillSize = ProfileHeaderPillView.measure(ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, decimalSeparator: dateTimeFormat.decimalSeparator, color: .white, iconColor: .white), style: ProfileHeaderPillView.balanceStyle)

@@ -264,11 +264,12 @@ public func rgSTTSettingsController(context: AccountContext, focusSetting: Strin
         presentControllerImpl?(sheet)
     })
 
+    let initialScroll = RGSettingsOneShotScroll()
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, updatePromise.get())
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n("Settings.Category.transcription", presentationData.strings.rgLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let entries = rgSTTSettingsEntries(presentationData: presentationData, apiKey: apiKey, isTesting: isTesting)
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, initialScrollToItem: rgSettingsScrollTarget(entries, item: focusSetting), animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, initialScrollToItem: initialScroll.target(in: entries, item: focusSetting), animateChanges: false)
         return (controllerState, (listState, arguments))
     }
     |> afterDisposed {

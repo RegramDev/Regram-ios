@@ -5408,7 +5408,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                                 return
                             }
 
-                            let link = "tg://settings/\(item.id)"
+                            let link = rgSettingsSearchLink(itemId: "\(item.id)") // MARK: Regram
                             let items: [ContextMenuItem] = [
                                 .action( ContextMenuActionItem(
                                     text: "Copy Link",

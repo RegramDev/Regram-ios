@@ -122,7 +122,7 @@ extension SettingsScreen {
     /// Today's `openBotApp` (`PeerInfoScreen.swift`): a minimized copy is brought back; else the terms first for a bot
     /// not activated or showing its disclaimer, then the app full size from Settings.
     func openBotApp(_ bot: AttachMenuBot) {
-        if let navigationController = self.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer {
+        if let navigationController = self.resolvedNavigationController, let minimizedContainer = navigationController.minimizedContainer { // MARK: Regram
             for controller in minimizedContainer.controllers {
                 if let controller = controller as? AttachmentController, let mainController = controller.mainController as? WebAppController, mainController.botId == bot.peer.id && mainController.source == .settings {
                     navigationController.maximizeViewController(controller, animated: true)
@@ -146,21 +146,25 @@ extension SettingsScreen {
             var openUrlImpl: ((String, Bool, Bool, @escaping () -> Void) -> Void)?
             var presentImpl: ((ViewController, Any?) -> Void)?
 
-            let controller = standaloneWebAppController(context: context, updatedPresentationData: nil, params: params, threadId: nil, openUrl: { url, concealed, forceUpdate, commit in
+            let controller = standaloneWebAppController(context: context, updatedPresentationData: self.actionEnvironment?.updatedPresentationData, params: params, threadId: nil, openUrl: { url, concealed, forceUpdate, commit in // MARK: Regram
                 openUrlImpl?(url, concealed, forceUpdate, commit)
             }, requestSwitchInline: { _, _, _ in
             }, getNavigationController: { [weak self] in
-                return (self?.navigationController as? NavigationController) ?? context.sharedContext.mainWindow?.viewController as? NavigationController
+                return self?.resolvedNavigationController ?? context.sharedContext.mainWindow?.viewController as? NavigationController
             })
             controller.navigationPresentation = .flatModal
-            self.push(controller)
+            if let navigationController = self.resolvedNavigationController { // MARK: Regram
+                navigationController.pushViewController(controller)
+            } else {
+                self.push(controller)
+            }
 
             openUrlImpl = { [weak self, weak controller] url, concealed, forceUpdate, commit in
                 let _ = context.sharedContext.openUserGeneratedUrl(context: context, peerId: peerId, url: url, webpage: nil, concealed: concealed, forceConcealed: false, skipUrlAuth: false, skipConcealedAlert: false, forceDark: false, present: { [weak self] c in
                     self?.present(c, in: .window(.root))
                 }, openResolved: { result in
                     var navigationController: NavigationController?
-                    if let current = self?.navigationController as? NavigationController {
+                    if let current = self?.resolvedNavigationController {
                         navigationController = current
                     } else if let current = controller?.navigationController as? NavigationController {
                         navigationController = current
@@ -204,7 +208,7 @@ extension SettingsScreen {
         }
 
         if bot.flags.contains(.notActivated) || bot.flags.contains(.showInSettingsDisclaimer) {
-            let alertController = webAppTermsAlertController(context: context, updatedPresentationData: nil, completion: { allowWrite in
+            let alertController = webAppTermsAlertController(context: context, updatedPresentationData: self.actionEnvironment?.updatedPresentationData, completion: { allowWrite in // MARK: Regram
                 let showInstalledTooltip = !bot.flags.contains(.showInSettingsDisclaimer)
                 if bot.flags.contains(.showInSettingsDisclaimer) {
                     let _ = context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id).startStandalone()
@@ -212,6 +216,7 @@ extension SettingsScreen {
                 if bot.flags.contains(.notActivated) {
                     let _ = (context.engine.messages.addBotToAttachMenu(botId: bot.peer.id, allowWrite: allowWrite)
                     |> deliverOnMainQueue).startStandalone(error: { _ in
+                        proceed(false) // MARK: Regram — open web app instead of silently failing if already added.
                     }, completed: {
                         proceed(showInstalledTooltip)
                     })

@@ -176,6 +176,11 @@ final class RGChatListAdPreview {
             }
             let sorted = owner.sortedItems(update)
             var messages = owner.sourceMessages(update, sortedItems: sorted)
+            if adEnabled {
+                // MARK: Regram — resolve cached semantic verdicts and fast deterministic rules
+                // before the first preview frame renders to avoid raw -> trimmed flicker.
+                owner.session.prepareReadySync(messages, accountPeerId: account, scope: owner.scope)
+            }
             let hidden = adEnabled ? owner.session.hiddenMessageIds(in: messages, accountPeerId: account, scope: owner.scope) : []
             let missing = owner.nextMissing(sorted, adEnabled: adEnabled, hidden: hidden, keywords: keywords)
             emit(owner.project(update, account: account, hidden: hidden, keywords: keywords))
@@ -275,7 +280,8 @@ final class RGChatListAdPreview {
                 isContact: item.isContact, autoremoveTimeout: item.autoremoveTimeout,
                 storyStats: item.storyStats, displayAsTopicList: item.displayAsTopicList,
                 isPremiumRequiredToMessage: item.isPremiumRequiredToMessage,
-                mediaDraftContentType: item.mediaDraftContentType
+                mediaDraftContentType: item.mediaDraftContentType,
+                isSpam: item.isSpam
             )
         }
         let items = update.list.items.map(item)

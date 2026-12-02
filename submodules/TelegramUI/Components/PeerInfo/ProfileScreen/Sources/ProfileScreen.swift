@@ -19,6 +19,7 @@ import ContextUI
 import UndoUI
 import UIKitRuntimeUtils
 import PeerInfoVisualMediaPaneNode
+import RGSimpleSettings // MARK: Regram
 
 /// The v2 profile (spec §4): a ComponentFlow screen fed by today's `peerInfoScreenData`. It owns the actions' plumbing
 /// (spec §4.2.3): the environment the handlers act through, the router, and the one menu presenter.
@@ -101,6 +102,11 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     private var widgetPageTouchLock: MessageWidgetChatLockRecognizer?
     /// The widgets' availability notice (the kill switch, the isolation switch): the page is a live state (design §6.1).
     private var widgetAvailabilityObserver: NSObjectProtocol?
+    // MARK: Regram — live Profile v2 refresh on remark/filter/anti-revoke updates.
+    private var rgRevision: Int = 0
+    private var rgGroupRemarkObserver: NSObjectProtocol?
+    private var rgContentFiltersObserver: NSObjectProtocol?
+    private var rgRevokedMarkerObserver: NSObjectProtocol?
     private var lastLayout: ContainerViewLayout?
     /// The initial data's, until the data subscription's first value: the replay of the data init applied.
     private var initialDataReplay: PeerInfoScreenData?
@@ -773,7 +779,13 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     }
 
     private func updatePageComponent(transition: ComponentTransition = .immediate) {
-        self.updateComponent(component: AnyComponent(ProfileScreenComponent(context: self.context, peerId: self.peerId, isOpenedFromChat: self.isOpenedFromChat, data: self.currentData, presentationData: self.presentationData, isContactForced: self.isContactForced, reaction: self.reactionState, callEntries: self.callEntries, accountIsFromUS: self.accountIsFromUS, translationSettings: self.translationSettings, storyListContext: self.storyListContext, storyState: self.firstStoryState)), transition: transition)
+        self.updateComponent(component: AnyComponent(ProfileScreenComponent(context: self.context, peerId: self.peerId, isOpenedFromChat: self.isOpenedFromChat, data: self.currentData, presentationData: self.presentationData, isContactForced: self.isContactForced, reaction: self.reactionState, callEntries: self.callEntries, accountIsFromUS: self.accountIsFromUS, translationSettings: self.translationSettings, storyListContext: self.storyListContext, storyState: self.firstStoryState, rgRevision: self.rgRevision)), transition: transition)
+    }
+
+    // MARK: Regram — bump revision so Reza cards/titles refresh without needing upstream data changes.
+    private func rgRefreshRezaSections() {
+        self.rgRevision += 1
+        self.updatePageComponent(transition: .immediate)
     }
 
     required public init(coder aDecoder: NSCoder) {
@@ -794,6 +806,10 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         if let observer = self.widgetAvailabilityObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        // MARK: Regram
+        if let observer = self.rgGroupRemarkObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgContentFiltersObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgRevokedMarkerObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
     /// `animated`: the bar's 0.2 s switch over the expanded photo (slice 2b).
@@ -982,6 +998,18 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         self.widgetAvailabilityObserver = NotificationCenter.default.addObserver(forName: MessageWidgetAvailability.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.updateWidgetPage()
         })
+        // MARK: Regram — keep local remarks, member counts and per-chat toggles synced live.
+        self.rgGroupRemarkObserver = NotificationCenter.default.addObserver(forName: RGGroupRemarks.didChange, object: nil, queue: .main) { [weak self] notification in
+            guard let self, let change = notification.object as? RGGroupRemarkChange,
+                  change.accountId == self.context.account.peerId.toInt64(), change.peerId == self.peerId.toInt64() else { return }
+            self.rgRefreshRezaSections()
+        }
+        self.rgContentFiltersObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaSections()
+        }
+        self.rgRevokedMarkerObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.revokedMarkerDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaSections()
+        }
         self.updateWidgetPage()
     }
 
@@ -999,6 +1027,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        self.rgRefreshRezaSections() // MARK: Regram
         #if DEBUG
         if profileGiftsLogEnabled {
             NSLog("PROFILE-GIFTS willAppear t=%.3f", CACurrentMediaTime())
@@ -1375,6 +1404,10 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     public func openBirthdaySetup() {
         // slice 7: own profile.
+    }
+
+    // MARK: Regram
+    public func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
     }
 
     /// A Stories or previews tab's selection (today's; an own bot's previews since slice 4b).

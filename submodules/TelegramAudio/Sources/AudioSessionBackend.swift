@@ -420,7 +420,8 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
                 try AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
             case .voiceCall, .playWithPossiblePortOverride, .record(true, _, _):
                 try AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-                if ManagedAudioSessionImpl.respectsSystemRecordingInput, updatedType.isRecord {
+                // MARK: Regram — Reza's explicit forceBuiltInMic override takes precedence over system mic selection.
+                if ManagedAudioSessionImpl.respectsSystemRecordingInput && !RGSimpleSettings.shared.forceBuiltInMic, updatedType.isRecord {
                     // Recording follows the system-wide microphone selection. Pinning a preferred
                     // input here would override the user's choice (Settings ▸ Sounds & Haptics ▸
                     // Input, or the Control Center input picker), so clear any preference this

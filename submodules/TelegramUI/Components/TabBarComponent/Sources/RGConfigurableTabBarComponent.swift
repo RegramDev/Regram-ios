@@ -1,4 +1,4 @@
-// MARK: Regram — arrange the upstream bar; keep its glass, selection and gestures intact.
+// MARK: Regram — arrange the upstream bar; keep its native glass, selection and gestures intact.
 import RGSimpleSettings
 import UIKit
 import AsyncDisplayKit
@@ -11,70 +11,121 @@ public final class RGConfigurableTabBarComponent: Component {
     public let strings: PresentationStrings
     public let items: [TabBarComponent.Item]
     public let externalItem: TabBarComponent.Item?
-    public let search: TabBarComponent.Search?
     public let selectedId: AnyHashable?
     public let outerInsets: UIEdgeInsets
     public let showItemTitles: Bool
     public let height: RGBottomBarHeight
     public let rgWidthPercent: Int32?
-    public init(theme: PresentationTheme, strings: PresentationStrings, items: [TabBarComponent.Item], externalItem: TabBarComponent.Item?, search: TabBarComponent.Search?, selectedId: AnyHashable?, outerInsets: UIEdgeInsets, showItemTitles: Bool, height: RGBottomBarHeight, rgWidthPercent: Int32?) {
-        self.theme = theme; self.strings = strings; self.items = items; self.externalItem = externalItem; self.search = search; self.selectedId = selectedId; self.outerInsets = outerInsets; self.showItemTitles = showItemTitles; self.rgWidthPercent = rgWidthPercent
+    public let usesSystemLayout: Bool
+
+    public init(
+        theme: PresentationTheme,
+        strings: PresentationStrings,
+        items: [TabBarComponent.Item],
+        externalItem: TabBarComponent.Item?,
+        selectedId: AnyHashable?,
+        outerInsets: UIEdgeInsets,
+        showItemTitles: Bool,
+        height: RGBottomBarHeight,
+        rgWidthPercent: Int32?,
+        usesSystemLayout: Bool = false
+    ) {
+        self.theme = theme
+        self.strings = strings
+        self.items = items
+        self.externalItem = externalItem
+        self.selectedId = selectedId
+        self.outerInsets = outerInsets
+        self.showItemTitles = showItemTitles
         self.height = height
+        self.rgWidthPercent = rgWidthPercent
+        self.usesSystemLayout = usesSystemLayout
     }
+
     public static func ==(lhs: RGConfigurableTabBarComponent, rhs: RGConfigurableTabBarComponent) -> Bool {
-        lhs.theme === rhs.theme && lhs.strings === rhs.strings && lhs.items == rhs.items && lhs.externalItem == rhs.externalItem && lhs.search == rhs.search && lhs.selectedId == rhs.selectedId && lhs.outerInsets == rhs.outerInsets && lhs.showItemTitles == rhs.showItemTitles && lhs.height == rhs.height && lhs.rgWidthPercent == rhs.rgWidthPercent
+        return lhs.theme === rhs.theme
+            && lhs.strings === rhs.strings
+            && lhs.items == rhs.items
+            && lhs.externalItem == rhs.externalItem
+            && lhs.selectedId == rhs.selectedId
+            && lhs.outerInsets == rhs.outerInsets
+            && lhs.showItemTitles == rhs.showItemTitles
+            && lhs.height == rhs.height
+            && lhs.rgWidthPercent == rhs.rgWidthPercent
+            && lhs.usesSystemLayout == rhs.usesSystemLayout
     }
+
     public final class View: UIView {
         private let bar = ComponentView<Empty>()
-        private let standalone = ComponentView<Empty>()
         private var itemIds: [AnyHashable] = []
-        private var standaloneId: AnyHashable?
-        public var currentSearchNode: ASDisplayNode? { (bar.view as? TabBarComponent.View)?.currentSearchNode }
+
+        public var currentSearchNode: ASDisplayNode? { nil }
+
         public func frameForItem(id: AnyHashable) -> CGRect? {
-            let component = id == standaloneId ? standalone : bar
-            let index = id == standaloneId ? 0 : itemIds.firstIndex(of: id)
-            guard let index, let view = component.view as? TabBarComponent.View, let frame = view.frameForItem(at: index) else { return nil }
-            return convert(frame, from: view)
+            guard let index = self.itemIds.firstIndex(of: id), let view = self.bar.view as? TabBarComponent.View, let frame = view.frameForItem(at: index) else {
+                return nil
+            }
+            return self.convert(frame, from: view)
         }
+
+        private static func itemId(for item: TabBarComponent.Item) -> AnyHashable {
+            switch item.content {
+            case let .tabBarItem(value):
+                return AnyHashable(ObjectIdentifier(value))
+            case let .customItem(value):
+                return value.id
+            }
+        }
+
         fileprivate func update(component: RGConfigurableTabBarComponent, availableSize: CGSize, transition: ComponentTransition) -> CGSize {
-            let barHeight = component.height.points
-            let accessoryWidth = barHeight + 8.0
-            // MARK: Regram — use upstream search glass and its expanded field, not a second tab lens.
-            // Keep an independently placed navigation tab in the capsule while search needs the right slot.
-            if let search = component.search {
-                let items = component.items + (component.externalItem.map { [$0] } ?? [])
-                itemIds = items.map { item in
-                    switch item.content { case let .tabBarItem(value): return AnyHashable(ObjectIdentifier(value)); case let .customItem(value): return value.id }
+            // MARK: Regram — render upstream TabBarComponent with native automatic sizing or an explicit manual width percentage.
+            self.itemIds = component.items.map(Self.itemId(for:))
+            guard !component.items.isEmpty else {
+                self.bar.view?.removeFromSuperview()
+                return .zero
+            }
+            let manualPercent = RGTabBarLayoutPolicy.normalizedPercent(component.rgWidthPercent ?? 0)
+            let targetContainerSize: CGSize
+            let usesSystemLayout: Bool
+            if manualPercent > 0 {
+                let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: component.items.count, percent: manualPercent))
+                targetContainerSize = CGSize(width: width, height: availableSize.height)
+                usesSystemLayout = false
+            } else {
+                targetContainerSize = availableSize
+                usesSystemLayout = component.usesSystemLayout
+            }
+            let size = self.bar.update(
+                transition: transition,
+                component: AnyComponent(TabBarComponent(
+                    theme: component.theme,
+                    strings: component.strings,
+                    items: component.items,
+                    search: nil,
+                    selectedId: component.selectedId,
+                    outerInsets: component.outerInsets,
+                    showItemTitles: true,
+                    usesSystemLayout: usesSystemLayout,
+                    rgBarHeight: .regular
+                )),
+                environment: {},
+                containerSize: targetContainerSize
+            )
+            if let view = self.bar.view {
+                if view.superview == nil {
+                    self.addSubview(view)
                 }
-                standaloneId = nil
-                standalone.view?.removeFromSuperview()
-                let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: items.count, percent: component.rgWidthPercent ?? 0, searchButtonWidth: Double(accessoryWidth), searchActive: search.isActive))
-                let size = bar.update(transition: transition, component: AnyComponent(TabBarComponent(theme: component.theme, strings: component.strings, items: items, search: search, selectedId: component.selectedId, outerInsets: component.outerInsets, showItemTitles: component.showItemTitles, usesSystemLayout: false, rgBarHeight: component.height)), environment: {}, containerSize: CGSize(width: width, height: availableSize.height))
-                if let view = bar.view {
-                    if view.superview == nil { addSubview(view) }
-                    transition.setFrame(view: view, frame: CGRect(origin: .zero, size: size))
-                }
-                return size
+                transition.setFrame(view: view, frame: CGRect(origin: .zero, size: size))
             }
-            itemIds = component.items.map { item in
-                switch item.content { case let .tabBarItem(value): return AnyHashable(ObjectIdentifier(value)); case let .customItem(value): return value.id }
-            }
-            if let item = component.externalItem {
-                switch item.content { case let .tabBarItem(value): standaloneId = AnyHashable(ObjectIdentifier(value)); case let .customItem(value): standaloneId = value.id }
-            } else { standaloneId = nil }
-            let percent = component.rgWidthPercent ?? 0
-            let externalWidth = component.externalItem == nil ? 0.0 : accessoryWidth
-            let width = CGFloat(RGTabBarLayoutPolicy.width(containerWidth: Double(availableSize.width), itemCount: component.items.count, percent: percent, searchButtonWidth: Double(externalWidth)))
-            var height: CGFloat = 0
-            for (target, items, x, containerWidth) in [(bar, component.items, CGFloat(0), max(0, width - externalWidth)), (standalone, component.externalItem.map { [$0] } ?? [], max(0, width - barHeight), barHeight)] {
-                guard !items.isEmpty else { target.view?.removeFromSuperview(); continue }
-                let size = target.update(transition: transition, component: AnyComponent(TabBarComponent(theme: component.theme, strings: component.strings, items: items, search: nil, selectedId: component.selectedId, outerInsets: component.outerInsets, showItemTitles: component.showItemTitles, usesSystemLayout: false, rgBarHeight: component.height)), environment: {}, containerSize: CGSize(width: containerWidth, height: availableSize.height))
-                if let view = target.view { if view.superview == nil { addSubview(view) }; transition.setFrame(view: view, frame: CGRect(origin: CGPoint(x: x, y: 0), size: size)) }
-                height = max(height, size.height)
-            }
-            return CGSize(width: height == 0 ? 0 : width, height: height)
+            return size
         }
     }
-    public func makeView() -> View { View(frame: .zero) }
-    public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize { view.update(component: self, availableSize: availableSize, transition: transition) }
+
+    public func makeView() -> View {
+        return View(frame: .zero)
+    }
+
+    public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+        return view.update(component: self, availableSize: availableSize, transition: transition)
+    }
 }

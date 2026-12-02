@@ -125,9 +125,11 @@ public func rgGroupMemberSettingsController(context: AccountContext, groupId: En
         if groupId == nil {
             push?(rgGroupMemberSettingsController(context: context, groupId: peer.id, mode: mode))
         } else {
-            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
-                push?(controller)
-            })
+            MainActor.assumeIsolated {
+                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
+                    push?(controller)
+                })
+            }
         }
     }, remove: { peerId in
         revealed.set(nil)

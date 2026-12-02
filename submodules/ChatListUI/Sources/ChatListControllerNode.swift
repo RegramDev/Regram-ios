@@ -528,14 +528,15 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         }
         if self.transitionFraction != 0.0 {
             var nextItemNode: ChatListContainerItemNode?
-            if let selectedIndex = self.availableFilters.firstIndex(where: { $0.id == self.selectedId }) {
+            let visibleFilters = self.rgVisibleFilters // MARK: Regram
+            if let selectedIndex = visibleFilters.firstIndex(where: { $0.id == self.selectedId }) {
                 if self.transitionFraction < 0.0 {
-                    if selectedIndex + 1 < self.availableFilters.count {
-                        nextItemNode = self.itemNodes[self.availableFilters[selectedIndex + 1].id]
+                    if selectedIndex + 1 < visibleFilters.count {
+                        nextItemNode = self.itemNodes[visibleFilters[selectedIndex + 1].id]
                     }
                 } else {
                     if selectedIndex > 0 {
-                        nextItemNode = self.itemNodes[self.availableFilters[selectedIndex - 1].id]
+                        nextItemNode = self.itemNodes[visibleFilters[selectedIndex - 1].id]
                     }
                 }
             }
@@ -621,20 +622,21 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             // other folders at the first and the last one is the tab bar's, between tabs (`tabBarSwipeAllowedDirections`),
             // and so is every swipe without folders: the story camera's swipe gives way to it (with the rightward
             // direction gone at the first folder, `panGesture` never opens the camera). Anywhere else, as before.
+            let visibleFilters = self.rgVisibleFilters
             if let tabBarController = self.controller?.parent as? TabBarController, tabBarController.takesSwipesBetweenTabs {
-                guard self.availableFilters.count > 1, self.canBeginHorizontalSwipe else {
+                guard visibleFilters.count > 1, self.canBeginHorizontalSwipe else {
                     return []
                 }
                 var directions: InteractiveTransitionGestureRecognizerDirections = [.leftCenter, .rightCenter]
-                if self.availableFilters.first?.id == self.selectedId {
+                if visibleFilters.first?.id == self.selectedId {
                     directions.remove(.rightCenter)
                 }
-                if self.availableFilters.last?.id == self.selectedId {
+                if visibleFilters.last?.id == self.selectedId {
                     directions.remove(.leftCenter)
                 }
                 return directions
             }
-            guard self.availableFilters.count > 1 || (self.controller?.isStoryPostingAvailable == true && !(self.context.sharedContext.callManager?.hasActiveCall ?? false) && !RGSimpleSettings.shared.disableSwipeToRecordStory) else {
+            guard visibleFilters.count > 1 || (self.controller?.isStoryPostingAvailable == true && !(self.context.sharedContext.callManager?.hasActiveCall ?? false) && !RGSimpleSettings.shared.disableSwipeToRecordStory) else {
                 return []
             }
             guard case .chatList(.root) = self.location else {
@@ -652,13 +654,13 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 return []
             }
             if self.currentItemNode.isDragging || self.currentItemNode.isDeceleratingAfterTracking {
-                if self.availableFilters.count <= 1 {
+                if visibleFilters.count <= 1 {
                     return []
-                } else if self.availableFilters.first?.id == self.selectedId {
+                } else if visibleFilters.first?.id == self.selectedId {
                     return [.leftCenter]
                 }
             }
-            if self.availableFilters.count > 1 {
+            if visibleFilters.count > 1 {
                 return [.leftCenter, .rightCenter]
             } else {
                 return [.rightEdge]
@@ -723,18 +725,28 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     /// moving right (`.rightCenter`) at the first folder and moving left (`.leftCenter`) at the last one. At the last
     /// folder a free account may switch to, with locked ones after it, the swipe left stays the pager's: it shows the
     /// folders limit.
+    // MARK: Regram — exclude hidden "All Chats" consistently across swipes, layout and preloading.
+    var rgVisibleFilters: [ChatListContainerNodeFilter] {
+        guard RGSimpleSettings.shared.allChatsHidden && self.availableFilters.contains(where: { $0 != .all }) else {
+            return self.availableFilters
+        }
+        let filtered = self.availableFilters.filter { $0 != .all }
+        return filtered.isEmpty ? self.availableFilters : filtered
+    }
+
     var tabBarSwipeAllowedDirections: InteractiveTransitionGestureRecognizerDirections {
         if !self.transitionFraction.isZero || self.isSwitchingCurrentItemFilterByDragging || !self.canBeginHorizontalSwipe {
             return []
         }
-        if self.availableFilters.count <= 1 {
+        let visibleFilters = self.rgVisibleFilters
+        if visibleFilters.count <= 1 {
             return [.leftCenter, .rightCenter]
         }
         var directions: InteractiveTransitionGestureRecognizerDirections = []
-        if self.availableFilters.first?.id == self.selectedId {
+        if visibleFilters.first?.id == self.selectedId {
             directions.insert(.rightCenter)
         }
-        if self.availableFilters.last?.id == self.selectedId {
+        if visibleFilters.last?.id == self.selectedId {
             directions.insert(.leftCenter)
         }
         return directions
@@ -742,10 +754,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     @objc private func panGesture(_ recognizer: InteractiveTransitionGestureRecognizer) {
         // MARK: Regram
-        var _availableFilters = self.availableFilters
-        if RGSimpleSettings.shared.allChatsHidden && _availableFilters.count > 1 {
-            _availableFilters.removeAll { $0 == .all }
-        }
+        let _availableFilters = self.rgVisibleFilters
         let hasAllChats = _availableFilters.contains(.all)
         let filtersLimit = self.filtersLimit.flatMap({ hasAllChats ? ($0 + 1) : $0 }) ?? Int32(_availableFilters.count)
         let maxFilterIndex = max(0, min(Int(filtersLimit), _availableFilters.count) - 1)
@@ -1052,7 +1061,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     strongSelf.update(layout: layout, navigationBarHeight: navigationBarHeight, visualNavigationHeight: visualNavigationHeight, originalNavigationHeight: originalNavigationHeight, cleanNavigationBarHeight: cleanNavigationBarHeight, insets: insets, isReorderingFilters: isReorderingFilters, isEditing: isEditing, inlineNavigationLocation: inlineNavigationLocation, inlineNavigationTransitionFraction: inlineNavigationTransitionFraction, storiesInset: storiesInset, transition: .immediate)
                 }
             }
-            if !availableFilters.contains(where: { $0.id == self.selectedId }), let fallbackId = availableFilters.first?.id {
+            let visibleFilters = self.rgVisibleFilters
+            if !visibleFilters.contains(where: { $0.id == self.selectedId }), let fallbackId = visibleFilters.first?.id {
                 self.switchToFilter(id: fallbackId, animated: false, completion: {
                     applyLayout()
                 })
@@ -1113,7 +1123,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     public func switchToFilter(id: ChatListFilterTabEntryId, animated: Bool = true, completion: (() -> Void)? = nil) {
         self.onFilterSwitch?()
-        if id != self.selectedId, let index = self.availableFilters.firstIndex(where: { $0.id == id }) {
+        let visibleFilters = self.rgVisibleFilters
+        if id != self.selectedId, let index = visibleFilters.firstIndex(where: { $0.id == id }) {
             if let itemNode = self.itemNodes[id] {
                 guard let (layout, navigationBarHeight, visualNavigationHeight, originalNavigationHeight, cleanNavigationBarHeight, insets, isReorderingFilters, isEditing, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = self.validLayout else {
                     return
@@ -1130,7 +1141,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 itemNode.emptyNode?.restartAnimation()
                 completion?()
             } else if self.pendingItemNode?.0 != id { // MARK: Regram — replace stale in-flight folder loads instead of dropping rapid taps.
-                let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: self.availableFilters[index].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
+                let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: visibleFilters[index].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
                     self?.filterBecameEmpty(filter)
                 }, emptyAction: { [weak self] filter in
                     self?.filterEmptyAction(filter)
@@ -1165,6 +1176,11 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     strongSelf.syncItemNodeNavigationOffset(itemNode)
                     
                     guard let (layout, navigationBarHeight, visualNavigationHeight, originalNavigationHeight, cleanNavigationBarHeight, insets, isReorderingFilters, isEditing, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = strongSelf.validLayout else {
+                        // MARK: Regram — prune stale hidden filter nodes (such as initial .all) before first layout.
+                        let currentVisibleIds = Set(strongSelf.rgVisibleFilters.map(\.id))
+                        for existingId in Array(strongSelf.itemNodes.keys) where !currentVisibleIds.contains(existingId) {
+                            strongSelf.itemNodes.removeValue(forKey: existingId)?.removeFromSupernode()
+                        }
                         strongSelf.itemNodes[id] = itemNode
                         strongSelf.addSubnode(itemNode)
                         
@@ -1178,14 +1194,16 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     }
                     
                     let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.35, curve: .spring) : .immediate
-                    if let previousIndex = strongSelf.availableFilters.firstIndex(where: { $0.id == strongSelf.selectedId }), let index = strongSelf.availableFilters.firstIndex(where: { $0.id == id }) {
+                    let currentVisibleFilters = strongSelf.rgVisibleFilters
+                    if let index = currentVisibleFilters.firstIndex(where: { $0.id == id }) {
+                        let previousIndex = currentVisibleFilters.firstIndex(where: { $0.id == strongSelf.selectedId }) ?? index
                         let previousId = strongSelf.selectedId
                         let offsetDirection: CGFloat = index < previousIndex ? 1.0 : -1.0
                         let offset = offsetDirection * layout.size.width
                         
                         var validNodeIds: [ChatListFilterTabEntryId] = []
-                        for i in max(0, index - 1) ... min(strongSelf.availableFilters.count - 1, index + 1) {
-                            validNodeIds.append(strongSelf.availableFilters[i].id)
+                        for i in max(0, index - 1) ... min(currentVisibleFilters.count - 1, index + 1) {
+                            validNodeIds.append(currentVisibleFilters[i].id)
                         }
                         
                         var removeIds: [ChatListFilterTabEntryId] = []
@@ -1286,14 +1304,15 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         
         transition.updateFrame(layer: self.leftSeparatorLayer, frame: CGRect(origin: CGPoint(x: -UIScreenPixel, y: 0.0), size: CGSize(width: UIScreenPixel, height: layout.size.height)))
         
-        if let selectedIndex = self.availableFilters.firstIndex(where: { $0.id == self.selectedId }) {
+        let visibleFilters = self.rgVisibleFilters
+        if let selectedIndex = visibleFilters.firstIndex(where: { $0.id == self.selectedId }) {
             var validNodeIds: [ChatListFilterTabEntryId] = []
-            for i in max(0, selectedIndex - 1) ... min(self.availableFilters.count - 1, selectedIndex + 1) {
-                let id = self.availableFilters[i].id
+            for i in max(0, selectedIndex - 1) ... min(visibleFilters.count - 1, selectedIndex + 1) {
+                let id = visibleFilters[i].id
                 validNodeIds.append(id)
                 
                 if self.itemNodes[id] == nil && self.enableAdjacentFilterLoading && !self.disableItemNodeOperationsWhileAnimating {
-                    let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: self.availableFilters[i].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
+                    let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: visibleFilters[i].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
                         self?.filterBecameEmpty(filter)
                     }, emptyAction: { [weak self] filter in
                         self?.filterEmptyAction(filter)
@@ -1308,14 +1327,16 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             }
             
             var removeIds: [ChatListFilterTabEntryId] = []
+            var immediateRemoveIds: [ChatListFilterTabEntryId] = [] // MARK: Regram
             var animateSlidingIds: [ChatListFilterTabEntryId] = []
             var slidingOffset: CGFloat?
             for (id, itemNode) in self.itemNodes {
+                guard let index = visibleFilters.firstIndex(where: { $0.id == id }) else {
+                    immediateRemoveIds.append(id) // MARK: Regram — never leave hidden filters parked at x = 0.
+                    continue
+                }
                 if !validNodeIds.contains(id) {
                     removeIds.append(id)
-                }
-                guard let index = self.availableFilters.firstIndex(where: { $0.id == id }) else {
-                    continue
                 }
                 let indexDistance = CGFloat(index - selectedIndex) + self.transitionFraction
                 
@@ -1340,7 +1361,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     }
                 }
                 
-                itemNode.listNode.isMainTab.set(self.availableFilters.firstIndex(where: { $0.id == id }) == 0)
+                itemNode.listNode.isMainTab.set(visibleFilters.firstIndex(where: { $0.id == id }) == 0)
                 itemNode.updateLayout(size: layout.size, insets: insets, visualNavigationHeight: visualNavigationHeight, originalNavigationHeight: originalNavigationHeight, inlineNavigationLocation: inlineNavigationLocation, inlineNavigationTransitionFraction: itemInlineNavigationTransitionFraction, storiesInset: storiesInset, transition: nodeTransition)
                 if let scrollingOffset = self.scrollingOffset {
                     itemNode.updateScrollingOffset(navigationHeight: scrollingOffset.navigationHeight, offset: scrollingOffset.offset, transition: nodeTransition)
@@ -1356,6 +1377,12 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                         transition.animatePositionAdditive(node: itemNode, offset: CGPoint(x: slidingOffset, y: 0.0), completion: {
                         })
                     }
+                }
+            }
+            // MARK: Regram — immediately detach any node that is no longer in visibleFilters.
+            for id in immediateRemoveIds {
+                if let itemNode = self.itemNodes.removeValue(forKey: id) {
+                    itemNode.removeFromSupernode()
                 }
             }
             if !self.disableItemNodeOperationsWhileAnimating {

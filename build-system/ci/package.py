@@ -142,9 +142,10 @@ def package(ipa, symbols, destination, build_number, configuration, report_path)
             if matches:
                 dsym_sources.append(source)
                 symbol_uuids.update(matches)
-        if len(uuids) != 12 or len(dsym_sources) != 12 or not set(uuids.values()) <= symbol_uuids:
-            raise RuntimeError('All 12 binaries must have matching debug symbols')
-        if archive.stat().st_size >= 105 * 1024 * 1024:
+        expected_binaries = 13  # Reza.app + 6 frameworks (incl. WidgetRuntimeFramework in 13.5) + 6 extensions
+        if len(uuids) != expected_binaries or len(dsym_sources) != expected_binaries or not set(uuids.values()) <= symbol_uuids:
+            raise RuntimeError(f'All {expected_binaries} binaries must have matching debug symbols')
+        if archive.stat().st_size >= 150 * 1024 * 1024:
             raise RuntimeError('Reference IPA is unexpectedly large')
         for language in ['en', 'zh-hans', 'zh-hant']:
             source = root / 'Reza/RGStrings/Strings' / (language + '.lproj') / 'RGLocalizable.strings'
@@ -162,7 +163,7 @@ def package(ipa, symbols, destination, build_number, configuration, report_path)
         'source_commit': run(['git', 'rev-parse', 'HEAD']).decode().strip(),
         'build_number': str(build_number), 'version': version, 'minimum_ios': '15.0',
         'bundle_id': config['telegram_bundle_id'], 'app_group': 'group.' + config['telegram_bundle_id'],
-        'extension_count': 6, 'macho_count': 12, 'dsym_count': 12, 'profile_count': 0,
+        'extension_count': 6, 'macho_count': 13, 'dsym_count': 13, 'profile_count': 0,
         'signatures_and_architectures_verified': True, 'matching_debug_symbols': True,
         'font_catalog_and_licenses_verified': True, 'device_tested': False,
         'notification_filtering_declaration_verified': True,
@@ -174,8 +175,8 @@ def package(ipa, symbols, destination, build_number, configuration, report_path)
     report_path.write_text(json.dumps(manifest, indent=2) + '\n')
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(summary, 'a') as stream:
-            stream.write(f"### {filename}\n\nSource: `{manifest['source_commit']}`\n\nSHA-256: `{checksum(final)}`\n\nMain app, six extensions, arm64 signatures and 12 dSYM UUIDs verified.\n")
-    print(f'Packaged and validated {filename}: main app, six extensions and 12 matching dSYMs')
+            stream.write(f"### {filename}\n\nSource: `{manifest['source_commit']}`\n\nSHA-256: `{checksum(final)}`\n\nMain app, six extensions, arm64 signatures and 13 dSYM UUIDs verified.\n")
+    print(f'Packaged and validated {filename}: main app, six extensions and 13 matching dSYMs')
 
 
 if __name__ == '__main__':

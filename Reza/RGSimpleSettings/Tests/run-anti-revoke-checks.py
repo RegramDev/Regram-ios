@@ -51,8 +51,9 @@ final class RGSimpleSettings {
     var antiRevoke = false
     var antiRevokeIgnoreBots = false
     var peers = Set<Int64>()
+    var disabledPeers = Set<Int64>()
     var isAntiRevokeActive: Bool { antiRevoke || !peers.isEmpty }
-    func isAntiRevokeEnabled(forPeer id: Int64) -> Bool { antiRevoke || peers.contains(id) }
+    func isAntiRevokeEnabled(forPeer id: Int64) -> Bool { antiRevoke ? !disabledPeers.contains(id) : peers.contains(id) }
 }
 typealias MediaResourceId = Int
 struct Media {}
@@ -163,7 +164,14 @@ func expect(_ value: @autoclosure () -> Bool, _ message: String) { precondition(
         tx.messages[groupBotId] = Message(author: bot, attributes: [RGRevokedMessageAttribute()])
         reconcile(transaction: tx, id: groupBotId); reconcileTopic(transaction: tx, id: groupBotId)
         expect(!tx.deleted.contains(groupBotId), "The new exclusion must not silently purge existing revoked-message records")
-        print("Anti-revoke passed: all 8 scope/switch combinations, private/group updates, both history paths, missing authors, outgoing and inline-bot messages.")
+        settings.antiRevoke = true; settings.antiRevokeIgnoreBots = false; settings.disabledPeers = [1, 100]
+        let excludedTx = transaction()
+        apply(.DeleteMessagesWithGlobalIds([humanId.id, botId.id]), transaction: excludedTx)
+        apply(.DeleteMessages([groupHumanId]), transaction: excludedTx)
+        expect(excludedTx.deleted.contains(humanId) && !excludedTx.marked.contains(humanId), "Per-chat disable overrides global anti-revoke for private chats")
+        expect(excludedTx.deleted.contains(groupHumanId) && !excludedTx.marked.contains(groupHumanId), "Per-chat disable overrides global anti-revoke for groups")
+        expect(excludedTx.marked.contains(botId) && !excludedTx.deleted.contains(botId), "Non-excluded chats still keep revoked messages under global anti-revoke")
+        print("Anti-revoke passed: all 8 scope/switch combinations, per-chat global exclusions, private/group updates, both history paths, missing authors, outgoing and inline-bot messages.")
     }
 }
 '''.replace('POLICY', policy).replace('CONFIRMATIONS', confirmations).replace('DELETIONS', deletions).replace('TOPIC_HISTORY', prunings[1]).replace('HISTORY', prunings[0])

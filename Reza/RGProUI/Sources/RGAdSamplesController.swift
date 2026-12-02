@@ -343,7 +343,7 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
                     self.sample = draft; self.initial = draft; self.refresh(); return
                 }
                 // Run Core ML inference off the session control queue so live filtering is never blocked.
-                DispatchQueue.global(qos: .userInitiated).async {
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                     var suggested = draft
                     if let suggestion = try? RGAdPolicy.project(input, samples: reviewed, sourceGroup: draft.sourceGroup, semantic: RGAdSemanticClassifier.shared.predict(input), sampleId: draft.id) {
                         suggested.spans = suggestion.removedRanges.map { RGAdSpan($0, .ad) }

@@ -23,7 +23,9 @@ public func rgRevokedMessageStatusText(_ text: String, isRevoked: Bool, strings:
     }
     let language = RGLocalizationManager.shared.preferredLocale(primary: strings.primaryComponent.languageCode, secondary: strings.secondaryComponent?.languageCode)
     let settings = RGSimpleSettings.shared.revokedMarker
-    let marker = settings.label(defaultText: "RevokedMarker.DefaultText".i18n(language))
+    guard let marker = settings.label(defaultText: "RevokedMarker.DefaultText".i18n(language)) else {
+        return NSAttributedString(string: text, font: font, textColor: color)
+    }
     let result = NSMutableAttributedString(string: marker + " " + text, font: font, textColor: color)
     if let rgb = RGRevokedMarker.rgb(settings.color) {
         result.addAttribute(.foregroundColor, value: UIColor(rgb: rgb), range: NSRange(location: 0, length: (marker as NSString).length))

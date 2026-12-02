@@ -10,6 +10,8 @@ import ProfileLevelInfoScreen
 import ProfileModel
 import PeerWalletScreen
 import WalletSendScreen
+import WalletContext // MARK: Regram
+import UndoUI // MARK: Regram
 
 /// The header's taps (report I §6): the level badge's sheet, the name badge's Premium intro (an emoji status's with its
 /// pack) and a collectible status's gift. Ported from today's header actions, `displayPremiumIntro` and
@@ -58,7 +60,7 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
         environment.push(environment.context.sharedContext.makePremiumPrivacyControllerController(context: environment.context, subject: .presence, peerId: peer.id))
     }
 
-    /// Balance: the user's wallet, animating in from the pill; its Send opens the wallet's send screen, as today's.
+    /// Balance: the user's wallet, animating in from the pill; own profile opens WalletScreen (today's PeerInfoScreen:1731-1738), others open Send.
     private func openWallet(sourceView: UIView?) {
         let environment = self.environment
         let context = environment.context
@@ -67,7 +69,41 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
         }
         let card = (environment.data?.cachedData as? CachedUserData)?.walletCard
         let screen = PeerWalletScreen(context: context, updatedPresentationData: environment.updatedPresentationData, peer: peer, card: card, sourceView: sourceView, sendMoney: { [weak environment] peerWalletScreen in
-            guard let environment, let walletContext = context.walletContext else {
+            guard let environment else {
+                return
+            }
+            // MARK: Regram — own profile balance pill opens the user's wallet, not WalletSendScreen(peer: self).
+            if peer.id == context.account.peerId {
+                guard context.walletContext != nil else {
+                    environment.present(UndoOverlayController(presentationData: environment.presentationData, content: .info(title: nil, text: environment.presentationData.strings.Wallet_Unavailable, timeout: nil, customUndoText: nil), action: { _ in return false }), in: .window(.root))
+                    return
+                }
+                if WalletConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).isAvailable {
+                    peerWalletScreen.openScreen(context.sharedContext.makeWalletScreen(context: context))
+                    return
+                }
+                let _ = (context.engine.accountData.refreshedAppConfiguration()
+                |> map(Optional.init)
+                |> timeout(5.0, queue: Queue.mainQueue(), alternate: .single(nil))
+                |> deliverOnMainQueue).start(next: { [weak environment, weak peerWalletScreen] appConfiguration in
+                    guard let environment else {
+                        return
+                    }
+                    if let appConfiguration, WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable, context.walletContext != nil {
+                        let _ = context.currentAppConfiguration.swap(appConfiguration)
+                        let walletScreen = context.sharedContext.makeWalletScreen(context: context)
+                        if let peerWalletScreen {
+                            peerWalletScreen.openScreen(walletScreen)
+                        } else {
+                            environment.push(walletScreen)
+                        }
+                    } else {
+                        environment.present(UndoOverlayController(presentationData: environment.presentationData, content: .info(title: nil, text: environment.presentationData.strings.Wallet_Unavailable, timeout: nil, customUndoText: nil), action: { _ in return false }), in: .window(.root))
+                    }
+                })
+                return
+            }
+            guard let walletContext = context.walletContext else {
                 return
             }
             let sendController = WalletSendScreen(context: context, updatedPresentationData: environment.updatedPresentationData, useDefaultAccent: false, peer: peer, walletContext: walletContext, allowOpenRecipientChat: false, completed: { [weak environment] in

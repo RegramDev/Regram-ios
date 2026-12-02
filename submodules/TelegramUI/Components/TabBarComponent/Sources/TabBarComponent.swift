@@ -616,7 +616,6 @@ public final class TabBarComponent: Component {
         public override init(frame: CGRect) {
             self.backgroundContainer = GlassBackgroundContainerView()
             self.liquidLensView = LiquidLensView(kind: .externalContainer, backgroundTintColor: GlassBackgroundView.TintColor(kind: .untinted))
-            self.liquidLensView.displaysShadow = false // MARK: Regram
             
             self.contextGestureContainerView = ContextControllerSourceView()
             self.contextGestureContainerView.isGestureEnabled = true
@@ -1122,7 +1121,8 @@ public final class TabBarComponent: Component {
                 selectedItemFrame: selectedItemFrame,
                 drag: self.selectionGestureState.map { (origin: $0.current, itemLength: $0.itemLength) }
             )
-            var isLensCollapsed = false
+            // MARK: Regram — collapse the inner selection lens when the active tab lives in a sibling capsule.
+            var isLensCollapsed = selectedItemFrame == nil && self.selectionGestureState == nil
             if let search, search.isActive {
                 isLensCollapsed = true
                 lensSize = CGSize(width: 48.0, height: 48.0)

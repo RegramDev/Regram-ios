@@ -18,6 +18,23 @@ func rgChatListPreviewUpdates() -> (Signal<ChatListNodeViewUpdate, NoError>) -> 
     }
 }
 
+// MARK: Regram — suppress redundant cross-update emissions when consecutive Postbox updates
+// project identically, while preserving non-generic update types and explicit scroll commands.
+func rgDeduplicateChatListUpdates() -> (Signal<ChatListNodeViewUpdate, NoError>) -> Signal<ChatListNodeViewUpdate, NoError> {
+    return { signal in
+        Signal { subscriber in
+            var previous: EngineChatList?
+            return signal.start(next: { update in
+                if let previous, previous == update.list, update.type == .Generic, update.scrollPosition == nil {
+                    return
+                }
+                previous = update.list
+                subscriber.putNext(update)
+            }, completed: { subscriber.putCompletion() })
+        }
+    }
+}
+
 /// Paging/reconnection can temporarily return an empty, loading view. Keep the last rows until
 /// that same filter has a result. A real empty result, or a different folder/filter, clears it.
 final class RGChatListLoadingState {
