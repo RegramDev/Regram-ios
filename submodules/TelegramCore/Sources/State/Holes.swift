@@ -802,7 +802,14 @@ func historyFillStore(transaction: Transaction, postbox: Postbox, source: FetchM
         var reopenedIds: [MessageId] = []
         if let confirmation = confirmation, let reconciliation = reconciliation {
             applyStoredMessageConfirmation(transaction: transaction, accountPeerId: accountPeerId, mediaBox: postbox.mediaBox, confirmation: confirmation, versions: reconciliation.versions)
-            reopenedIds = transaction.filterStoredMessageIds(confirmation.missing).filter { closedRange.contains($0.id) }.sorted()
+            // MARK: Regram — do not reopen 1-message holes over messages intentionally retained by anti-revoke.
+            reopenedIds = transaction.filterStoredMessageIds(confirmation.missing).filter { id in
+                guard closedRange.contains(id.id) else { return false }
+                if let message = transaction.getMessage(id), message.attributes.contains(where: { $0 is RGRevokedMessageAttribute }) {
+                    return false
+                }
+                return true
+            }.sorted()
         }
 
         // The holes kept below a newer message stored while the fill was in flight: the close skips them.

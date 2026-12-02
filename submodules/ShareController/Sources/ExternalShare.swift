@@ -343,9 +343,18 @@ private final class DeinitWatcher: NSObject {
 /// loading indicator the user can cancel. `completion` gets the system sheet's result: the activity chosen, if any, and
 /// whether it completed.
 public func presentExternalShare(context: AccountContext, subject: ShareControllerSubject, shareAsLink: Bool = false, completion: ((UIActivity.ActivityType?, Bool) -> Void)? = nil) {
+    // MARK: Regram — ensure completion always fires on early exit or cancellation so host overlays (forceSystemSharing) never deadlock.
+    var didComplete = false
+    let finishCompletion: (UIActivity.ActivityType?, Bool) -> Void = { activityType, completed in
+        guard !didComplete else { return }
+        didComplete = true
+        completion?(activityType, completed)
+    }
+
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let (collectableItems, messageUrl) = collectableExternalShareItems(context: context, subject: subject)
     if collectableItems.isEmpty {
+        finishCompletion(nil, false)
         return
     }
 
@@ -363,6 +372,8 @@ public func presentExternalShare(context: AccountContext, subject: ShareControll
                 if statusController == nil {
                     let controller = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: {
                         disposable.dispose()
+                        dismissStatus()
+                        finishCompletion(nil, false)
                     }))
                     statusController = controller
                     context.sharedContext.presentGlobalController(controller, nil)
@@ -372,6 +383,7 @@ public func presentExternalShare(context: AccountContext, subject: ShareControll
                 disposable.dispose()
 
                 if items.isEmpty {
+                    finishCompletion(nil, false)
                     return
                 }
 
@@ -394,9 +406,9 @@ public func presentExternalShare(context: AccountContext, subject: ShareControll
                 }
 
                 let activityController = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
-                if let completion {
+                if completion != nil {
                     activityController.completionWithItemsHandler = { activityType, completed, _, _ in
-                        completion(activityType, completed)
+                        finishCompletion(activityType, completed)
                     }
                 }
                 if let sourceView = context.sharedContext.mainWindow?.hostView.containerView {

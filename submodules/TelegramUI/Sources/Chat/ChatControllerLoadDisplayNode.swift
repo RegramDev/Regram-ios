@@ -4712,16 +4712,8 @@ extension ChatControllerImpl {
 
             let entities = generateChatInputTextEntities(text)
 
-            let translationConfiguration = TranslationConfiguration.with(appConfiguration: self.context.currentAppConfiguration.with { $0 })
-            var useSystemTranslation = false
-            switch translationConfiguration.manual {
-            case .system:
-                if #available(iOS 18.0, *) {
-                    useSystemTranslation = true
-                }
-            default:
-                break
-            }
+            // MARK: Regram — honor user-selected translation backend (external vs Apple System).
+            let useSystemTranslation = rgShouldUseSystemManualTranslation(context: self.context)
 
             if useSystemTranslation {
                 presentTranslateScreen(

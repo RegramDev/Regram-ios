@@ -3311,7 +3311,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     let dateFont = Font.regular(chatMessageBubblelessHeaderTimeFontSize(baseDisplaySize: item.presentationData.fontSize.baseDisplaySize))
                     let timeText = stringForMessageTimestampStatus(context: item.context, message: EngineMessage(firstMessage), dateTimeFormat: item.presentationData.dateTimeFormat, nameDisplayOrder: item.presentationData.nameDisplayOrder, strings: item.presentationData.strings, format: item.presentationData.isPreview ? .full : .regular, associatedData: item.associatedData, ignoreAuthor: true)
                     let dateLayout = bubblelessHeaderDateLayout ?? TextNode.asyncLayout(nil)
-                    let dateSizeAndApply = dateLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: timeText, font: dateFont, textColor: messageTheme.secondaryTextColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, maximumNodeWidth * 0.5), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                    let dateAttributedString = rgRevokedMessageStatusText(timeText, isRevoked: firstMessage.rgIsRevoked, strings: item.presentationData.strings, font: dateFont, color: messageTheme.secondaryTextColor) // MARK: Regram
+                    let dateSizeAndApply = dateLayout(TextNodeLayoutArguments(attributedString: dateAttributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, maximumNodeWidth * 0.5), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                     var rankSpace: CGFloat = 0.0
                     if rankBadgeSizeAndApply.0.size.width > 0.0 {
                         bubblelessHeaderRankOffset = credibilityIconWidth + chatMessageBubblelessHeaderTimeSpacing + chatMessageBubblelessHeaderRankSpacing
@@ -9264,12 +9265,20 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         backgrounds.forEach { $0.isHidden = true }
         defer { for (node, wasHidden) in zip(backgrounds, hidden) { node.isHidden = wasHidden } }
         let format = UIGraphicsImageRendererFormat(); format.scale = scale; format.opaque = false
+        let drawPortalBackdrop = includeBubbleBackground && !self.backgroundWallpaperNode.isHidden && self.backgroundWallpaperNode.alpha > 0 && self.backgroundWallpaperNode.view.isDescendant(of: view)
+        let portalOrigin = drawPortalBackdrop ? self.backgroundWallpaperNode.view.convert(CGPoint.zero, to: view) : .zero
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             func draw(_ sourceY: CGFloat, at targetY: CGFloat, height: CGFloat) {
                 guard height > 0 else { return }
                 renderer.cgContext.saveGState()
                 renderer.cgContext.clip(to: CGRect(x: 0, y: targetY, width: size.width, height: height))
                 renderer.cgContext.translateBy(x: -rect.minX, y: targetY - sourceY)
+                if drawPortalBackdrop {
+                    renderer.cgContext.saveGState()
+                    renderer.cgContext.translateBy(x: portalOrigin.x, y: portalOrigin.y)
+                    let _ = self.drawBackdrop(in: renderer.cgContext, maskFromLayerTree: false)
+                    renderer.cgContext.restoreGState()
+                }
                 view.layer.render(in: renderer.cgContext)
                 renderer.cgContext.restoreGState()
             }

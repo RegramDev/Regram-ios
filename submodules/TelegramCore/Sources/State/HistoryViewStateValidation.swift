@@ -1427,7 +1427,7 @@ private func syncCoreHistoryValidationRequest(network: Network, inputPeer: Api.I
 
 /// The answer's posts written as `validateBatch` writes them (D2, the recent edits, an answer's pts on what it holds);
 /// returns the ids it holds.
-private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, storeMessages: [StoreMessage], channelPts: Int32?, previous: [MessageId: Message], sentAt: Double) -> Set<MessageId> {
+private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, mediaBox: MediaBox, storeMessages: [StoreMessage], channelPts: Int32?, previous: [MessageId: Message], sentAt: Double) -> Set<MessageId> {
     let answerNotDeleted = fetchedMessagesWithoutRecentDeletions(transaction: transaction, messages: storeMessages, logTag: "HistoryValidation", logPrefix: "core validation", keepingStored: true)
     let answerToStore = fetchedMessagesWithRecentEdits(transaction: transaction, messages: answerNotDeleted, since: sentAt, logTag: "HistoryValidation", logPrefix: "core validation")
     var validMessageIds = Set<MessageId>()
@@ -1460,11 +1460,8 @@ private func syncCoreHistoryValidationStoreAnswer(transaction: Transaction, stor
         }
         transaction.updateMessage(id, update: { currentMessage in
             if updatedTimestamp != timestamp {
-                var updatedLocalTags = message.localTags
-                if currentMessage.localTags.contains(.OutgoingLiveLocation) {
-                    updatedLocalTags.insert(.OutgoingLiveLocation)
-                }
-                return .update(message.withUpdatedLocalTags(updatedLocalTags))
+                // MARK: Regram — preserve local edit history, revoked state, translations, and paid media on reconciled edits.
+                return .update(mergedServerMessageUpdate(previous: currentMessage, updated: message, mediaBox: mediaBox))
             }
             var storeForwardInfo: StoreMessageForwardInfo?
             if let forwardInfo = currentMessage.forwardInfo {
@@ -1690,7 +1687,7 @@ extension AccountStateManager.Impl {
             let pts = (transaction.getPeerChatState(peerId) as? ChannelState)?.pts
             var stamped: [MessageId]
             if let storeMessages = box.storeMessages {
-                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, storeMessages: storeMessages, channelPts: box.channelPts, previous: box.previous, sentAt: box.sentAt)
+                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, mediaBox: postbox.mediaBox, storeMessages: storeMessages, channelPts: box.channelPts, previous: box.previous, sentAt: box.sentAt)
                 // The found posts the page left out, from the confirmation's copies (I-2: a post edited in the gap is
                 // written as the server has it before it is stamped).
                 let foundOutside = box.foundMessages.filter { message in
@@ -1699,7 +1696,7 @@ extension AccountStateManager.Impl {
                     }
                     return false
                 }
-                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, storeMessages: foundOutside, channelPts: nil, previous: box.previous, sentAt: box.sentAt)
+                let _ = syncCoreHistoryValidationStoreAnswer(transaction: transaction, mediaBox: postbox.mediaBox, storeMessages: foundOutside, channelPts: nil, previous: box.previous, sentAt: box.sentAt)
                 stamped = Array(box.found.subtracting(box.answerIds))
             } else {
                 stamped = Array(box.previous.keys)
@@ -1711,7 +1708,12 @@ extension AccountStateManager.Impl {
             }
             for id in box.absent where !box.answerIds.contains(id) && transaction.messageExists(id: id) {
                 // The server no longer has it, whatever the view's tag (I-1: untagging it kept a ghost, stamped).
-                _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
+                // MARK: Regram — Anti-revoke. Keep revoked messages during LeanSyncCore history revalidation.
+                if !rgShouldRetainRevokedMessage(transaction: transaction, id: id) {
+                    _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [id])
+                } else {
+                    rgMarkMessageRevoked(transaction: transaction, id: id, reason: .unavailable)
+                }
                 Logger.shared.log("HistoryValidation", "deleting message \(id) in \(id.peerId)")
             }
             if let tag = box.validation.tag {

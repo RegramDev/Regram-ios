@@ -16,6 +16,7 @@ import TelegramUIPreferences
 import TextLoadingEffect
 import TextSelectionNode
 import StreamingTextReveal
+import RGSimpleSettings // MARK: Regram
 import ShimmeringLinkNode
 import WalletContext
 
@@ -233,7 +234,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
     // compares the revealed prefix's height at this cursor vs the new cursor to decide when
     // to request a full bubble re-layout (so the bubble grows with the reveal).
     private var lastAppliedRevealedCount: Int = 0
-    private var displayContentsUnderSpoilers: Bool = false
+    private var displayContentsUnderSpoilers: Bool = RGSimpleSettings.shared.automaticallyRevealSpoilers // MARK: Regram
     private var relativeDateTimer: (timer: SwiftSignalKit.Timer, period: Int32)?
 
     // "Show more" affordance for partial rich messages (instantPage.isComplete == false).
@@ -1640,7 +1641,8 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                                 size: pageLayout.contentSize
                             )
                             self.updatePageViewVisibilityRect()
-                            if self.displayContentsUnderSpoilers {
+                            if self.displayContentsUnderSpoilers || RGSimpleSettings.shared.automaticallyRevealSpoilers {
+                                self.displayContentsUnderSpoilers = true
                                 pageView.setDisplayContentsUnderSpoilers(true, atLocation: nil, animated: false)
                             }
                             let showTextAsPlaceholder = item.associatedData.showTextAsPlaceholder
@@ -2113,7 +2115,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
         }
 
         let entityHit = self.entityForTapLocation(point)
-        if case .tap = gesture, !self.displayContentsUnderSpoilers, let entityHit, entityHit.attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)] != nil {
+        if case .tap = gesture, !self.displayContentsUnderSpoilers, !RGSimpleSettings.shared.automaticallyRevealSpoilers, let entityHit, entityHit.attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)] != nil {
             return ChatMessageBubbleContentTapAction(content: .custom({ [weak self] in
                 self?.revealSpoilers(atContentPoint: point)
             }))

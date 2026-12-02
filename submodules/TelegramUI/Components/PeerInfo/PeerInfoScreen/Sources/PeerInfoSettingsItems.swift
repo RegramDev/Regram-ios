@@ -55,25 +55,33 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     
     var setStatusTitle: String = ""
     let displaySetStatus: Bool
+    let displayProfileColor: Bool
     var hasEmojiStatus = false
-    // MARK: Regram — local Premium cannot grant server-side emoji status or profile colors.
-    if case let .user(peer) = data.peer, peer.flags.contains(.isPremium) && !RGSimpleSettings.shared.localPremium {
-        if peer.emojiStatus != nil {
-            hasEmojiStatus = true
-            setStatusTitle = presentationData.strings.PeerInfo_ChangeEmojiStatus
+    // MARK: Regram — expose emoji status for real or local Premium, and profile color for real Premium or Local Gifts.
+    if case let .user(peer) = data.peer {
+        if peer.isPremium {
+            if peer.emojiStatus != nil {
+                hasEmojiStatus = true
+                setStatusTitle = presentationData.strings.PeerInfo_ChangeEmojiStatus
+            } else {
+                setStatusTitle = presentationData.strings.PeerInfo_SetEmojiStatus
+            }
+            displaySetStatus = true
         } else {
-            setStatusTitle = presentationData.strings.PeerInfo_SetEmojiStatus
+            displaySetStatus = false
         }
-        displaySetStatus = true
+        displayProfileColor = peer.flags.contains(.isPremium) || rgLocalGiftsEnabled(context: context)
     } else {
         displaySetStatus = false
+        displayProfileColor = false
     }
     
     if displaySetStatus {
         items[.edit]!.append(PeerInfoScreenActionItem(id: 0, text: setStatusTitle, icon: UIImage(bundleImageName: hasEmojiStatus ? "Settings/EditEmojiStatus" : "Settings/SetEmojiStatus"), action: {
             interaction.openSettings(.emojiStatus)
         }))
-        
+    }
+    if displayProfileColor {
         items[.edit]!.append(PeerInfoScreenActionItem(id: 1, text: presentationData.strings.PeerInfo_ChangeProfileColor, icon: UIImage(bundleImageName: "Premium/BoostPerk/CoverColor"), action: {
             interaction.openSettings(.profileColor)
         }))

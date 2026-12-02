@@ -2,6 +2,7 @@ import Foundation
 
 import RGAPIToken
 import RGAPI
+import RGConfig
 import RGLogging
 
 import AccountContext
@@ -9,7 +10,20 @@ import AccountContext
 import RGSimpleSettings
 import TelegramCore
 
+private func isRGBackendConfigured() -> Bool {
+    guard !RG_CONFIG.botUsername.isEmpty,
+          let baseURL = URL(string: RG_CONFIG.apiUrl),
+          baseURL.host != nil,
+          baseURL.scheme == "https" || baseURL.scheme == "http" else {
+        return false
+    }
+    return true
+}
+
 public func updateRGWebSettingsInteractivelly(context: AccountContext) {
+    guard isRGBackendConfigured() else {
+        return
+    }
     let _ = getRGApiToken(context: context).startStandalone(next: { token in
         let _ = getRGSettings(token: token).startStandalone(next: { webSettings in
             RGLogger.shared.log("RGAPI", "New RGWebSettings for id \(context.account.peerId.id._internalGetInt64Value()): \(webSettings) ")
@@ -36,6 +50,9 @@ public func updateRGWebSettingsInteractivelly(context: AccountContext) {
 
 
 public func postRGWebSettingsInteractivelly(context: AccountContext, data: [String: Any]) {
+    guard isRGBackendConfigured() else {
+        return
+    }
     let _ = getRGApiToken(context: context).startStandalone(next: { token in
         let _ = postRGSettings(token: token, data: data).startStandalone(error: { e in
             if case let .generic(errorMessage) = e, let errorMessage = errorMessage {

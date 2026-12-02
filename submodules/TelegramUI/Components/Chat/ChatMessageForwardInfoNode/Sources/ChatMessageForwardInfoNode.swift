@@ -624,7 +624,7 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                     let badgesLayout = ChatMessageForwardInfoBadges.layout(
                         content: badges,
                         nameFrame: CGRect(origin: CGPoint(x: leftOffset + authorAvatarInset, y: titleLayout.size.height + titleAuthorSpacing), size: nameLayout.size),
-                        viaWidth: viaBotLayoutAndApply?.0.size.width ?? 0.0
+                        viaWidth: (forwardDateLayoutAndApply?.0.size.width ?? 0.0) + (viaBotLayoutAndApply?.0.size.width ?? 0.0) // MARK: Regram
                     )
                     nameFrame = badgesLayout.name
                     verificationIconFrame = badgesLayout.verificationIcon
@@ -733,7 +733,8 @@ public class ChatMessageForwardInfoNode: ASDisplayNode {
                 // The scam and fake labels and the verified check share a place after the name; a source is never both.
                 var credibilityIconImageAndFrame: (UIImage, CGRect)?
                 if let credibilityIconImage = currentCredibilityIconImage {
-                    credibilityIconImageAndFrame = (credibilityIconImage, CGRect(origin: CGPoint(x: max(nameFrame.maxX, viaBotFrame.maxX) + 4.0, y: 17.0), size: credibilityIconImage.size))
+                    // MARK: Regram — place SCAM/FAKE badge after optional forwarded date as well.
+                    credibilityIconImageAndFrame = (credibilityIconImage, CGRect(origin: CGPoint(x: max(forwardDateFrame.maxX, viaBotFrame.maxX) + 4.0, y: 17.0), size: credibilityIconImage.size))
                 } else if let verifiedIconImage, let verifiedIconFrame {
                     credibilityIconImageAndFrame = (verifiedIconImage, verifiedIconFrame)
                 }

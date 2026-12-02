@@ -237,6 +237,39 @@ public func rgContentFiltersDidChange() -> Signal<Void, NoError> {
     }
 }
 
+// MARK: Regram — emits only on actual rule/settings/correction changes, ignoring per-message ad
+// inference notifications so chat-list pipelines are not torn down while browsing chats.
+public func rgContentFilterSettingsDidChange() -> Signal<Void, NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: nil, using: { notification in
+            if notification.userInfo?[RGAdFilterSession.adInferenceOnlyUserInfoKey] as? Bool == true {
+                return
+            }
+            subscriber.putNext(Void())
+        })
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+}
+
+// MARK: Regram — emits on real settings/rule changes plus ad-inference results impacting `scope`.
+public func rgContentFiltersDidChange(forAdScope scope: RGAdFilterSession.Scope) -> Signal<Void, NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: nil, using: { notification in
+            if notification.userInfo?[RGAdFilterSession.adInferenceOnlyUserInfoKey] as? Bool == true,
+               let scopes = notification.userInfo?[RGAdFilterSession.adScopeUserInfoKey] as? Set<RGAdFilterSession.Scope>,
+               !scopes.contains(scope) {
+                return
+            }
+            subscriber.putNext(Void())
+        })
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+}
+
 /// Computes the verdicts for `candidates` on `queue`, so that a following main-thread pass over the
 /// same messages (`chatHistoryEntriesForView`) only reads the cache.
 ///

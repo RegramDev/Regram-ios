@@ -1585,7 +1585,12 @@ final class RustNetworkSession: NetworkEngineSession, RustEngineEventHandler {
                 self.applyPaused()
             }
             self.reportConnectionState()
-        } else if previous.langPackCode != apiEnvironment.langPackCode {
+        } else if previous.langPackCode != apiEnvironment.langPackCode
+            || previous.rgUseSystemDNS != apiEnvironment.rgUseSystemDNS
+            || previous.rgDoHEndpoint != apiEnvironment.rgDoHEndpoint
+            || previous.rgIPVersionPreference != apiEnvironment.rgIPVersionPreference
+            || previous.rgDisableBackupAddressDiscovery != apiEnvironment.rgDisableBackupAddressDiscovery { // MARK: Regram
+            self.refreshSchemes()
             self.resetConnection()
         }
     }

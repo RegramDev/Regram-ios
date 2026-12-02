@@ -574,6 +574,10 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
                 }
             }
             
+            // MARK: Regram — keep "All Chats" tab in the peer selection / forward picker even when hidden in the main chat list.
+            if !filterItems.isEmpty && !filterItems.contains(where: { $0.id == .all }) {
+                filterItems.insert(.all(unreadCount: 0), at: 0)
+            }
             let resolvedItems = filterItems
         
             var wasEmpty = false
@@ -590,7 +594,8 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
                 if let tabContainerData = strongSelf.tabContainerData {
                     var found = false
                     if let index = tabContainerData.0.firstIndex(where: { $0.id == selectedEntryId }) {
-                        for i in (0 ..< index - 1).reversed() {
+                        // MARK: Regram — prevent crash (0 ..< -1) when index == 0.
+                        for i in (0 ..< index).reversed() {
                             if resolvedItems.contains(where: { $0.id == tabContainerData.0[i].id }) {
                                 selectedEntryId = tabContainerData.0[i].id
                                 found = true

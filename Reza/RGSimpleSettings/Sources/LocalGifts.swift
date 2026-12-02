@@ -101,6 +101,7 @@ public final class RGLocalGiftsStore {
     private let notifications: NotificationCenter
     private let lock = NSRecursiveLock()
     private var cached: [String: RGLocalGiftsState] = [:]
+    private var cachedRawData: [String: Data] = [:]
     private var missingAccounts: Set<String> = []
     private var internalWriteCount = 0
     private var defaultsObserver: NSObjectProtocol?
@@ -111,11 +112,19 @@ public final class RGLocalGiftsStore {
         self.defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { [weak self] _ in
             guard let self else { return }
             self.lock.lock()
-            if self.internalWriteCount == 0 {
-                self.cached.removeAll(keepingCapacity: true)
-                self.missingAccounts.removeAll(keepingCapacity: true)
+            defer { self.lock.unlock() }
+            guard self.internalWriteCount == 0 else { return }
+            for (account, previousData) in self.cachedRawData {
+                if self.defaults.data(forKey: self.key(account)) != previousData {
+                    self.cached.removeValue(forKey: account)
+                    self.cachedRawData.removeValue(forKey: account)
+                }
             }
-            self.lock.unlock()
+            for account in Array(self.missingAccounts) {
+                if self.defaults.data(forKey: self.key(account)) != nil {
+                    self.missingAccounts.remove(account)
+                }
+            }
         }
     }
 
@@ -147,6 +156,7 @@ public final class RGLocalGiftsStore {
             throw RGLocalGiftsError.storage
         }
         cached[account] = state
+        cachedRawData[account] = data
         return state
     }
 
@@ -169,6 +179,7 @@ public final class RGLocalGiftsStore {
             internalWriteCount -= 1
             missingAccounts.remove(account)
             cached[account] = state
+            cachedRawData[account] = encoded
             result = .success(state)
         } catch let error as RGLocalGiftsError { result = .failure(error) }
         catch { result = .failure(.storage) }

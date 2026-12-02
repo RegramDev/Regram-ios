@@ -24,6 +24,8 @@ public enum ProfileAction: Equatable {
     case changeWallpaper
     case startSecretChat
     case shareContact
+    case rgCommonGroupMessages // MARK: Regram
+    case rgAddToFolder // MARK: Regram
     case sendGift
     case sendMoney
     case translateChat

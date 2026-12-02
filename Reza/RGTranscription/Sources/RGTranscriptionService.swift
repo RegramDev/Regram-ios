@@ -115,6 +115,7 @@ public final class RGTranscriptionService {
                   let file = message.media.first(where: { ($0 as? TelegramMediaFile).map { $0.isVoice || $0.isInstantVideo } ?? false }) as? TelegramMediaFile else {
                 return .fail(.invalidAudio)
             }
+            let peerProtectionCheck: Signal<Bool, RGTranscriptionError>
             if external {
                 let raw = message._asMessage()
                 if raw.containsSecretMedia || raw.flags.contains(.CopyProtected) || raw.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) {
@@ -128,63 +129,78 @@ public final class RGTranscriptionService {
                         return .fail(.invalidAudio)
                     }
                 }
+                peerProtectionCheck = context.account.postbox.transaction { transaction -> Bool in
+                    if let cachedUserData = transaction.getPeerCachedData(peerId: raw.id.peerId) as? CachedUserData,
+                       cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+                        return true
+                    }
+                    return false
+                } |> castError(RGTranscriptionError.self)
+            } else {
+                peerProtectionCheck = .single(false)
             }
-            if !force, let attribute = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !attribute.isPending, !attribute.text.isEmpty {
-                return .single(())
-            }
-            if !external && !local {
-                // Telegram remains authoritative for Premium, boost and trial eligibility.
-                return context.engine.messages.transcribeAudio(messageId: messageId)
+            return peerProtectionCheck
+            |> mapToSignal { isPrivateCopyProtected -> Signal<Void, RGTranscriptionError> in
+                if isPrivateCopyProtected {
+                    return .fail(.invalidAudio)
+                }
+                if !force, let attribute = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !attribute.isPending, !attribute.text.isEmpty {
+                    return .single(())
+                }
+                if !external && !local {
+                    // Telegram remains authoritative for Premium, boost and trial eligibility.
+                    return context.engine.messages.transcribeAudio(messageId: messageId)
+                    |> castError(RGTranscriptionError.self)
+                    |> mapToSignal { result -> Signal<Void, RGTranscriptionError> in
+                        switch result {
+                        case .success: return .single(())
+                        case .error: return .fail(.configuration(context.sharedContext.currentPresentationData.with { $0 }.strings.Message_AudioTranscription_ErrorEmpty))
+                        }
+                    }
+                }
+                let begin = external
+                    ? context.engine.messages.beginExternalAudioTranscription(messageId: messageId, requestId: job.requestId)
+                    : context.engine.messages.beginLocalAudioTranscription(messageId: messageId, requestId: job.requestId)
+                return begin
                 |> castError(RGTranscriptionError.self)
-                |> mapToSignal { result -> Signal<Void, RGTranscriptionError> in
-                    switch result {
-                    case .success: return .single(())
-                    case .error: return .fail(.configuration(context.sharedContext.currentPresentationData.with { $0 }.strings.Message_AudioTranscription_ErrorEmpty))
+                |> mapToSignal { started -> Signal<String, RGTranscriptionError> in
+                    guard started else { return .fail(.cancelled) }
+                    return self.download(context: context, message: message, file: file)
+                }
+                |> mapToSignal { path in rgPrepareTranscriptionAudio(path: path) }
+                |> mapToSignal { audio -> Signal<String, RGTranscriptionError> in
+                    let recognition: Signal<String, RGTranscriptionError>
+                    if let configuration {
+                        recognition = RGOpenAITranscriptionProvider.transcribe(configuration: configuration, audioURL: audio.url)
+                    } else {
+                        recognition = transcribeAudio(path: audio.url.path, appLocale: context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode)
+                        |> castError(RGTranscriptionError.self)
+                        |> mapToSignal { result -> Signal<String, RGTranscriptionError> in
+                            guard let result else { return .fail(.noSpeech) }
+                            guard result.isFinal else { return .complete() }
+                            guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .fail(.noSpeech) }
+                            return .single(result.text)
+                        }
+                        |> take(1)
+                    }
+                    return Signal { subscriber in
+                        let disposable = recognition.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
+                        return ActionDisposable {
+                            disposable.dispose()
+                            withExtendedLifetime(audio) {}
+                        }
                     }
                 }
-            }
-            let begin = external
-                ? context.engine.messages.beginExternalAudioTranscription(messageId: messageId, requestId: job.requestId)
-                : context.engine.messages.beginLocalAudioTranscription(messageId: messageId, requestId: job.requestId)
-            return begin
-            |> castError(RGTranscriptionError.self)
-            |> mapToSignal { started -> Signal<String, RGTranscriptionError> in
-                guard started else { return .fail(.cancelled) }
-                return self.download(context: context, message: message, file: file)
-            }
-            |> mapToSignal { path in rgPrepareTranscriptionAudio(path: path) }
-            |> mapToSignal { audio -> Signal<String, RGTranscriptionError> in
-                let recognition: Signal<String, RGTranscriptionError>
-                if let configuration {
-                    recognition = RGOpenAITranscriptionProvider.transcribe(configuration: configuration, audioURL: audio.url)
-                } else {
-                    recognition = transcribeAudio(path: audio.url.path, appLocale: context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode)
-                    |> castError(RGTranscriptionError.self)
-                    |> mapToSignal { result -> Signal<String, RGTranscriptionError> in
-                        guard let result else { return .fail(.noSpeech) }
-                        guard result.isFinal else { return .complete() }
-                        guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .fail(.noSpeech) }
-                        return .single(result.text)
+                |> mapToSignal { text -> Signal<Void, RGTranscriptionError> in
+                    if external {
+                        return context.engine.messages.storeExternalAudioTranscription(messageId: messageId, requestId: job.requestId, text: text, error: nil)
+                        |> castError(RGTranscriptionError.self)
+                        |> mapToSignal { stored in stored ? .single(()) : .fail(.cancelled) }
+                    } else {
+                        return context.engine.messages.storeLocalAudioTranscription(messageId: messageId, requestId: job.requestId, text: text, isFinal: true, error: nil)
+                        |> castError(RGTranscriptionError.self)
+                        |> mapToSignal { stored in stored ? .single(()) : .fail(.cancelled) }
                     }
-                    |> take(1)
-                }
-                return Signal { subscriber in
-                    let disposable = recognition.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
-                    return ActionDisposable {
-                        disposable.dispose()
-                        withExtendedLifetime(audio) {}
-                    }
-                }
-            }
-            |> mapToSignal { text -> Signal<Void, RGTranscriptionError> in
-                if external {
-                    return context.engine.messages.storeExternalAudioTranscription(messageId: messageId, requestId: job.requestId, text: text, error: nil)
-                    |> castError(RGTranscriptionError.self)
-                    |> mapToSignal { stored in stored ? .single(()) : .fail(.cancelled) }
-                } else {
-                    return context.engine.messages.storeLocalAudioTranscription(messageId: messageId, requestId: job.requestId, text: text, isFinal: true, error: nil)
-                    |> castError(RGTranscriptionError.self)
-                    |> mapToSignal { stored in stored ? .single(()) : .fail(.cancelled) }
                 }
             }
         }

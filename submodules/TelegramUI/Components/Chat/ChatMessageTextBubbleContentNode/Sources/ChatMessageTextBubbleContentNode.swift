@@ -940,6 +940,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     
                     return (boundingSize, { [weak self] animation, synchronousLoads, itemApply in
                         if let strongSelf = self {
+                            // MARK: Regram — detect in-place text edits/trims on an already-rendered bubble so we
+                            // draw synchronously without a 1-frame async blank/stretch flicker.
+                            let rgTextUpdatedInPlace = strongSelf.item != nil && strongSelf.textNode.textNode.isNodeLoaded && strongSelf.textNode.textNode.cachedLayout != nil && strongSelf.textNode.textNode.cachedLayout !== textLayout && !(hasDraft || hadDraft)
                             strongSelf.item = item
                             strongSelf.rgFeaturePanguSourceText = rgFeaturePanguSourceText
                             strongSelf.rgFeaturePanguInsertedUtf16Offsets = rgFeaturePanguInsertedUtf16Offsets
@@ -1013,7 +1016,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                 cache: item.controllerInteraction.presentationContext.animationCache,
                                 renderer: item.controllerInteraction.presentationContext.animationRenderer,
                                 placeholderColor: messageTheme.mediaPlaceholderColor,
-                                attemptSynchronous: synchronousLoads,
+                                attemptSynchronous: synchronousLoads || rgTextUpdatedInPlace,
                                 textColor: messageTheme.primaryTextColor,
                                 spoilerEffectColor: messageTheme.secondaryTextColor,
                                 applyArguments: InteractiveTextNode.ApplyArguments(
@@ -1025,7 +1028,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                     // A streamed reply grows with every draft, and the reveal brings each new glyph in
                                     // itself: a cross-fade from the old text would put two copies of the same text at
                                     // partial opacity on screen, so the whole message dims once per update.
-                                    crossfadeContents: (hasDraft || hadDraft || strongSelf.textRevealController != nil) ? nil : { [weak strongSelf] sourceView in
+                                    crossfadeContents: (hasDraft || hadDraft || strongSelf.textRevealController != nil || (rgTextUpdatedInPlace && !animation.isAnimated)) ? nil : { [weak strongSelf] sourceView in
                                         guard let strongSelf else {
                                             return
                                         }
@@ -1044,6 +1047,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                             ))
                             animation.animator.updatePosition(layer: strongSelf.textNode.textNode.layer, position: realTextFrame.center, completion: nil)
                             animation.animator.updateBounds(layer: strongSelf.textNode.textNode.layer, bounds: CGRect(origin: CGPoint(), size: realTextFrame.size), completion: nil)
+                            if rgTextUpdatedInPlace { // MARK: Regram
+                                strongSelf.textNode.textNode.recursivelyEnsureDisplaySynchronously(true)
+                            }
                             
                             
                             switch strongSelf.visibility {

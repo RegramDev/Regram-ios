@@ -21,6 +21,7 @@ import PremiumUI
 import PeerInfoStoryGridScreen
 import TelegramUIPreferences
 import TelegramStringFormatting
+import RGSimpleSettings // MARK: Regram
 
 // Stories (reference 6.2), copied from `ChatListControllerImpl`: the strip's actions (CLC:3053-3396), the camera
 // (`openStoryCamera` CLC:2845-2997, `displayContinueLiveStream`, `storyCameraTransitionOut`), opening stories
@@ -700,7 +701,9 @@ extension ChatListV2Screen {
         }
         let ordered = EngineStorySubscriptions(accountItem: raw.accountItem, items: items, hasMoreToken: raw.hasMoreToken)
         self.shared.fixedStoryOrder = items.map(\.peer.id)
-        if shouldDisplayStoriesInChatListHeader(storySubscriptions: raw, isHidden: isArchive) {
+        // MARK: Regram — honor hideStories and hideTopStories in ChatList v2 header strip.
+        let rgHideStories = RGSimpleSettings.shared.hideStories || RGSimpleSettings.shared.hideTopStories
+        if !rgHideStories && shouldDisplayStoriesInChatListHeader(storySubscriptions: raw, isHidden: isArchive) {
             self.shared.storySubscriptions = ordered
             self.shared.storiesShown = true
         } else {
@@ -760,7 +763,8 @@ extension ChatListV2Screen {
     }
 
     var isStoryPostingAvailable: Bool {
-        guard !self.context.isFrozen else {
+        // MARK: Regram — honor hideStories / hideTopStories in ChatList v2.
+        guard !self.context.isFrozen, !RGSimpleSettings.shared.hideStories, !RGSimpleSettings.shared.hideTopStories else {
             return false
         }
         switch self.storyPostingAvailability {

@@ -95,8 +95,8 @@ extension SettingsScreen {
                 topStatusTitle: topStatusTitle
             ),
             currentSelection: currentSelectedFileId,
-            destinationItemView: { [weak sourceView] in
-                return sourceView
+            destinationItemView: { [weak self, weak sourceView] in // MARK: Regram — resolve the active badge view after switching between statusMark and Premium star.
+                return self?.pageView?.core.headerView.badgeView ?? sourceView
             }
         )
         controller.pushController = { [weak self] c in

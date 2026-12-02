@@ -65,6 +65,39 @@ private enum RGLocalEmojiStatusEntry {
 /// Decoded mirror of the stored JSON, so reading the status does not parse on every access.
 private let rgLocalEmojiStatusCache = Atomic<[PeerId: RGLocalEmojiStatusEntry]>(value: [:])
 
+// MARK: Regram — reactive signal so ChatList, Profile/Settings, and AccountContext refresh immediately when local Premium or its emoji status changes.
+public func rgLocalPremiumStateSignal() -> Signal<Int, NoError> {
+    return Signal { subscriber in
+        let revision = Atomic<Int>(value: 0)
+        subscriber.putNext(0)
+        let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.localPremiumDidChange, object: nil, queue: nil) { _ in
+            let _ = rgLocalEmojiStatusCache.modify { _ in [:] }
+            let next = revision.modify { $0 + 1 }
+            subscriber.putNext(next)
+        }
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+}
+
+// MARK: Regram — hook for RGLocalGifts to keep saved local appearance emojiStatus synced without introducing a module dependency cycle.
+private let rgEmojiStatusSyncHandlerLock = NSLock()
+private var rgEmojiStatusSyncHandler: ((String, PeerEmojiStatus?) -> Void)?
+
+public func rgSetEmojiStatusSyncHandler(_ handler: @escaping (String, PeerEmojiStatus?) -> Void) {
+    rgEmojiStatusSyncHandlerLock.lock()
+    rgEmojiStatusSyncHandler = handler
+    rgEmojiStatusSyncHandlerLock.unlock()
+}
+
+public func rgNotifyAccountEmojiStatusUpdated(accountKey: String, status: PeerEmojiStatus?) {
+    rgEmojiStatusSyncHandlerLock.lock()
+    let handler = rgEmojiStatusSyncHandler
+    rgEmojiStatusSyncHandlerLock.unlock()
+    handler?(accountKey, status)
+}
+
 private func rgLocalEmojiStatusKey(_ peerId: PeerId) -> String {
     return "\(peerId.toInt64())"
 }
@@ -93,6 +126,7 @@ public func rgStoreLocalPremiumEmojiStatus(peerId: PeerId, status: PeerEmojiStat
         RGSimpleSettings.shared.localPremiumEmojiStatus.removeValue(forKey: key)
         rgSetCachedLocalEmojiStatus(peerId: peerId, entry: .absent)
     }
+    NotificationCenter.default.post(name: RGSimpleSettings.localPremiumDidChange, object: nil)
 }
 
 /// The status kept for `peerId`, or nil when there is none, it has expired, or the switch is off.

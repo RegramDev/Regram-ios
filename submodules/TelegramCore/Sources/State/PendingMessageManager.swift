@@ -1556,7 +1556,9 @@ public final class PendingMessageManager {
                         if let strongSelf = self {
                             let errorText: String = error.errorDescription
                             
-                            if errorText.hasPrefix("FILEREF_INVALID") || errorText.hasPrefix("FILE_REFERENCE_") {
+                            // MARK: Regram — retry non-forward media albums via re-upload when an input media reference is rejected (e.g. copy-repeat of protected/expired photos).
+                            let rgShouldForceReupload = !isForward && (errorText == "CHAT_FORWARDS_RESTRICTED" || errorText == "MEDIA_INVALID" || errorText == "PHOTO_INVALID" || errorText == "PHOTO_SAVE_FILE_INVALID" || errorText == "DOCUMENT_INVALID")
+                            if errorText.hasPrefix("FILEREF_INVALID") || errorText.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
                                 var selectiveIndices: [Int]?
                                 if errorText.hasPrefix("FILE_REFERENCE_") && errorText.hasSuffix("_EXPIRED") {
                                     if let value = Int(errorText[errorText.index(errorText.startIndex, offsetBy: "FILE_REFERENCE_".count)..<errorText.index(errorText.endIndex, offsetBy: -"_EXPIRED".count)]) {
@@ -1592,20 +1594,24 @@ public final class PendingMessageManager {
                                         return .complete()
                                     }
                                 } else {
-                                    var allFoundAndValid = true
+                                    var canRetry = rgShouldForceReupload ? false : true
                                     for (message, _) in messages {
                                         if let context = strongSelf.messageContexts[message.id] {
-                                            if context.forcedReuploadOnce {
-                                                allFoundAndValid = false
+                                            if rgShouldForceReupload {
+                                                if !context.forcedReuploadOnce {
+                                                    canRetry = true
+                                                }
+                                            } else if context.forcedReuploadOnce {
+                                                canRetry = false
                                                 break
                                             }
                                         } else {
-                                            allFoundAndValid = false
+                                            canRetry = false
                                             break
                                         }
                                     }
                                     
-                                    if allFoundAndValid {
+                                    if canRetry {
                                         for (message, _) in messages {
                                             if let context = strongSelf.messageContexts[message.id] {
                                                 context.forcedReuploadOnce = true
@@ -2161,7 +2167,15 @@ public final class PendingMessageManager {
                         guard let strongSelf = self, let context = strongSelf.messageContexts[messageId] else {
                             return
                         }
-                        if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_") {
+                        // MARK: Regram — retry media send via re-upload when an input media reference is rejected (e.g. copy-repeat of protected/expired photos).
+                        let rgIsMediaSend: Bool
+                        if case .media = content.content {
+                            rgIsMediaSend = true
+                        } else {
+                            rgIsMediaSend = false
+                        }
+                        let rgShouldForceReupload = rgIsMediaSend && (error.errorDescription == "CHAT_FORWARDS_RESTRICTED" || error.errorDescription == "MEDIA_INVALID" || error.errorDescription == "PHOTO_INVALID" || error.errorDescription == "PHOTO_SAVE_FILE_INVALID" || error.errorDescription == "DOCUMENT_INVALID")
+                        if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
                             if !context.forcedReuploadOnce {
                                 context.forcedReuploadOnce = true
                                 strongSelf.beginSendingMessages([messageId])

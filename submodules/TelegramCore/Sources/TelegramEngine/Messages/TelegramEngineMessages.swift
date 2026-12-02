@@ -1100,9 +1100,10 @@ public extension TelegramEngine {
             }
             return self.account.postbox.transaction { transaction -> Void in
                 transaction.updateMessage(messageId, update: { currentMessage in
-                    // MARK: Regram — An Apple task must not overwrite an external transcription.
+                    // MARK: Regram — Do not overwrite an in-flight Apple/external transcription,
+                    // while allowing local tinyasr to replace completed results after switching back to Default.
                     let previous = currentMessage.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute
-                    if let previous, previous.source == .external || (previous.source == .local && previous.requestId != nil) {
+                    if let previous, previous.isPending, previous.source == .external || (previous.source == .local && previous.requestId != nil) {
                         return .skip
                     }
                     let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
@@ -2416,7 +2417,8 @@ public extension TelegramEngine {
                 case let .plain(value, entities):
                     plainTextAndEntities = (value, entities)
                 case let .rich(instantPage) where external:
-                    plainTextAndEntities = (instantPage.plainText, [])
+                    // MARK: Regram — preserve headings, lists, tables, details, and captions for external translation.
+                    plainTextAndEntities = (instantPage.rgTextContent(), [])
                 default:
                     plainTextAndEntities = nil
                 }

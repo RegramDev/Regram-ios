@@ -56,6 +56,8 @@ swift_library(
     ],
     deps = [
         "//Reza/RGLocalGifts", # MARK: Regram
+        "//Reza/RGCommonGroupMessagesUI:RGCommonGroupMessagesUI", # MARK: Regram
+        "//Reza/RGJoinedChatFolderPicker:RGJoinedChatFolderPicker", # MARK: Regram
         "//Reza/RGFeatureSignals:RGFeatureSignals", # MARK: Regram
         "//Reza/RGSettingsUI:RGSettingsUI", # MARK: Regram
         "//Reza/RGStrings:RGStrings", # MARK: Regram

@@ -84,6 +84,7 @@ extension ProfileSnapshot {
                 title = "_"
             }
         }
+        let groupDisplayTitle = title
         // A forum topic (slice 5d, M §7): the topic's title (filler stripped; a blank one falls back to the group's
         // "@username", else "_", as today's), the group's title as the subtitle pill, the topic's icon and link.
         var topic: ProfileTopic?
@@ -94,7 +95,7 @@ extension ProfileSnapshot {
                 topicTitle = channel.addressName.map { "@\($0)" } ?? "_"
             }
             title = topicTitle
-            statusText = peer.debugDisplayTitle
+            statusText = groupDisplayTitle // MARK: Regram — preserve local group remark in topic subtitle.
             let icon: ProfileTopicIcon
             if thread.threadId == 1 {
                 icon = .general

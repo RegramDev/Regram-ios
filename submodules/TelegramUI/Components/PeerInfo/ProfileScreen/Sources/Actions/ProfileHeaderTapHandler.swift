@@ -12,6 +12,10 @@ import PeerWalletScreen
 import WalletSendScreen
 import WalletContext // MARK: Regram
 import UndoUI // MARK: Regram
+import RGLocalGifts // MARK: Regram
+import RGSimpleSettings // MARK: Regram
+import RGCommonGroupMessagesUI // MARK: Regram
+import RGJoinedChatFolderPicker // MARK: Regram
 
 /// The header's taps (report I §6): the level badge's sheet, the name badge's Premium intro (an emoji status's with its
 /// pack) and a collectible status's gift. Ported from today's header actions, `displayPremiumIntro` and
@@ -45,6 +49,17 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
             self.openPremiumIntro(emojiStatusFileId: emojiStatusFileId, overPhoto: overPhoto, sourceView: sourceView)
         case let .openUniqueGift(slug):
             self.openUniqueGift(slug: slug)
+        case .rgCommonGroupMessages: // MARK: Regram
+            if let peer = self.environment.data?.peer, peer.id.namespace == Namespaces.Peer.CloudUser, peer.id != self.environment.context.account.peerId,
+               let page = rgCommonGroupMessagesController(context: self.environment.context, author: peer) {
+                self.environment.push(page)
+            }
+        case .rgAddToFolder: // MARK: Regram
+            if let chatPeer = self.environment.data?.peer {
+                rgPresentChatFolderPicker(context: self.environment.context, peerId: chatPeer.id, present: { [weak environment = self.environment] controller in
+                    environment?.viewController?.present(controller, in: .window(.root))
+                })
+            }
         default:
             return false
         }
@@ -188,7 +203,7 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
         }
         if let profileGifts = environment.data?.profileGiftsContext, let state = profileGifts.currentState {
             for gift in state.gifts {
-                guard case let .unique(uniqueGift) = gift.gift, uniqueGift.slug == slug else {
+                guard case let .unique(uniqueGift) = gift.gift, !slug.isEmpty, uniqueGift.slug == slug else {
                     continue
                 }
                 let giftController = GiftViewScreen(
@@ -226,6 +241,34 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
                 environment.push(giftController)
                 return
             }
+        }
+        // MARK: Regram — open local collectible gifts directly instead of navigating to a broken https://t.me/nft/ URL.
+        if slug.isEmpty {
+            if peerId == context.account.peerId, rgLocalGiftsEnabled(context: context),
+               case let .starGift(giftId, _, _, _, _, _, _, _, _) = (environment.data?.savedMessagesPeer ?? environment.data?.peer)?.emojiStatus?.content {
+                let state = RGLocalGiftsStore.shared.state(account: rgLocalGiftsAccount(context))
+                for purchase in state.purchases {
+                    if let gift = rgLocalGift(context: context, purchase: purchase), case let .unique(uniqueGift) = gift, uniqueGift.id == giftId {
+                        let profileGift = rgLocalProfileGift(gift: gift, purchase: purchase)
+                        let giftController = GiftViewScreen(
+                            context: context,
+                            subject: .profileGift(peerId, profileGift),
+                            profileGiftsContext: environment.data?.profileGiftsContext,
+                            shareStory: { [weak environment] uniqueGift in
+                                guard let environment, let controller = environment.viewController else {
+                                    return
+                                }
+                                Queue.mainQueue().after(0.15) {
+                                    controller.push(context.sharedContext.makeStorySharingScreen(context: context, subject: .gift(uniqueGift), parentController: controller))
+                                }
+                            }
+                        )
+                        environment.push(giftController)
+                        return
+                    }
+                }
+            }
+            return
         }
         context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: "https://t.me/nft/\(slug)", forceExternal: false, presentationData: environment.presentationData, navigationController: environment.navigationController, dismissInput: { [weak environment] in
             environment?.viewController?.view.endEditing(true)

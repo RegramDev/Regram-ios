@@ -297,6 +297,9 @@ final class TextProcessingTranslateContentComponent: Component {
                             component.externalState.isProcessing = false
                             if let instantPage {
                                 component.externalState.result = (result.language, .rich(instantPage: instantPage), [])
+                            } else if component.externalState.result?.text == nil {
+                                // MARK: Regram — exit shimmer on nil rich translation result.
+                                component.externalState.result = (result.language, .plain(text: component.strings.Login_UnknownError, entities: []), [])
                             }
                             if !self.isUpdating {
                                 self.state?.updated(transition: .spring(duration: 0.4))
@@ -306,6 +309,10 @@ final class TextProcessingTranslateContentComponent: Component {
                                 return
                             }
                             component.externalState.isProcessing = false
+                            if component.externalState.result?.text == nil {
+                                // MARK: Regram — exit shimmer on rich translation error.
+                                component.externalState.result = (result.language, .plain(text: component.strings.Login_UnknownError, entities: []), [])
+                            }
                             if !self.isUpdating {
                                 self.state?.updated(transition: .spring(duration: 0.4))
                             }

@@ -298,11 +298,11 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
                         messageIdsSet.insert(messageId)
                         messageDictToTranslate[messageId] = message.text
                     }
-                } else if let _ = message.richText {
+                } else if let _ = message.richText, !viaText {
+                    // MARK: Regram — rich messages require server InstantPage translation; never cache an empty plain-text translation when viaText == true.
                     if !messageIdsSet.contains(messageId) {
                         messageIdsToTranslate.append(messageId)
                         messageIdsSet.insert(messageId)
-                        messageDictToTranslate[messageId] = message.text
                     }
                 // TODO(regram): Translate polls
                 } else if let _ = message.media.first(where: { $0 is TelegramMediaPoll }), !viaText {
@@ -314,6 +314,7 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
                     if !messageIdsSet.contains(messageId) {
                         messageIdsToTranslate.append(messageId)
                         messageIdsSet.insert(messageId)
+                        messageDictToTranslate[messageId] = audioTranscription.text // MARK: Regram
                     }
                 }
             } else {

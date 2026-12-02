@@ -210,8 +210,7 @@ private final class RGMessageFilterKeywordSelectionController: UIViewController,
 
     private func translateKeyword(_ text: String) {
         guard self.allowsTranslation else { return }
-        let configuration = TranslationConfiguration.with(appConfiguration: self.context.currentAppConfiguration.with { $0 })
-        if #available(iOS 18.0, *), case .system = configuration.manual {
+        if rgShouldUseSystemManualTranslation(context: self.context) {
             presentTranslateScreen(context: self.context, text: text, canCopy: true, fromLanguage: nil, display: { _ in })
             return
         }

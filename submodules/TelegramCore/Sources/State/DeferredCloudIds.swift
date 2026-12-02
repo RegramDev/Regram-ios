@@ -87,10 +87,13 @@ func applyDeferredCloudIds(transaction: Transaction) {
         guard sentMessageCloudIdIsInPlace(transaction: transaction, peerId: id.peerId, cloudId: attribute.id, ptsBefore: attribute.pts) else {
             continue
         }
+        let cloudId = MessageId(peerId: id.peerId, namespace: Namespaces.Message.Cloud, id: attribute.id)
         transaction.updateMessage(id, update: { current in
             var localTags = current.localTags
             localTags.remove(.DeferredCloudId)
-            return .update(StoreMessage(id: MessageId(peerId: current.id.peerId, namespace: Namespaces.Message.Cloud, id: attribute.id), customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: StoreMessageFlags(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: localTags, forwardInfo: current.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: current.author?.id, text: current.text, attributes: current.attributes.filter { !($0 is DeferredCloudIdMessageAttribute) }, media: current.media))
+            return .update(StoreMessage(id: cloudId, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: current.threadId, timestamp: current.timestamp, flags: StoreMessageFlags(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: localTags, forwardInfo: current.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: current.author?.id, text: current.text, attributes: current.attributes.filter { !($0 is DeferredCloudIdMessageAttribute) }, media: current.media))
         })
+        // MARK: Regram — migrate startup daily task lastRunMessageId from Local to Cloud once resolved.
+        rgApplyStartupDailyDelivery(transaction: transaction, previousId: id, updatedId: cloudId)
     }
 }

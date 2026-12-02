@@ -9,6 +9,25 @@ import AccountContext
 import SwiftUI
 import TelegramUIPreferences
 
+// MARK: Regram — single source of truth for whether manual translation uses Apple System Translation.
+public func rgShouldUseSystemManualTranslation(context: AccountContext) -> Bool {
+    #if !targetEnvironment(macCatalyst)
+    if #available(iOS 18.0, *) {
+        if RGSimpleSettings.shared.translationBackendEnum == .system {
+            return true
+        }
+        if RGSimpleSettings.shared.translationBackendIsExternal {
+            return false
+        }
+        let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
+        if case .system = translationConfiguration.manual {
+            return true
+        }
+    }
+    #endif
+    return false
+}
+
 public func presentTranslateScreen(
     context: AccountContext,
     text: String,
@@ -25,22 +44,7 @@ public func presentTranslateScreen(
     wasDismissed: (() -> Void)? = nil,
     display: (ViewController) -> Void
 ) {
-    let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
-    var useSystemTranslation = false
-    #if !targetEnvironment(macCatalyst)   // the system Translate sheet (translationPresentation) is unavailable in Mac Catalyst
-    if #available(iOS 18.0, *) {
-        if RGSimpleSettings.shared.translationBackendEnum == .system { // MARK: Regram
-            useSystemTranslation = true
-        } else if !RGSimpleSettings.shared.translationBackendIsExternal {
-            switch translationConfiguration.manual {
-            case .system:
-                useSystemTranslation = true
-            default:
-                break
-            }
-        }
-    }
-    #endif
+    let useSystemTranslation = rgShouldUseSystemManualTranslation(context: context)
     
     if useSystemTranslation {
         presentSystemTranslateScreen(context: context, text: text, wasDismissed: wasDismissed)

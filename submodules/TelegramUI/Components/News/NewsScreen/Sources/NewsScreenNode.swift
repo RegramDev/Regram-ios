@@ -1340,10 +1340,8 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
             }
             let translationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
             let (_, language) = canTranslateText(context: context, text: text, showTranslate: translationSettings.showTranslate, showTranslateIfTopical: false, ignoredLanguages: translationSettings.ignoredLanguages)
-            var useSystemTranslation = false
-            if case .system = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).manual, #available(iOS 18.0, *) {
-                useSystemTranslation = true
-            }
+            // MARK: Regram — honor user-selected translation backend (external vs Apple System).
+            let useSystemTranslation = rgShouldUseSystemManualTranslation(context: context)
             if useSystemTranslation {
                 presentTranslateScreen(context: context, text: text, entities: entities, canCopy: canCopy, fromLanguage: language, ignoredLanguages: translationSettings.ignoredLanguages, display: { [weak self] controller in
                     self?.controller?.push(controller)

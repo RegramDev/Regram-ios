@@ -13,6 +13,7 @@ import UndoUI
 import NewSessionInfoScreen
 import ChatFolderLinkPreviewScreen
 import ChatListUI
+import RGSimpleSettings // MARK: Regram
 
 /// One page's `ChatListNodeInteraction` and `ChatListNodeState` (design section 4: copied from `ChatListNode.init`, whose
 /// handlers live in the list subclass that also runs the pickers). The members keep `ChatListNode`'s names, so the
@@ -102,10 +103,21 @@ final class ChatListV2PageInteractionHost {
         let engine = context.engine
         let previousPeerCache = Atomic<[EnginePeer.Id: EnginePeer]>(value: [:])
         let previousActivities = Atomic<ChatListNodePeerInputActivities?>(value: nil)
-        self.activityStatusesDisposable = (context.account.allPeerInputActivities()
-        |> mapToSignal { activitiesByPeerId -> Signal<[ChatListNodePeerInputActivities.ItemId: [(EnginePeer, PeerInputActivity)]], NoError> in
+        let hidePrivateActivities = Signal<Bool, NoError> { subscriber in
+            subscriber.putNext(RGSimpleSettings.shared.hidePrivateChatActivities)
+            let observer = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil) { _ in
+                subscriber.putNext(RGSimpleSettings.shared.hidePrivateChatActivities)
+            }
+            return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+        } |> distinctUntilChanged
+        self.activityStatusesDisposable = (combineLatest(context.account.allPeerInputActivities(), hidePrivateActivities)
+        |> mapToSignal { activitiesByPeerId, hidePrivate -> Signal<[ChatListNodePeerInputActivities.ItemId: [(EnginePeer, PeerInputActivity)]], NoError> in
             var activitiesByPeerId = activitiesByPeerId
             for key in activitiesByPeerId.keys {
+                if hidePrivate && (key.peerId.namespace == Namespaces.Peer.CloudUser || key.peerId.namespace == Namespaces.Peer.SecretChat) {
+                    activitiesByPeerId[key] = []
+                    continue
+                }
                 activitiesByPeerId[key]?.removeAll(where: { _, activity in
                     switch activity {
                     case .interactingWithEmoji:

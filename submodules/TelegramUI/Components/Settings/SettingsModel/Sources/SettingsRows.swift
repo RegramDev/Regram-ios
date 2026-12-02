@@ -169,6 +169,7 @@ public struct SettingsFacts: Equatable {
     public var hasPassport: Bool = false
     public var hasWatchApp: Bool = false
     // MARK: Regram — optional Reza rows and dynamic tab-bar shortcut visibility.
+    public var showProfileColor: Bool? = nil
     public var showRezaPro: Bool = false
     public var showBookmarks: Bool = false
     public var showContactsRow: Bool? = nil
@@ -189,6 +190,8 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     var edit: [SettingsRow] = []
     if f.isPremium {
         edit.append(.setEmojiStatus(hasStatus: f.hasEmojiStatus))
+    }
+    if f.showProfileColor ?? f.isPremium { // MARK: Regram — allow local Premium emoji status while gating profile color separately.
         edit.append(.profileColor)
     }
     edit.append(.photo(hasPhoto: f.hasPhoto))

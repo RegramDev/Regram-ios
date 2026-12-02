@@ -15,6 +15,7 @@ private struct LocalAppearance: Codable {
 }
 
 public func rgSaveLocalGiftAppearance(context: AccountContext, nameColor: PeerColor, profileColor: PeerNameColor?, replyFileId: Int64?, backgroundFileId: Int64?, emojiStatus: PeerEmojiStatus?) -> Bool {
+    _ = rgInstallEmojiStatusSync
     let state = RGLocalGiftsStore.shared.state(account: rgLocalGiftsAccount(context))
     guard state.enabled else { return false }
     var profileGiftId: UUID?, nameGiftId: UUID?
@@ -39,6 +40,7 @@ public func rgSaveLocalGiftAppearance(context: AccountContext, nameColor: PeerCo
 
 /// Prime only local inline media before projecting a gift status or collectible name color.
 public func rgLocalAppearanceState(context: AccountContext, peerId: EnginePeer.Id? = nil) -> Signal<RGLocalGiftsState, NoError> {
+    _ = rgInstallEmojiStatusSync
     if let peerId, peerId != context.account.peerId {
         return .single(RGLocalGiftsState())
     }
@@ -125,4 +127,36 @@ public func rgIsLocalGiftAppearance(nameColor: PeerColor, emojiStatus: PeerEmoji
     if case let .collectible(color) = nameColor, color.collectibleId < 0 { return true }
     if case let .starGift(id, _, _, _, _, _, _, _, _) = emojiStatus?.content, id < 0 { return true }
     return false
+}
+
+// MARK: Regram — keep saved local gift appearance in sync when the user changes or clears emoji status from any status picker.
+private let rgInstallEmojiStatusSync: Void = {
+    rgSetEmojiStatusSyncHandler { accountKey, emojiStatus in
+        rgSyncLocalGiftAppearanceEmojiStatus(accountKey: accountKey, emojiStatus: emojiStatus)
+    }
+}()
+
+private func rgSyncLocalGiftAppearanceEmojiStatus(accountKey: String, emojiStatus: PeerEmojiStatus?) {
+    let state = RGLocalGiftsStore.shared.state(account: accountKey)
+    guard state.enabled, let data = state.appearance, let current = try? JSONDecoder().decode(LocalAppearance.self, from: data) else {
+        return
+    }
+    let profileGiftId: UUID?
+    if case let .starGift(id, _, _, _, _, _, _, _, _) = emojiStatus?.content, id < 0 {
+        profileGiftId = state.profileGiftId
+    } else {
+        profileGiftId = nil
+    }
+    let updated = LocalAppearance(
+        namePreset: current.namePreset,
+        nameCollectible: current.nameCollectible,
+        profileColor: current.profileColor,
+        replyFileId: current.replyFileId,
+        backgroundFileId: current.backgroundFileId,
+        emojiStatus: emojiStatus
+    )
+    guard let encoded = try? JSONEncoder().encode(updated) else {
+        return
+    }
+    let _ = RGLocalGiftsStore.shared.setAppearance(account: accountKey, profileGiftId: profileGiftId, nameGiftId: state.nameGiftId, appearance: encoded)
 }

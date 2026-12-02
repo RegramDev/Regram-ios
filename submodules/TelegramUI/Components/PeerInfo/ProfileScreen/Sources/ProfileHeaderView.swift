@@ -656,6 +656,23 @@ final class ProfileHeaderView: UIView {
         var credibilityMinX = lastLineMaxX + ProfileHeaderView.badgeGap
         for (mark, fileId, isStatus) in [(self.verificationMark, snapshot.verificationIconFileId, false), (self.statusMark, snapshot.emojiStatusFileId, true)] {
             guard let fileId else {
+                // MARK: Regram — clear stale EmojiStatusComponent content before hiding so an old mark cannot resurrect.
+                if mark.view != nil {
+                    let _ = mark.update(
+                        transition: .immediate,
+                        component: AnyComponent(EmojiStatusComponent(
+                            context: context,
+                            animationCache: context.animationCache,
+                            animationRenderer: context.animationRenderer,
+                            content: .none,
+                            isVisibleForAnimations: false,
+                            useSharedAnimation: true,
+                            action: nil
+                        )),
+                        environment: {},
+                        containerSize: markSize
+                    )
+                }
                 mark.view?.isHidden = true
                 continue
             }
@@ -754,6 +771,23 @@ final class ProfileHeaderView: UIView {
                 self.rest.markCenters[ObjectIdentifier(badgeView)] = CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)
             }
         } else {
+            // MARK: Regram — clear stale badge content before hiding so an old star/status cannot resurrect.
+            if self.badge.view != nil {
+                let _ = self.badge.update(
+                    transition: .immediate,
+                    component: AnyComponent(EmojiStatusComponent(
+                        context: context,
+                        animationCache: context.animationCache,
+                        animationRenderer: context.animationRenderer,
+                        content: .none,
+                        isVisibleForAnimations: false,
+                        useSharedAnimation: true,
+                        action: nil
+                    )),
+                    environment: {},
+                    containerSize: CGSize(width: 120.0, height: badgeSize)
+                )
+            }
             self.badge.view?.isHidden = true
         }
 

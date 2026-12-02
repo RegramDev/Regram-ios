@@ -13,7 +13,7 @@ extension CAAnimation {
         guard maxFps > 61.0 else { return }
         if let basic = self as? CABasicAnimation, basic.keyPath == "opacity" { return }
         if #available(iOS 15.0, *) {
-            preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: maxFps, preferred: maxFps)
+            preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps) // MARK: Regram
         }
     }
 }

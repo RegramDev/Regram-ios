@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import ProfileModel
+import RGLocalGifts // MARK: Regram
 
 /// The gifts on orbits around a peer's avatar (slice 8a, P §0, §1.1): its pinned collectibles, without the one it wears
 /// as its emoji status, up to `stargifts_pinned_to_top_limit` (6), as its gifts context and its status change. Shared by
@@ -11,15 +12,21 @@ import ProfileModel
 func profileOrbitGiftsSignal(context: AccountContext, giftsContext: ProfileGiftsContext, peerId: EnginePeer.Id) -> Signal<[ProfileGiftOrbitsView.Gift], NoError> {
     let limit = (context.currentAppConfiguration.with({ $0 }).data?["stargifts_pinned_to_top_limit"] as? Double).map { Int($0) } ?? 6
     // The gift the peer wears as its emoji status leaves the orbits (a user's or a channel's, P §5 #6).
-    let worn = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-    |> map { peer -> Int64? in
-        if case let .starGift(id, _, _, _, _, _, _, _, _) = peer?.emojiStatus?.content {
+    // MARK: Regram — include local gift appearance and local collectible gifts in Profile v2 / Settings v2 orbits.
+    let worn = combineLatest(
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)),
+        rgLocalAppearanceState(context: context, peerId: peerId)
+    )
+    |> map { peer, localState -> Int64? in
+        let displayedPeer = peer.map { rgLocalAppearancePeer(context: context, peer: $0, localState: localState) }
+        if case let .starGift(id, _, _, _, _, _, _, _, _) = displayedPeer?.emojiStatus?.content {
             return id
         }
         return nil
     }
     |> distinctUntilChanged
-    return combineLatest(queue: Queue.mainQueue(), giftsContext.state, worn)
+    let giftsState = rgLocalGiftProfileState(context: context, peerId: peerId, profileGifts: giftsContext, canSelect: false)
+    return combineLatest(queue: Queue.mainQueue(), giftsState, worn)
     |> map { state, wornId -> [ProfileGiftOrbitsView.Gift] in
         var details: [String: ProfileGiftOrbitsView.Gift] = [:]
         var candidates: [ProfileOrbitGiftCandidate] = []
@@ -46,8 +53,9 @@ func profileOrbitGiftsSignal(context: AccountContext, giftsContext: ProfileGifts
             guard let model else {
                 continue
             }
-            candidates.append(ProfileOrbitGiftCandidate(id: gift.slug, isPinned: item.pinnedToTop, uniqueId: gift.id))
-            details[gift.slug] = ProfileGiftOrbitsView.Gift(id: gift.slug, title: gift.title, number: gift.number, model: model, pattern: pattern, color: color)
+            let giftKey = gift.slug.isEmpty ? "rg-local-\(gift.id)" : gift.slug
+            candidates.append(ProfileOrbitGiftCandidate(id: giftKey, isPinned: item.pinnedToTop, uniqueId: gift.id))
+            details[giftKey] = ProfileGiftOrbitsView.Gift(id: giftKey, title: gift.title, number: gift.number, model: model, pattern: pattern, color: color)
         }
         return profileOrbitGifts(candidates, wornGiftId: wornId, limit: limit).compactMap { details[$0] }
     }

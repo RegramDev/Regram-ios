@@ -3607,9 +3607,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         if let layout = self.validLayout {
             self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
         }
-        if RGSimpleSettings.shared.hideTabBar {
-            (self.parent as? TabBarController)?.updateIsTabBarHidden(false, transition: .animated(duration: 0.2, curve: .easeInOut))
-        }
     }
     
     @objc fileprivate func donePressed() {
@@ -3635,9 +3632,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             if let layout = self.validLayout {
                 self.updateLayout(layout: layout, transition: .animated(duration: 0.2, curve: .easeInOut))
             }
-        }
-        if RGSimpleSettings.shared.hideTabBar {
-            (self.parent as? TabBarController)?.updateIsTabBarHidden(true, transition: .animated(duration: 0.2, curve: .easeInOut))
         }
     }
     
@@ -7450,12 +7444,13 @@ private final class ChatListLocationContext {
         let peerStatus: Signal<NetworkStatusTitle.Status?, NoError>
         switch self.location {
         case .chatList(.root):
-            // MARK: Regram — the title follows local gift status changes after its media is cached.
+            // MARK: Regram — the title follows local gift status and local Premium changes immediately.
             peerStatus = combineLatest(
                 context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
-                rgLocalAppearanceState(context: context)
+                rgLocalAppearanceState(context: context),
+                rgLocalPremiumStateSignal()
             )
-            |> map { remotePeer, localState -> NetworkStatusTitle.Status? in
+            |> map { remotePeer, localState, _ -> NetworkStatusTitle.Status? in
                 let peer = remotePeer.map { rgLocalAppearancePeer(context: context, peer: $0, localState: localState) }
                 guard case let .user(user) = peer else {
                     return nil

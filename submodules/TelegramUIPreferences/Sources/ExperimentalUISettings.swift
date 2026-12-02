@@ -159,7 +159,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
             experimentalCompatibility: false,
             enableDebugDataDisplay: false,
             fakeGlass: false,
-            compressedEmojiCache: true, // MARK: Regram
+            compressedEmojiCache: false, // MARK: Regram — YUV+A IOSurface breaks AAAA template emoji swizzle (solid white square).
             localTranscription: false,
             enableReactionOverrides: false,
             browserExperiment: false,
@@ -396,7 +396,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.enableDebugDataDisplay = (try container.decodeIfPresent(Int32.self, forKey: "enableDebugDataDisplay") ?? 0) != 0
         self.fakeGlass = (try container.decodeIfPresent(Int32.self, forKey: "fakeGlass") ?? 0) != 0
         // MARK: Regram — versioned keys so existing upgrades receive the new defaults while preserving future manual overrides.
-        self.compressedEmojiCache = try container.decodeIfPresent(Bool.self, forKey: "rgCompressedEmojiCache_v1") ?? true
+        self.compressedEmojiCache = try container.decodeIfPresent(Bool.self, forKey: "rgCompressedEmojiCache_v2") ?? false // MARK: Regram
         self.localTranscription = (try container.decodeIfPresent(Int32.self, forKey: "localTranscription") ?? 0) != 0
         self.enableReactionOverrides = try container.decodeIfPresent(Bool.self, forKey: "enableReactionOverrides") ?? false
         self.browserExperiment = try container.decodeIfPresent(Bool.self, forKey: "browserExperiment") ?? false
@@ -481,7 +481,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encode((self.experimentalCompatibility ? 1 : 0) as Int32, forKey: "experimentalCompatibility")
         try container.encode((self.enableDebugDataDisplay ? 1 : 0) as Int32, forKey: "enableDebugDataDisplay")
         try container.encode((self.fakeGlass ? 1 : 0) as Int32, forKey: "fakeGlass")
-        try container.encode(self.compressedEmojiCache, forKey: "rgCompressedEmojiCache_v1") // MARK: Regram
+        try container.encode(self.compressedEmojiCache, forKey: "rgCompressedEmojiCache_v2") // MARK: Regram
         try container.encode((self.localTranscription ? 1 : 0) as Int32, forKey: "localTranscription")
         try container.encode(self.enableReactionOverrides, forKey: "enableReactionOverrides")
         try container.encode(self.browserExperiment, forKey: "browserExperiment")

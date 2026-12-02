@@ -257,10 +257,22 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
         if peerId.namespace == Namespaces.Peer.SecretChat, let resource = largest.resource as? SecretFileMediaResource {
             return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .secretMedia(.inputEncryptedFile(.init(id: resource.fileId, accessHash: resource.accessHash)), resource.decryptedSize, resource.key), reuploadInfo: nil, cacheReferenceKey: nil)))
         }
-        if peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, maybeFileReference) = reference, let fileReference = maybeFileReference {
-            return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: 0, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: fileReference))), ttlSeconds: nil, video: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
+        // MARK: Regram — honor forceReupload, preserve spoiler/TTL flags, and re-upload cloud photos whose fileReference is empty/expired or restricted (e.g. no-quote repeat).
+        if !forceReupload, image.video == nil, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, maybeFileReference) = reference, let fileReference = maybeFileReference, !fileReference.isEmpty {
+            var flags: Int32 = 0
+            var ttlSeconds: Int32?
+            if let autoclearMessageAttribute = autoclearMessageAttribute {
+                flags |= 1 << 0
+                ttlSeconds = autoclearMessageAttribute.timeout
+            }
+            for attribute in attributes {
+                if let _ = attribute as? MediaSpoilerMessageAttribute {
+                    flags |= 1 << 1
+                }
+            }
+            return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: fileReference))), ttlSeconds: ttlSeconds, video: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
         } else {
-            return uploadedMediaImageContent(network: network, postbox: postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, peerId: peerId, image: image, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, auxiliaryMethods: auxiliaryMethods)
+            return uploadedMediaImageContent(network: network, postbox: postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, peerId: peerId, image: image, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, auxiliaryMethods: auxiliaryMethods, explicitPartialReference: mediaReference?.partial ?? image.partialReference ?? explicitPartialReference)
         }
     } else if let file = media as? TelegramMediaFile {
         if let resource = file.resource as? CloudDocumentMediaResource {
@@ -297,6 +309,17 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                     } else {
                         finalMediaReference = .single(.savedGif(media: file))
                     }
+                    // MARK: Regram — when a non-sticker cloud document copy is retried with forceReupload
+                    // (e.g. after CHAT_FORWARDS_RESTRICTED from a copy-protected chat), re-upload bytes directly
+                    // instead of revalidating the restricted document reference into inputMediaDocument again.
+                    if !file.isSticker && !file.isCustomEmoji && (explicitPartialReference != nil || mediaReference != nil) {
+                        return finalMediaReference
+                        |> castError(PendingMessageUploadError.self)
+                        |> mapToSignal { finalMediaReference in
+                            let reuploadFile = file.partialReference != nil ? file : file.withUpdatedPartialReference(finalMediaReference.partial)
+                            return uploadedMediaFileContent(network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: true, isGrouped: isGrouped, isPaid: false, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, file: reuploadFile)
+                        }
+                    }
                     return finalMediaReference
                     |> castError(PendingMessageUploadError.self)
                     |> mapToSignal { finalMediaReference in
@@ -307,39 +330,61 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                         |> mapToSignal { validatedResource -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
                             if let validatedResource = validatedResource.updatedResource as? TelegramCloudMediaResourceWithFileReference, let reference = validatedResource.fileReference {
                                 var flags: Int32 = 0
+                                var ttlSeconds: Int32?
+                                if let autoclearMessageAttribute = autoclearMessageAttribute {
+                                    flags |= 1 << 0
+                                    ttlSeconds = autoclearMessageAttribute.timeout
+                                }
                                 
                                 var videoTimestamp: Int32?
                                 for attribute in attributes {
                                     if let attribute = attribute as? ForwardVideoTimestampAttribute {
                                         videoTimestamp = attribute.timestamp
+                                    } else if let _ = attribute as? MediaSpoilerMessageAttribute {
+                                        flags |= 1 << 2
                                     }
                                 }
                                 if videoTimestamp != nil {
                                     flags |= 1 << 4
                                 }
                                 
-                                return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaDocument(.init(flags: flags, id: Api.InputDocument.inputDocument(.init(id: resource.fileId, accessHash: resource.accessHash, fileReference: Buffer(data: reference))), videoCover: nil, videoTimestamp: videoTimestamp, ttlSeconds: nil, query: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
+                                return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaDocument(.init(flags: flags, id: Api.InputDocument.inputDocument(.init(id: resource.fileId, accessHash: resource.accessHash, fileReference: Buffer(data: reference))), videoCover: nil, videoTimestamp: videoTimestamp, ttlSeconds: ttlSeconds, query: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
                             } else {
                                 return .fail(.generic)
                             }
+                        }
+                        |> `catch` { _ -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
+                            // MARK: Regram — fall back to re-uploading non-sticker cloud documents when reference revalidation fails.
+                            if !file.isSticker && !file.isCustomEmoji {
+                                let reuploadFile = file.partialReference != nil ? file : file.withUpdatedPartialReference(finalMediaReference.partial)
+                                return uploadedMediaFileContent(network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: true, isGrouped: isGrouped, isPaid: false, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, file: reuploadFile)
+                            }
+                            return .fail(.generic)
                         }
                     }
                 }
                 
                 var flags: Int32 = 0
+                var ttlSeconds: Int32?
+                if let autoclearMessageAttribute = autoclearMessageAttribute {
+                    flags |= 1 << 0
+                    ttlSeconds = autoclearMessageAttribute.timeout
+                }
                 var emojiSearchQuery: String?
                 var videoTimestamp: Int32?
                 for attribute in attributes {
                     if let attribute = attribute as? EmojiSearchQueryMessageAttribute {
                         emojiSearchQuery = attribute.query
                         flags |= (1 << 1)
+                    } else if let _ = attribute as? MediaSpoilerMessageAttribute {
+                        flags |= (1 << 2)
                     } else if let attribute = attribute as? ForwardVideoTimestampAttribute {
                         flags |= (1 << 4)
                         videoTimestamp = attribute.timestamp
                     }
                 }
                 
-                return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaDocument(.init(flags: flags, id: Api.InputDocument.inputDocument(.init(id: resource.fileId, accessHash: resource.accessHash, fileReference: Buffer(data: resource.fileReference ?? Data()))), videoCover: nil, videoTimestamp: videoTimestamp, ttlSeconds: nil, query: emojiSearchQuery)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
+                return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaDocument(.init(flags: flags, id: Api.InputDocument.inputDocument(.init(id: resource.fileId, accessHash: resource.accessHash, fileReference: Buffer(data: resource.fileReference ?? Data()))), videoCover: nil, videoTimestamp: videoTimestamp, ttlSeconds: ttlSeconds, query: emojiSearchQuery)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
             }
         } else {
             return uploadedMediaFileContent(network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, isPaid: false, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, file: file)
@@ -814,13 +859,14 @@ func maybeCacheUploadedResource(postbox: Postbox, key: CachedSentMediaReferenceK
     }
 }
 
-private func uploadedMediaImageContent(network: Network, postbox: Postbox, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, forceReupload: Bool, isGrouped: Bool, peerId: PeerId, image: TelegramMediaImage, messageId: MessageId?, text: String, attributes: [MessageAttribute], autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, auxiliaryMethods: AccountAuxiliaryMethods) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> {
+private func uploadedMediaImageContent(network: Network, postbox: Postbox, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, forceReupload: Bool, isGrouped: Bool, peerId: PeerId, image: TelegramMediaImage, messageId: MessageId?, text: String, attributes: [MessageAttribute], autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, auxiliaryMethods: AccountAuxiliaryMethods, explicitPartialReference: PartialMediaReference? = nil) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> {
     guard let largestRepresentation = largestImageRepresentation(image.representations) else {
         return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .text(text), reuploadInfo: nil, cacheReferenceKey: nil)))
     }
     
     let predownloadedResource: Signal<PredownloadedResource, PendingMessageUploadError>
-    if image.video != nil {
+    // MARK: Regram — cloud resources need a MediaResourceReference to fetch/revalidate; skip raw mediaBox.fetchedResource(parameters: nil).
+    if image.video != nil || largestRepresentation.resource is TelegramCloudMediaResource {
         predownloadedResource = .single(.none)
     } else {
         predownloadedResource = maybePredownloadedImageResource(postbox: postbox, peerId: peerId, resource: largestRepresentation.resource, forceRefresh: forceReupload)
@@ -864,10 +910,17 @@ private func uploadedMediaImageContent(network: Network, postbox: Postbox, trans
             }
         }
         let transform: Signal<UploadedMediaTransform, NoError>
-        if let transformOutgoingMessageMedia = transformOutgoingMessageMedia, let messageId = messageId, !alreadyTransformed {
+        if let transformOutgoingMessageMedia = transformOutgoingMessageMedia, let messageId = messageId, !alreadyTransformed, !(largestRepresentation.resource is TelegramCloudMediaResource) {
+            // MARK: Regram — skip local thumbnail transform for existing cloud photos (avoids mutating shared CloudImage in Postbox); preserve partialReference otherwise.
+            let transformImageReference: AnyMediaReference
+            if let partialReference = image.partialReference ?? explicitPartialReference {
+                transformImageReference = partialReference.mediaReference(image)
+            } else {
+                transformImageReference = .standalone(media: image)
+            }
             transform = .single(.pending)
             |> then(
-                transformOutgoingMessageMedia(postbox, network, .standalone(media: image), false)
+                transformOutgoingMessageMedia(postbox, network, transformImageReference, false)
                 |> mapToSignal { mediaReference -> Signal<UploadedMediaTransform, NoError> in
                     return postbox.transaction { transaction -> UploadedMediaTransform in
                         if let media = mediaReference?.media {
@@ -942,7 +995,7 @@ private func uploadedMediaImageContent(network: Network, postbox: Postbox, trans
                     return .fail(.generic)
                 }
                 let imageReference: AnyMediaReference
-                if let partialReference = transformedImage.partialReference {
+                if let partialReference = transformedImage.partialReference ?? explicitPartialReference {
                     imageReference = partialReference.mediaReference(transformedImage)
                 } else {
                     imageReference = .standalone(media: transformedImage)
@@ -1379,9 +1432,9 @@ private func uploadedMediaFileContent(network: Network, postbox: Postbox, auxili
         }
     
         let transform: Signal<UploadedMediaTransform, NoError>
-        if let transformOutgoingMessageMedia = transformOutgoingMessageMedia, let messageId = messageId, !alreadyTransformed {
+        if let transformOutgoingMessageMedia = transformOutgoingMessageMedia, let messageId = messageId, !alreadyTransformed, !(file.resource is TelegramCloudMediaResource) {
             transform = .single(.pending)
-            |> then(transformOutgoingMessageMedia(postbox, network, .standalone(media: file), false)
+            |> then(transformOutgoingMessageMedia(postbox, network, fileReference, false) // MARK: Regram — skip cloud files & preserve partialReference during transform.
             |> mapToSignal { mediaReference -> Signal<UploadedMediaTransform, NoError> in
                 return postbox.transaction { transaction -> UploadedMediaTransform in
                     if let media = mediaReference?.media {

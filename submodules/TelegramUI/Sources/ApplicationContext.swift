@@ -908,17 +908,32 @@ final class AuthorizedApplicationContext {
             }
             return (showContactsTabValue, showCallsTabValue)
         }
+        var didReceiveInitialCallListSettings = false
         self.showCallsTabDisposable = (showCallsTabSignal |> deliverOnMainQueue).start(next: { [weak self] showContactsTabValue, showCallsTabValue in
             if let strongSelf = self {
                 var needControllersUpdate = false
                 if strongSelf.showCallsTab != showCallsTabValue {
                     needControllersUpdate = true
                     strongSelf.showCallsTab = showCallsTabValue
+                    if didReceiveInitialCallListSettings {
+                        // MARK: Regram — keep bottomBarSettings in sync when native CallListSettings.showTab is toggled
+                        // from Recent Calls or the Calls Tab suggestion alert.
+                        var bottomBar = RGSimpleSettings.shared.bottomBarSettings
+                        if bottomBar.isVisible(.calls) != showCallsTabValue {
+                            if showCallsTabValue {
+                                bottomBar.hiddenItems.remove(.calls)
+                            } else {
+                                bottomBar.hiddenItems.insert(.calls)
+                            }
+                            RGSimpleSettings.shared.bottomBarSettings = bottomBar
+                        }
+                    }
                 }
                 if strongSelf.showContactsTab != showContactsTabValue {
                     needControllersUpdate = true
                     strongSelf.showContactsTab = showContactsTabValue
                 }
+                didReceiveInitialCallListSettings = true
                 if needControllersUpdate {
                     strongSelf.rootController.updateRootControllers(showContactsTab: showContactsTabValue, showCallsTab: showCallsTabValue, showNewsTab: strongSelf.showNewsTab)
                 }

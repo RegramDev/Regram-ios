@@ -65,16 +65,8 @@ extension ChatControllerImpl {
 
                 let _ = ApplicationSpecificNotice.incrementTranslationSuggestion(accountManager: context.sharedContext.accountManager, timestamp: Int32(Date().timeIntervalSince1970)).startStandalone()
 
-                let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
-                var useSystemTranslation = false
-                switch translationConfiguration.manual {
-                case .system:
-                    if #available(iOS 18.0, *) {
-                        useSystemTranslation = true
-                    }
-                default:
-                    break
-                }
+                // MARK: Regram — honor user-selected translation backend (external vs Apple System).
+                let useSystemTranslation = rgShouldUseSystemManualTranslation(context: context)
 
                 if useSystemTranslation {
                     var entities: [MessageTextEntity] = []

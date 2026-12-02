@@ -1037,10 +1037,10 @@ public func peerInfoScreenSettingsData(context: AccountContext, peerId: EnginePe
         starsState,
         tonState,
         businessConnectedBot,
-        combineLatest(walletBalance, rgLocalAppearanceState(context: context)) // MARK: Regram
+        combineLatest(walletBalance, rgLocalAppearanceState(context: context), rgLocalPremiumStateSignal()) // MARK: Regram
     )
     |> map { peerView, accountsAndPeers, accountSessions, privacySettings, sharedPreferences, notifications, stickerPacks, hasPassport, accountPreferences, suggestions, limits, hasPassword, isPowerSavingEnabled, hasStories, bots, personalChannel, starsState, tonState, businessConnectedBot, walletBalanceAndLocal -> PeerInfoScreenData in
-        let (walletBalance, localGifts) = walletBalanceAndLocal // MARK: Regram
+        let (walletBalance, localGifts, _) = walletBalanceAndLocal // MARK: Regram
         let (notificationExceptions, notificationsAuthorizationStatus, notificationsWarningSuppressed, contactsWarning, hidePermissionWarnings) = notifications // MARK: Regram
         let (featuredStickerPacks, archivedStickerPacks) = stickerPacks
         
@@ -1638,10 +1638,10 @@ public func peerInfoScreenData(
                 premiumGiftOptions,
                 webAppPermissions,
                 savedMusicContext.state,
-                combineLatest(businessConnectedBot, walletBalance, rgLocalAppearanceState(context: context, peerId: peerId), agentState)
+                combineLatest(businessConnectedBot, walletBalance, rgLocalAppearanceState(context: context, peerId: peerId), agentState, peerId == context.account.peerId ? rgLocalPremiumStateSignal() : .single(0)) // MARK: Regram
             )
             |> mapToSignal { regDate, peerView, availablePanes, globalNotificationSettings, encryptionKeyFingerprint, status, hasStories, hasStoryArchive, recommendedBots, accountIsPremium, savedMessagesPeer, hasSavedMessagesChats, hasSavedMessages, hasSavedMessageTags, hasBotPreviewItems, personalChannel, privacySettings, starsRevenueContextAndState, revenueContextAndState, premiumGiftOptions, webAppPermissions, savedMusicState, businessConnectedBotAndWalletBalance -> Signal<PeerInfoScreenData, NoError> in
-                let (businessConnectedBot, walletBalance, localGifts, agentState) = businessConnectedBotAndWalletBalance
+                let (businessConnectedBot, walletBalance, localGifts, agentState, _) = businessConnectedBotAndWalletBalance
                 var availablePanes = availablePanes
                 if isMyProfile {
                     availablePanes?.insert(.stories, at: 0)
@@ -1969,7 +1969,8 @@ public func peerInfoScreenData(
             let didRefreshWelcomeMessages = Atomic<Bool>(value: false)
             
             return combineLatest(
-                getFirstMessage(context: context, peerId: peerId),
+                // MARK: Regram — emit nil immediately so broadcast channel profiles never block waiting on message #1 RPC.
+                Signal<EngineRawMessage?, NoError>.single(nil) |> then(getFirstMessage(context: context, peerId: peerId)),
                 context.account.viewTracker.peerView(peerId, updateData: true),
                 peerInfoAvailableMediaPanes(context: context, peerId: peerId, chatLocation: chatLocation, isMyProfile: false, chatLocationContextHolder: chatLocationContextHolder, sharedMediaFromForumTopic: sharedMediaFromForumTopic),
                 context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),

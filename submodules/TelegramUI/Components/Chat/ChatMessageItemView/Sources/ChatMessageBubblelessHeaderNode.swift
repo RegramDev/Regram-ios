@@ -7,6 +7,7 @@ import TelegramPresentationData
 import AccountContext
 import ChatMessageItem
 import ChatMessageItemCommon
+import ChatMessageDateAndStatusNode // MARK: Regram
 
 /// Without bubbles: the author's name and time that head an incoming run, for rows without a bubble header of their own
 /// (stickers, animated stickers, large emoji). It matches the header `ChatMessageBubbleItemNode` draws for text and
@@ -98,7 +99,8 @@ public final class ChatMessageBubblelessHeaderNode: ASDisplayNode {
 
             let dateSpacing = chatMessageBubblelessHeaderTimeSpacing
             let secondaryColor = theme.chat.message.incoming.secondaryTextColor
-            let (dateTextLayout, dateApply) = dateLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: dateText, font: dateFont, textColor: secondaryColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, constrainedWidth * 0.5), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            let attributedDateText = rgRevokedMessageStatusText(dateText, isRevoked: item.message.rgIsRevoked, strings: item.presentationData.strings, font: dateFont, color: secondaryColor) // MARK: Regram
+            let (dateTextLayout, dateApply) = dateLayout(TextNodeLayoutArguments(attributedString: attributedDateText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0.0, constrainedWidth * 0.5), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
 
             // A post's views follow the time: an eye and a short number, as in the header of a post with a bubble's
             // content (`ChatMessageBubbleItemNode`).

@@ -97,7 +97,8 @@ func chatHistoryEntriesForView(
     adMessage: Message?,
     dynamicAdMessages: [Message],
     isMusicPlaylist: Bool,
-    pinToTopStableId: EngineMessage.StableId?
+    pinToTopStableId: EngineMessage.StableId?,
+    rgAdScope: RGAdFilterSession.Scope? = nil // MARK: Regram
 ) -> ([ChatHistoryEntry], ChatHistoryEntriesForViewState) {
     var currentState = currentState
     currentState.rgFilteredOutCount = 0 // MARK: Regram
@@ -184,7 +185,7 @@ func chatHistoryEntriesForView(
     let accountPeerId = context.account.peerId
     let rgContentFilter = RGContentFilterState(accountPeerId: accountPeerId)
     let rgAdFilter = RGAdFilterSession.get(context) // MARK: Regram
-    let rgHiddenAdMessages = rgAdFilter.hiddenMessageIds(in: view.entries.map(\.message), accountPeerId: accountPeerId) // MARK: Regram — include captionless ad album attachments.
+    let rgHiddenAdMessages = rgAdFilter.hiddenMessageIds(in: view.entries.map(\.message), accountPeerId: accountPeerId, scope: rgAdScope) // MARK: Regram — include captionless ad album attachments.
 
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
@@ -276,7 +277,7 @@ func chatHistoryEntriesForView(
             currentState.rgHasVisibleHistoryMessages = true
         }
         // MARK: Regram — display copy only; Postbox retains the complete original.
-        message = rgAdFilter.display(message, accountPeerId: accountPeerId)
+        message = rgAdFilter.display(message, accountPeerId: accountPeerId, scope: rgAdScope)
     
         var adminRank: CachedChannelAdminRank?
         if let author = message.author {
@@ -516,7 +517,7 @@ func chatHistoryEntriesForView(
             switch entry {
             case let .message(id, threadMessages) where id == replyThreadMessage.effectiveTopId:
                 // MARK: Regram — apply both content filter and ReSieve ad projection to thread heads.
-                let rgHiddenThreadMessages = rgAdFilter.hiddenMessageIds(in: threadMessages, accountPeerId: accountPeerId)
+                let rgHiddenThreadMessages = rgAdFilter.hiddenMessageIds(in: threadMessages, accountPeerId: accountPeerId, scope: rgAdScope)
                 let messages = threadMessages.compactMap { message -> Message? in
                     if !rgContentFilter.isEmpty, rgContentFilter.shouldHide(message: message) {
                         return nil
@@ -524,7 +525,7 @@ func chatHistoryEntriesForView(
                     if rgHiddenThreadMessages.contains(message.id) {
                         return nil
                     }
-                    return rgAdFilter.display(message, accountPeerId: accountPeerId)
+                    return rgAdFilter.display(message, accountPeerId: accountPeerId, scope: rgAdScope)
                 }
                 if !messages.isEmpty {
                     let selection: ChatHistoryMessageSelection = .none
