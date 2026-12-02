@@ -1,181 +1,158 @@
-# Reza
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-dark.png" />
+    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatOrange.appiconset/RGCatOrange-light.png" alt="Reza" width="112" />
+  </picture>
 
-English · [简体中文](README.md) · [LINUX DO Community](https://linux.do/)
+  <h1>Reza</h1>
 
-Reza is an unofficial Telegram client maintained on top of Telegram for iOS, with message management, privacy controls, translation and speech recognition, appearance customization, and in-app updates.
+  <p>
+    <strong>An open-source unofficial Telegram client maintained on top of Telegram iOS 13.5</strong><br />
+    On-Device Ad Filtering · Privacy &amp; Anti-Revoke · AI Translation &amp; Speech · Custom UI · In-App Updates
+  </p>
 
-The latest public release, **Reza 13.2 / b34666**, adds an orange tabby app icon and ReSieve filter records on group and channel profiles. To upgrade from b34665 or earlier, download the IPA and install it over your existing copy using the same installation identity. [Release notes and downloads](https://github.com/RegramDev/Regram-ios/releases/tag/v13.2-b34666) · [Feature catalog](docs/features.md) · [Changelog](docs/changelog.md)
+  <p>
+    <a href="https://github.com/RegramDev/Regram-ios/releases/latest">
+      <img src="https://img.shields.io/github/v/release/RegramDev/Regram-ios?label=Release&color=f59e0b" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
+    <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
+    <a href="https://github.com/RegramDev/ReSieve">
+      <img src="https://img.shields.io/badge/ReSieve-1.4.0-10b981" alt="ReSieve 1.4.0" />
+    </a>
+  </p>
 
-`master` builds sideload reference IPAs; TestFlight runs from `regram-beta`. See the [CI guide](build-system/ci/README.md).
+  <p>
+    <a href="README.md">简体中文</a> ·
+    <strong>English</strong> ·
+    <a href="https://github.com/RegramDev/Regram-ios/releases/latest">Download Latest IPA</a> ·
+    <a href="docs/features.md">Feature Catalog</a> ·
+    <a href="docs/changelog.md">Changelog</a> ·
+    <a href="https://linux.do/">LINUX DO Community</a>
+  </p>
+</div>
 
-## Features
+---
 
-### Messages and chats
+## Highlights
 
-- Unlimited locally pinned chats and ordering in the main list and archive. Pins beyond the Telegram account limit remain local.
-- The last 50 opened chats per account, with quick navigation and history clearing.
-- Local group and channel remarks: set a display name from the group or channel profile, saved per account and used in lists, titles and local search. Clear it to restore the original name.
-- Message bookmarks and tags: add from a message menu, manage below Saved Messages on the outer Settings page, filter and edit tags, and return to the original message.
-- Double-tap actions: react, show reactions, reply, repeat, repeat without attribution, translate, edit, or disable. Messages without editing permission can use a separate action.
-- Enable, hide and reorder available message-menu actions, respecting message types and account permissions.
-- A separate paginated page for a sender's messages in the current chat or topic, opened from the avatar menu, with keyword search, clear-to-restore and navigation to the original message.
-- Messages in common groups: open from a person’s profile More menu, browse searchable messages in native grouped lists, filter by group and load more. Returning preserves avatars and list state; opening a result highlights the original message. Search concurrency adapts to Low Power Mode and device temperature.
-- Locally observed edit history for text, captions, entities and replaced photos, including image previews, zoom and persistent storage of saved images.
-- Optional automatic spoiler reveal, disabled by default; group/channel message IDs, timestamp seconds and original forwarding timestamps.
-- Folder selection after joining groups/channels, remembered folders, and folder/list display options; local folder-tag visibility and colors are saved per account across restarts and synchronization.
-- Independent daily first-launch tasks in the scheduled-send repeat menu: configure once, then silently send on the first launch each day from the chosen date. Tasks stay on this device per account, support editing/deletion/Send Now, and skip missed days. Premium daily/weekly server schedules retain their existing behavior.
-
-The [implementation checklist](docs/chat-and-interface-tools.md) lists share-sheet folders, group management shortcuts, bulk invite revocation, search links and independent privacy options. The existing formatting toolbar is preserved.
-
-### Filters and privacy
-
-- Keyword and regex filters with hide/allow rules, global or per-chat scope, testing, import and export.
-- ReSieve on-device ad filtering for channels, groups, pinned messages and chat-list previews. Enable it in Reza Pro → Privacy and Filters → Message Filter. Open ReSieve Filter Records on a group or channel profile to review and correct records for that chat. Messages stay on the device. See the [model notes and limitations](docs/ad-semantic-model.md) and [model repository](https://github.com/RegramDev/ReSieve).
-- Hide selected senders, disable rule filtering for a chat, or temporarily reveal hidden content.
-- Hide a member only in a selected group, separately for each account; manage selections from the member avatar menu or group profile.
-- Group member alerts notify when selected members post. Hidden and filtered messages stay excluded; background alerts depend on Telegram push delivery and system notification permissions.
-- Global/per-chat anti-revoke, an optional exclusion for newly revoked bot messages, a local revoked-message archive, and selected deletion and media-saving controls.
-- Deleted-message markers as icons, custom text or hidden, with a custom color and immediate refresh of visible messages.
-- Ghost controls for story read reporting, online presence and typing activity.
-- User-ID mention links, hidden phone numbers in settings, profile IDs, DC regions and estimated registration dates.
-- Notification content filtering, pin/mention/reply policies, empty-notification recovery and entitlement diagnostics.
-- Experimental notification recovery in Reza Pro → Notifications, off by default and retaining existing preferences, with search, settings links and notification-category backup support. `tg://rg/rgdebug` retains the cache cleanup tool, keeping accounts, databases, settings, certificates and update packages.
-
-Anti-revoke and edit history retain content already received or observed on this device. Ghost mode does not suppress ordinary chat read receipts. Client preferences cannot grant permissions enforced by Telegram or iOS.
-
-### Translation, summaries and speech recognition
-
-- Telegram, Apple, Google, Yandex and Tencent TranSmart translation routes.
-- LLM translation using OpenAI Chat Completions or Anthropic Messages formats, custom endpoints, model lists/tests, prompts, temperature and optional chat context.
-- Message, chat, pre-send and in-app webpage translation, preserving links, code and formatting. Web translation can be canceled or reverted.
-- Summaries are off by default and use a separate endpoint, model, prompt and credential. Collect text from the last hour, today, last day or a custom interval, or use single/selected messages. Review the upload before submitting.
-- Time-range summaries allow up to 5000 messages and 64,000 text bytes; selected-message requests allow up to 100 messages. Oversized requests require a smaller scope rather than silent truncation. No media uploads; secret chats, ephemeral and protected content are excluded.
-- Telegram, Apple or custom OpenAI-compatible Transcriptions API for voice messages and round-video audio, with configuration tests, language and prompt settings.
-- Transcripts appear in the original message and can be copied, translated, canceled or recognized again.
-
-Custom recognition is user initiated, excludes secret chats and view-once media, and converts audio to M4A with a 25 MB upload limit. API keys stay in the local Keychain and are excluded from settings backups. Connectivity, quotas and charges depend on the provider.
-
-### Media and links
-
-- Send local audio as a voice message: select one MP3, M4A, OGG, Opus or other supported audio file from chat attachments, choose Send as Voice Message, then preview before sending. Conversion can be cancelled; files may be up to 60 minutes long.
-- Preview repair for X/Twitter, Instagram, TikTok, Reddit, Bluesky, Pixiv and other supported rules, with caching, updates and configurable X/Instagram preview domains. Original message links are preserved.
-- Save static stickers as PNG and animated/video stickers as GIF to Photos.
-- Sticker-pack ZIP backups with original WebP/PNG, TGS and WebM files, ordering and emoji metadata. Limits: 500 files, 32 MiB per file and 256 MiB per pack.
-- Single-message screenshots: avatar on the left, sender name above the body on the right, media preserved and no bubble background. Avoid missing or duplicate names, then save or send through the system share sheet.
-- Media resolution, format/codec, bitrate, frame rate, duration and size; unavailable fields are shown as unknown.
-- Photo quality and large-image sending. Pasted photos default to HD, maximum JPEG quality and up to 2560 px.
-- Sticker size/history, camera and recording, transfer and default-video-quality options.
-- Bottom video controls for rewind/forward by 15 seconds and play/pause. Picture-in-picture, speed and quality are in the top-right menu.
-- Ordinary full-screen video pauses on Home or screen locking and retains its position; the play/pause icon follows playback state, while active picture-in-picture keeps playing.
-- Optional media-loading experiments for prefetching, playback admission, player reuse and first-frame handoff, allowing comparison within the same app.
-
-Preview availability depends on Telegram and third-party services. A sticker archive cannot recreate a deleted server-side pack. Media-loading benefits require device comparison.
-
-### Appearance and input
-
-- Settings and Reza feature pages share Telegram themes, grouped lists and glass navigation while preserving back gestures. Older systems use the upstream fallback.
-- Orange Tabby is the default app icon. Settings → Appearance also offers Calico, Siamese, Tuxedo and all 11 previous icons. The Reza Pro entry follows the selected icon. Onboarding and update Live Activities use Orange Tabby.
-- Confirmed icon selections persist across launches and restore the Pro entry and Appearance selection while delayed system reads reconcile. Failed changes and stale callbacks do not replace the saved choice.
-- Upstream Telegram bottom-bar components, animations and gestures, with live preview, drag ordering, label visibility, standalone buttons and automatic/manual width.
-- Chats and Settings must remain visible. The centered bar automatically narrows with fewer navigation items. Search is an opt-in control under Display Items, using the Swiftgram native right-side button and expanding field for the current page; Calls opens the new-call picker. Settings remains reachable while hidden. Swipe right from the Settings content area to return to Chats with finger-tracked motion and cancellation; unhiding applies immediately.
-- Chat-list separators, compact display, one/two body-preview lines and colors. Older three-line preferences and backups migrate to two lines.
-- Separate Latin/CJK fonts, downloads, TTF/OTF/TTC import, previews, management and missing-glyph fallback.
-- Input tools, default formatting, Pangu spacing, Return-to-send and per-chat input preferences.
-- Rich-text editing and rendering for headings, quotes, code, lists, tables, links, media and drafts. Some entry points depend on upstream configuration.
-- Profile role badges for developers, core testers and sponsors.
-
-### Network and diagnostics
-
-- DC1–DC5 tests on a separate page: initial connection request, three latency samples, average/minimum latency, variation and failures, plus the current connection route and DC.
-- DC region labels: DC1/3 Miami, DC2/4 Amsterdam and DC5 Singapore. Copy exports only five average ping values and immediately confirms completion.
-- Built-in HTTPS DNS, system DNS or custom DoH. Custom DoH is off by default; one resolution-mode setting avoids conflicting DNS switches.
-- Five IP policies: automatic, IPv4 only, prefer IPv4, prefer IPv6 and IPv6 only. Preferred modes allow fallback; only modes enforce one family.
-- Built-in Google/Cloudflare HTTPS resolution. Custom DNS supports JSON and wire-format compatibility for address lookups, plus backup-DC TXT lookups with signature and validity checks retained.
-- Hostname proxies keep multiple candidates, rotate after failure or four seconds without a response, start a fresh handshake and briefly cache successful addresses.
-- A separate cancelable A/AAAA test page reports addresses, policy filtering and lookup duration without the app DNS cache. Media transfer statistics and filter-performance tests remain available.
-
-IP policies apply to native Telegram DC and SOCKS5/MTProto proxy connections. Webpages, HTTP APIs, updates and Web proxies use the system network. Custom DoH failures do not downgrade to system resolution; resolver hostnames still need system bootstrap. DNS time is not DC Ping, and DC labels do not identify a user's location.
-
-### Login, backups and updates
-
-- Colored QR login with token refresh, DC migration, two-step verification and retries. Telegram connectivity is still required.
-- No local account-count cap; Telegram login and abuse-prevention rules still apply.
-- Category-based JSON settings backup/restore with an import preview, excluding sessions, chat databases, certificates, API keys and font files.
-- Local Premium display, cache management, five-second auto-lock after leaving, and confirmed local-data erasure, with startup handling to avoid blank screens and disappearing prompts.
-- One client IPA from this repository's GitHub Releases, with stable-version, size, SHA-256, package-structure and installation-identity checks.
-- Check for updates without certificates. A separate button opens the release page. Automatic checks are off by default; disabling them suppresses global reminders.
-- Optional automatic download: accept the update prompt to download and prepare quietly, then receive an installation prompt. Verified files survive restarts without repeating downloads or new-version prompts.
-- Certificate installation: select P12/PFX and profiles together, enter the password, then validate and persist locally. Sign on the device and use LCSign's manifest service to hand installation to iOS.
-- TrollStore installation reuses downloads and verification without certificates or re-signing, handing the IPA to a configured TrollStore installation.
-- System background downloads and optional Lock Screen/Dynamic Island Live Activities on iOS 16.1+. Tap to return to updates. Signing continues in the foreground; installation requires confirmation.
-- Optional exit after the complete package is handed off. On the new version's first launch, remove downloaded/signed IPAs while retaining certificates.
-
-Local customization is in **Settings → Reza Pro → Show Off**: local Premium display, Stars/TON, gifts and appearance, phone display, signed ratings and the TON profile card. Gift purchases keep direct checkout; limited local gifts can be upgraded in the native details sheet. Quote colors and the chat-list gift status follow the same local appearance. These settings only affect this device.
-
-## Settings
-
-Feature preferences are under **Settings → Reza Pro**, organized into nine categories and the Show Off section:
-
-| Category | Contents |
+| Area | What Reza Adds |
 | --- | --- |
-| Chats & Messages | Summary API, message actions, chat list, folders |
-| Input & Sending | Input tools, formatting, send controls, per-chat preferences |
-| Translation & Speech | Translation providers, LLM, custom recognition, transcription routes |
-| Privacy & Filters | Rules, hidden senders, anti-revoke, archives, ghost mode, stories |
-| Media & Links | Preview repair, photos, stickers, recording, playback |
-| Appearance & Interface | Fonts, icons, screenshot badges, tab bar, profile display |
-| Notifications & Alerts | Experimental notification recovery, content filtering, pins, mentions and replies |
-| Network & Transfers | DNS/IP, transfer parameters, call connections, performance and DC tests |
-| Show Off | Local Premium, Stars/TON gifts and upgrades, appearance, phone display, ratings and the TON card |
-| Management & Tools | Backups, updates, data cleanup |
+| **ReSieve 1.4.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
+| **Privacy & Anti-Revoke** | Global and per-chat anti-revoke (with optional bot exclusion), local revoked archive and customizable markers, local edit history, ghost controls, per-group member hiding, and member alerts. |
+| **AI Translation, Summary & STT** | Telegram, Apple, Google, Yandex, TranSmart, and custom LLM (OpenAI / Anthropic) translation; dedicated message summarization; 13.5 `tinyasr`, Apple, and OpenAI-compatible speech transcription. |
+| **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (orange tabby by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
+| **Network Policy & Diagnostics** | Built-in HTTPS DNS, System DNS, or custom DoH plus five IPv4/IPv6 modes, DC1–DC5 latency testing, and standalone A/AAAA DNS diagnostics. |
+| **In-App Updates & Backups** | Direct GitHub Releases updater with version, size, and SHA-256 verification; background downloads, Live Activity progress, local certificate signing (LCSign) or TrollStore handoff, and categorized JSON backups. |
 
-Basic controls appear within their category. Chats and media use the native chat-folder tab bar within the same screen; the bottom bar editor is under Reza Pro → Appearance & Interface → Bottom Bar Layout. Specialised editors remain separate pages.
+---
 
-Within Pro, global settings search is on the home page, covering categories and advanced pages. Results open and focus the setting; category pages do not duplicate search or frequently used shortcuts. Long-press a setting to copy a deep link containing only its page and control identifier. Bookmarks have a separate entry below Saved Messages on the outer Settings page.
+## Download & Install
 
-The outer Settings search and Pro home search share the catalog, aliases and setting destinations. Empty results, clearing and IME composition are handled consistently. See the [follow-up record](docs/groups-settings-search-drag-fixes.md) for search, common-group pagination, drag previews and badge fixes.
+Latest public release: **[Reza 13.5 (b34668)](https://github.com/RegramDev/Regram-ios/releases/latest)** (`master` builds sideload reference IPAs; TestFlight runs from `regram-beta` — see the [CI guide](build-system/ci/README.md)).
 
-## Build and package verification
+- **In-App Updater (Recommended for `b34666+`)**: Open **Settings → Reza Pro → Management & Tools → Reza Updates**. Supports local re-signing with your own P12/PFX certificate and provisioning profile, or direct installation via TrollStore.
+- **TrollStore**: Download the latest `Reza-*.ipa` from [Releases](https://github.com/RegramDev/Regram-ios/releases/latest) and install over your existing copy.
+- **Sideloading / Re-signing Tools** (LCSign, AltStore, SideStore, LiveContainer, etc.): Download the latest reference IPA and install with the same Bundle ID and App Group to preserve local data.
 
-A standalone diagnostic app on iPhone 16 Pro produced identical filtering results on the same 939 messages. The b34663 arm64 Release build passed checks for the main app, six extensions, signatures, model resources and 12 matching dSYMs. The 80 filtering unit tests and 86 project checks also passed. See the [iPhone acceleration notes](docs/ad-filter-neural-engine-34663.md) for timings, cold-start limits and build records.
+> [!TIP]
+> When upgrading from `b34665` or earlier for the first time, manually download the latest IPA and install it over your existing copy using the same installation identity. Subsequent updates work directly in-app.
 
-## Building
+---
 
-Use macOS, full Xcode 27.1, Python 3, and Git. Tool versions are listed in [versions.json](versions.json). The app target is **//Telegram:Reza**. See the [13.1.1 upstream integration record](docs/upstream-sync-20261023.md) for compatibility and verification scope.
+## Feature Overview
+
+### Messages & Chats
+- **Unlimited Local Pins & Recent Chats**: Pin and reorder chats beyond Telegram limits in both the main list and archive; keep the 50 most recently opened chats per account.
+- **Remarks & Bookmarks**: Assign per-account local display remarks to groups and channels; bookmark messages from the context menu and filter by tags under Saved Messages.
+- **Double-Tap & Context Menu Control**: Customize double-tap actions (react, reply, repeat, no-quote repeat, translate, edit, or off) and enable, hide, or reorder message context-menu actions.
+- **Sender History & Edit History**: Browse a user's messages in the current chat/topic or across all common groups; keep locally observed text, caption, rich-text, and photo edit history.
+- **Folders & Daily Tasks**: Pick folders right after joining, remember last folder, customize folder icons/tabs, and schedule local per-account "Daily First Launch" tasks alongside native Premium schedules.
+- **Message Utilities**: Optional auto-reveal spoilers, message IDs, timestamp seconds, original forward timestamps, bulk invite revocation, and quick search links.
+
+### Filtering & Privacy
+- **Keyword/Regex + ReSieve Ad Filtering**: Hide/allow rules with live testing and import/export; inspect and correct per-chat ReSieve records directly from any group or channel profile (see [model notes](docs/ad-semantic-model.md) and the [ReSieve repo](https://github.com/RegramDev/ReSieve)).
+- **Per-Group Controls**: Hide specific members in selected groups, exempt chats from filters, temporarily reveal hidden content, and receive member-specific alerts.
+- **Anti-Revoke**: Global or per-chat retention with optional exclusion for newly revoked bot messages, local revoked archive, and customizable icon/text/color/translucent revoked markers.
+- **Ghost & Profile Privacy**: Control story view, online presence, and typing reporting; hide phone numbers in Settings; show profile IDs, DC regions, and estimated registration dates.
+- **Notifications**: Notification content filtering, pin/mention/reply policies, permission diagnostics, and experimental notification recovery.
+
+### Translation, Summarization & Speech
+- **Multi-Engine Translation**: Telegram, Apple, Google, Yandex, TranSmart, and custom OpenAI/Anthropic LLMs for messages, chats, outgoing compose text, and in-app web pages while preserving links, code, and formatting.
+- **AI Message Summarization**: Off by default with a separate endpoint, model, prompt, and API key; supports time ranges (up to 5,000 messages / 64,000 bytes) and single/multi-selection (up to 100 messages) with explicit pre-upload confirmation.
+- **Speech-to-Text**: Choose Telegram (including 13.5 on-device `tinyasr`), Apple Speech, or custom OpenAI-compatible Transcriptions API for voice notes and round videos, rendered inline with copy, translate, and retry controls.
+
+### Media, Appearance & Network
+- **Media Tools**: Send local audio files (MP3/M4A/OGG/Opus, up to 60 minutes) as voice messages with native preview; fix link previews for X/Twitter, Instagram, TikTok, Reddit, Bluesky, and Pixiv; save static/animated stickers as PNG/GIF or back up sticker packs as ZIP; single-message screenshots, media metadata, HD/large photo controls, per-video album duration badges, and refined video controls.
+- **Appearance & Input**: 28 light/dark app icons; streamlined tab bar with Contacts/Calls toggles, hidden-tab-bar Settings/account-switcher access, and automatic or 50%–100% width; independent Latin and CJK font selection with TTF/OTF/TTC import; three-way Pangu spacing, Return-to-Send, full rich-text composer/renderer, and local "Show Off" appearance/gifts preview.
+- **Network & Diagnostics**: Built-in HTTPS DNS, System DNS, or custom DoH plus five IPv4/IPv6 policies (automatically falling back to `MtProtoKit` when custom policies are active), DC1–DC5 latency testing, and standalone A/AAAA DNS diagnostics.
+- **Accounts & Backups**: Color QR login, unlimited local accounts, 5-second auto-lock, categorized JSON settings backup/restore, and full local data reset.
+
+> [!NOTE]
+> **Boundaries & Privacy**
+> - Anti-revoke and edit history only preserve content observed on this device; client-side options cannot grant server-enforced Telegram or iOS capabilities.
+> - Custom AI summarization and transcription are strictly user-initiated and exclude secret chats, view-once, and copy-protected media. API keys stay in the local Keychain and are never exported in backups.
+> - Custom DoH and IP policies apply to native Telegram DC and SOCKS5/MTProto proxy connections and fail closed rather than silently downgrading to system DNS.
+
+---
+
+## Settings Map (Reza Pro)
+
+All settings live in **Settings → Reza Pro**, with global search on the Pro home page (shared with native Settings search) and long-press deep links (exporting only page/control identifiers, never stored values). Bookmarks sit directly under Saved Messages on the main Settings screen.
+
+| Section | Contents |
+| --- | --- |
+| **Chats & Messages** | Summarization API, message actions & double-tap, chat list layout, folders |
+| **Input & Sending** | Input toolbar, default formatting, Pangu spacing, Return-to-Send, per-chat input |
+| **Translation & Speech** | Translation providers, custom LLM, web translation, STT providers |
+| **Privacy & Filters** | Keyword/regex rules, ReSieve, hidden users, anti-revoke, archive, ghost mode |
+| **Media & Links** | Link preview fixes, photos, stickers, voice import, camera & playback |
+| **Appearance & Interface** | Fonts, 28 app icons, tab-bar layout, screenshot markers, profile options |
+| **Notifications & Alerts** | Experimental notification recovery, content filters, pin/mention/reply alerts |
+| **Network & Transport** | DNS / DoH / IP policy, transport options, calls, DC1–DC5 & DNS diagnostics |
+| **Show Off** | Local Premium, Stars/TON & local collectible gifts, phone display, ratings |
+| **Management & Tools** | Settings backup/restore, in-app updates (Certificate / TrollStore), local wipe |
+
+---
+
+## Building from Source
+
+### Requirements
+- macOS with full **Xcode 27.1**, **Bazel 9.2.0**, **Python 3**, and **Git** (exact versions in [versions.json](versions.json))
+- App target: `//Telegram:Reza`
+
+### 1. Clone and apply the `rules_apple` compatibility patch
 
 ```sh
 git clone --recursive https://github.com/RegramDev/Regram-ios.git Reza-ios
 cd Reza-ios
 git submodule update --init --recursive
-```
 
-Check and apply the rules_apple compatibility patch as described in the [patch documentation](build-system/patches/README.md):
-
-```sh
+# Inspect and apply the tracked rules_apple patch (see build-system/patches/README.md)
 git -C build-system/bazel-rules/rules_apple apply --check ../../patches/rules_apple-local.patch
 git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-local.patch
 ```
 
-Copy the configuration template into ignored `build-input/` and supply your own Bundle ID, Telegram API credentials, and Team ID. Obtain Telegram API credentials from [my.telegram.org](https://my.telegram.org/apps).
+### 2. Create a local build configuration
+
+Copy the template into Git-ignored `build-input/` and fill in your own Bundle ID, Team ID, and Telegram API credentials from [my.telegram.org](https://my.telegram.org/apps):
 
 ```sh
 mkdir -p build-input
 cp build-system/template_minimal_development_configuration.json build-input/reza-development.json
 ```
 
-Generate a simulator project:
+### 3. Generate a simulator project or build a device IPA
 
 ```sh
+# Generate an Xcode simulator project
 python3 build-system/Make/Make.py --overrideXcodeVersion \
   --cacheDir="$PWD/build-input/bazel-cache" \
   generateProject \
   --configurationPath=build-input/reza-development.json \
   --xcodeManagedCodesigning --disableProvisioningProfiles
-```
 
-Build a device IPA with matching signing material for the main app and all six extensions:
-
-```sh
+# Build an arm64 Release IPA (requires signing assets for the main app and 6 extensions)
 python3 build-system/Make/Make.py --overrideXcodeVersion \
   --cacheDir="$PWD/build-input/bazel-cache" \
   build \
@@ -185,22 +162,32 @@ python3 build-system/Make/Make.py --overrideXcodeVersion \
   --target=//Telegram:Reza
 ```
 
-The output is `bazel-bin/Telegram/Reza.ipa`. Follow the [reference packaging guide](docs/lcsign-reference-packaging.md) when preparing an ad-hoc reference IPA for LCSign or another signing tool. Keep the application identity and data container unchanged for an in-place upgrade.
+The built package is written to `bazel-bin/Telegram/Reza.ipa`. To create a re-signable ad-hoc reference IPA for tools such as LCSign, follow [docs/lcsign-reference-packaging.md](docs/lcsign-reference-packaging.md).
 
-`--overrideXcodeVersion` skips the version check; it does not guarantee toolchain compatibility. Never commit API credentials, certificates, provisioning profiles, IPAs, or real account data.
+> [!WARNING]
+> Never commit API credentials, certificates, provisioning profiles, IPAs, or real account data under `build-input/`. `--overrideXcodeVersion` only skips the version check and does not guarantee toolchain compatibility.
 
-## Documentation and contributions
+---
 
-- [Full feature list and limitations](docs/features.md)
-- [Recent changes](docs/changelog.md)
-- [Documentation index](docs/README.md)
-- [Updates and installation](docs/app-updates.md)
-- [Rich-text input](docs/richtext-composer.md)
-- [UI testing](docs/ui-testing.md)
-- [Contributing](.github/CONTRIBUTING.md)
+## Documentation
 
-Reza is not affiliated with the official Telegram project. Follow this repository's and its dependencies' licenses when distributing a modified client, and identify it clearly as unofficial.
+| Document | Description |
+| --- | --- |
+| [docs/features.md](docs/features.md) | Complete feature catalog, entry points, defaults, and limits |
+| [docs/changelog.md](docs/changelog.md) | Release history |
+| [docs/upstream-sync/13.5.md](docs/upstream-sync/13.5.md) | Telegram 13.5 upstream sync notes |
+| [docs/ad-semantic-model.md](docs/ad-semantic-model.md) | ReSieve on-device classifier architecture and boundaries |
+| [docs/app-updates.md](docs/app-updates.md) | In-app updates, local signing, and TrollStore installation |
+| [docs/lcsign-reference-packaging.md](docs/lcsign-reference-packaging.md) | Ad-hoc reference IPA packaging and verification |
+| [docs/richtext-composer.md](docs/richtext-composer.md) | Rich-text editing and rendering design |
+| [docs/ui-testing.md](docs/ui-testing.md) | XCUITest and offline regression checks |
+| [build-system/ci/README.md](build-system/ci/README.md) | Branch conventions, GitHub Actions, and release flow |
+| [docs/README.md](docs/README.md) | Full documentation index |
+| [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) | Contributing guide |
 
-## Community and acknowledgements
+---
 
-Thanks to the [LINUX DO](https://linux.do/) community for providing a place to share and discuss open-source projects. Community members are welcome to share their experience with Reza and suggest improvements.
+## Disclaimer & Community
+
+- Reza is an independently maintained unofficial client and is not affiliated with Telegram. Redistributions must comply with the licenses of this repository and its upstream/third-party dependencies and clearly identify the build as unofficial.
+- Thanks to the [LINUX DO](https://linux.do/) community for hosting discussion and feedback around open-source projects — issues, ideas, and pull requests are always welcome.
