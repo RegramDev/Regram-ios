@@ -10,7 +10,7 @@ public enum ChatListV2FolderId: Hashable {
 /// The folders in the order the tabs and the pager show them (`ChatListControllerImpl.reloadFilters`): the server's
 /// order, except that a non-premium account has All Chats first; All Chats is added first when the server's list lacks
 /// it (`ChatListContainerNode.updateAvailableFilters`).
-public func chatListV2FolderOrder(items: [ChatListV2FolderId], isPremium: Bool?) -> [ChatListV2FolderId] {
+public func chatListV2FolderOrder(items: [ChatListV2FolderId], isPremium: Bool?, includeAllIfMissing: Bool = true) -> [ChatListV2FolderId] { // MARK: Regram
     var result: [ChatListV2FolderId] = []
     for item in items {
         if case .all = item, isPremium == false, !result.isEmpty {
@@ -19,7 +19,7 @@ public func chatListV2FolderOrder(items: [ChatListV2FolderId], isPremium: Bool?)
             result.append(item)
         }
     }
-    if !result.contains(.all) {
+    if includeAllIfMissing && !result.contains(.all) {
         result.insert(.all, at: 0)
     }
     return result
@@ -43,7 +43,7 @@ public func chatListV2ResolvedFolderSelection(selected: ChatListV2FolderId?, pre
             }
         }
     }
-    return .all
+    return order.first ?? .all // MARK: Regram
 }
 
 /// The pages that exist: the selected folder and its neighbours (`ChatListContainerNode`, CLCN:1170-1183).

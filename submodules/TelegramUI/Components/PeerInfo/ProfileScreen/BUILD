@@ -55,6 +55,13 @@ swift_library(
         ":ProfileScreenBundle",
     ],
     deps = [
+        "//Reza/RGLocalGifts", # MARK: Regram
+        "//Reza/RGFeatureSignals:RGFeatureSignals", # MARK: Regram
+        "//Reza/RGSettingsUI:RGSettingsUI", # MARK: Regram
+        "//Reza/RGStrings:RGStrings", # MARK: Regram
+        "//Reza/RGSimpleSettings:RGSimpleSettings", # MARK: Regram
+        "//Reza/RGRegDateScheme:RGRegDateScheme", # MARK: Regram
+        "//submodules/LocalizedPeerData", # MARK: Regram
         "//submodules/AccountContext",
         "//submodules/AccountUtils",
         "//submodules/CallListUI",

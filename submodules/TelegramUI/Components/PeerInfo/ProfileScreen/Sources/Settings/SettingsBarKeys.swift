@@ -5,6 +5,8 @@ import ContextUI
 import TelegramPresentationData
 import PeerInfoPaneNode
 import ProfileModel
+import RGSimpleSettings // MARK: Regram
+import RGSettingsUI // MARK: Regram
 
 /// The Settings bar's keys (today's `peerInfoNavigationButtonSets` with `isSettings`): QR on the left, Search and Edit on
 /// the right; Cancel and Done while editing. Search is drawn by the one icon slot, as on profile v2 (`ProfileBarKeys`).
@@ -14,9 +16,11 @@ final class SettingsBarKeys {
     private lazy var items = PeerInfoNavigationItems(slotNode: self.iconButton)
     private var didApply = false
     private var appliedIsEditing: Bool?
+    private var appliedHideTabBar: Bool? // MARK: Regram
     private var appliedTheme: PresentationTheme?
     private var appliedStrings: PresentationStrings?
     private var iconColor: UIColor?
+    private var rgLeadingButtons: (node: RGSettingsLeadingButtonsNode, item: UIBarButtonItem)? // MARK: Regram
     private var cachedResources: (theme: PresentationTheme, strings: PresentationStrings, resources: PeerInfoNavigationItemResources)?
 
     var perform: ((PeerInfoHeaderNavigationButtonKey, UIView?) -> Void)?
@@ -60,14 +64,16 @@ final class SettingsBarKeys {
         guard let controller = self.controller else {
             return
         }
-        // Applied again on a mode, theme or language change (the keys' titles: Edit, Cancel, Done).
-        if self.appliedIsEditing == isEditing && self.appliedTheme === presentationData.theme && self.appliedStrings === presentationData.strings {
+        let hideTabBar = !RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible // MARK: Regram
+        // Applied again on a mode, tab-bar visibility, theme or language change (the keys' titles: Edit, Cancel, Done).
+        if self.appliedIsEditing == isEditing && self.appliedHideTabBar == hideTabBar && self.appliedTheme === presentationData.theme && self.appliedStrings === presentationData.strings {
             if let buttonColor {
                 self.updateIconColor(buttonColor)
             }
             return
         }
         self.appliedIsEditing = isEditing
+        self.appliedHideTabBar = hideTabBar
         self.appliedTheme = presentationData.theme
         self.appliedStrings = presentationData.strings
         var flags = PeerInfoNavigationFlags()
@@ -80,13 +86,38 @@ final class SettingsBarKeys {
                 self.updateIconColor(buttonColor)
             }
         }
-        self.items.apply(set, resources: self.resources(presentationData: presentationData), to: controller.navigationItem, animated: self.didApply && animated)
+        // MARK: Regram — expose Back + QR when the bottom tab bar is hidden.
+        var leftItemOverride: UIBarButtonItem?
+        if !isEditing && hideTabBar {
+            let leading: (node: RGSettingsLeadingButtonsNode, item: UIBarButtonItem)
+            if let current = self.rgLeadingButtons {
+                leading = current
+            } else {
+                let node = RGSettingsLeadingButtonsNode()
+                node.back = { [weak self] in self?.perform?(.back, nil) }
+                node.openQR = { [weak self] in self?.perform?(.qrCode, nil) }
+                if let item = UIBarButtonItem(customDisplayNode: node) {
+                    leading = (node, item)
+                    self.rgLeadingButtons = leading
+                } else {
+                    leading = (node, UIBarButtonItem())
+                }
+            }
+            let theme = presentationData.theme
+            leading.node.update(backImage: PresentationResourcesRootController.navigationBackIcon(theme), qrImage: PresentationResourcesRootController.navigationQrCodeIcon(theme), color: self.iconColor ?? buttonColor ?? theme.rootController.navigationBar.buttonColor, backTitle: presentationData.strings.Common_Back, qrTitle: presentationData.strings.PeerInfo_QRCode_Title)
+            leftItemOverride = leading.item
+        }
+        self.items.apply(set, resources: self.resources(presentationData: presentationData), to: controller.navigationItem, animated: self.didApply && animated, leftItemOverride: leftItemOverride)
         self.didApply = true
     }
 
     func updateButtonColor(_ color: UIColor, transition: ContainedViewLayoutTransition = .immediate) {
         if self.items.appliedSlotKey != nil {
             self.updateIconColor(color, transition: transition)
+        }
+        // MARK: Regram — keep custom Back + QR colors aligned with the bar glass.
+        if let leading = self.rgLeadingButtons, let theme = self.appliedTheme, let strings = self.appliedStrings {
+            leading.node.update(backImage: PresentationResourcesRootController.navigationBackIcon(theme), qrImage: PresentationResourcesRootController.navigationQrCodeIcon(theme), color: color, backTitle: strings.Common_Back, qrTitle: strings.PeerInfo_QRCode_Title)
         }
     }
 

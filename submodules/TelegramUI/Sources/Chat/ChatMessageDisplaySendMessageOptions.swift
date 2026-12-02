@@ -38,7 +38,7 @@ private func makeRichTextSendPreview(context: AccountContext, content: ChatInput
     return ChatSendMessageRichTextPreview(context: context, instantPage: instantPage(from: content))
 }
 
-func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, node: ASDisplayNode, gesture: ContextGesture) {
+func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, node: ASDisplayNode, gesture: ContextGesture?) { // MARK: Regram
     guard let peerId = selfController.chatLocation.peerId, let textInputView = selfController.chatDisplayNode.textInputView(), let layout = selfController.validLayout else {
         return
     }
@@ -105,8 +105,8 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
         ChatSendMessageContextScreen.initialData(context: selfController.context, currentMessageEffectId: currentMessageEffect?.id),
         alwaysUseAI
     )
-    |> deliverOnMainQueue).startStandalone(next: { [weak selfController] peerView, effectItems, availableMessageEffects, hasPremium, editMessages, initialData, alwaysUseAI in
-        guard let selfController, let peer = peerViewMainPeer(peerView) else {
+    |> deliverOnMainQueue).startStandalone(next: { [weak selfController, weak node] peerView, effectItems, availableMessageEffects, hasPremium, editMessages, initialData, alwaysUseAI in
+        guard let selfController, let node, let peer = peerViewMainPeer(peerView) else {
             return
         }
         

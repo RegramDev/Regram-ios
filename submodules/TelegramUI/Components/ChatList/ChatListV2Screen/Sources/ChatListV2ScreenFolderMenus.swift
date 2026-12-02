@@ -416,7 +416,8 @@ extension ChatListV2Screen {
             }
             
             if strongSelf.shared.currentPageData.filter?.id == id {
-                strongSelf.switchToFolder(.all, completion: {
+                let fallbackId = strongSelf.shared.folders?.order.first(where: { $0 != .filter(id) }) ?? .all // MARK: Regram
+                strongSelf.switchToFolder(fallbackId, completion: {
                     commit()
                 })
             } else {
@@ -494,7 +495,8 @@ extension ChatListV2Screen {
                                         return
                                     }
                                     if self.shared.currentPageData.filter?.id == id {
-                                        self.switchToFolder(.all, completion: {
+                                        let fallbackId = self.shared.folders?.order.first(where: { $0 != .filter(id) }) ?? .all // MARK: Regram
+                                        self.switchToFolder(fallbackId, completion: {
                                         })
                                     }
                                 }

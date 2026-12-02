@@ -12,6 +12,7 @@ import ContextUI
 import DeviceAccess
 import PresentationDataUtils
 import SettingsModel
+import RGFeatureSignals // MARK: Regram
 
 /// What the Settings tab's item shows (today's `PeerInfoScreenImpl(isSettings: true)` tab item).
 struct SettingsTabItemValue {
@@ -162,10 +163,15 @@ func settingsTabItemSignal(context: AccountContext, accountsAndPeers: Signal<((A
         icon = UIImage(bundleImageName: "Chat List/Tabs/IconSettings")
     }
 
-    return combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, notificationsAuthorizationStatus, notificationsWarningSuppressed, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge)
-    |> map { presentationData, notificationsAuthorizationStatus, notificationsWarningSuppressed, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> SettingsTabItemValue in
+    // MARK: Regram — honor the user's permission-warning suppression toggle on the Settings tab badge.
+    let hidePermissionWarnings = rgFeatureBoolSignal("features.hideTabBarPermissionWarnings", defaultValue: false)
+    let permissionStatus = combineLatest(notificationsAuthorizationStatus, notificationsWarningSuppressed, hidePermissionWarnings)
+
+    return combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, permissionStatus, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge)
+    |> map { presentationData, permissionStatus, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> SettingsTabItemValue in
+        let (notificationsAuthorizationStatus, notificationsWarningSuppressed, hidePermissionWarnings) = permissionStatus
         let badge = settingsTabBadge(
-            notificationsWarning: shouldDisplayNotificationsPermissionWarning(status: notificationsAuthorizationStatus, suppressed: notificationsWarningSuppressed),
+            notificationsWarning: !hidePermissionWarnings && shouldDisplayNotificationsPermissionWarning(status: notificationsAuthorizationStatus, suppressed: notificationsWarningSuppressed),
             validatePhone: suggestions.contains(.validatePhoneNumber),
             validatePassword: suggestions.contains(.validatePassword),
             otherAccountsUnread: accountTabBarAvatarBadge

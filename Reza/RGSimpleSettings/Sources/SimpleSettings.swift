@@ -248,6 +248,7 @@ public class RGSimpleSettings {
         self.contentFilterCacheLock.unlock()
         self.antiRevokeCacheLock.lock()
         self.cachedAntiRevokePeerIds = nil
+        self.cachedAntiRevokeDisabledPeerIds = nil
         self.antiRevokeCacheLock.unlock()
     }
     
@@ -347,6 +348,7 @@ public class RGSimpleSettings {
         case groupNotificationSenders
         case messageFilterDisabledPeerIds
         case antiRevokePeerIds
+        case antiRevokeDisabledPeerIds
         case inputToolbar
         case pinnedMessageNotifications
         case mentionsAndRepliesNotifications
@@ -662,6 +664,7 @@ public class RGSimpleSettings {
         Keys.groupNotificationSenders.rawValue: [],
         Keys.messageFilterDisabledPeerIds.rawValue: [],
         Keys.antiRevokePeerIds.rawValue: [],
+        Keys.antiRevokeDisabledPeerIds.rawValue: [],
         // MARK: Ghost Mode — the app group suite, because the share/notification extensions run
         // TelegramCore too and must not leak a presence signal the main app is suppressing.
         Keys.ghostDontReadStories.rawValue: false,
@@ -861,7 +864,13 @@ public class RGSimpleSettings {
     public var hideStories: Bool
 
     @UserDefault(key: Keys.disableAllAds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
-    public var disableAllAds: Bool
+    public var disableAllAds: Bool {
+        didSet {
+            if self.disableAllAds != oldValue {
+                NotificationCenter.default.post(name: Self.contentFiltersDidChangeNotification, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.antiRevoke.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiRevoke: Bool
@@ -1068,8 +1077,8 @@ public class RGSimpleSettings {
         if !changedKeys.isDisjoint(with: ["messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders"]) {
             self.notifyContentFiltersChanged(postNotification: false)
         }
-        if changedKeys.contains("antiRevokePeerIds") {
-            self.antiRevokeCacheLock.lock(); self.cachedAntiRevokePeerIds = nil; self.antiRevokeCacheLock.unlock()
+        if !changedKeys.isDisjoint(with: ["antiRevokePeerIds", "antiRevokeDisabledPeerIds"]) {
+            self.antiRevokeCacheLock.lock(); self.cachedAntiRevokePeerIds = nil; self.cachedAntiRevokeDisabledPeerIds = nil; self.antiRevokeCacheLock.unlock()
         }
         self.synchronizeShared()
         // MARK: Regram — restore/reset transport preferences into the extension store as well.
@@ -1089,11 +1098,11 @@ public class RGSimpleSettings {
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         if touches("hideChatListSeparators", "compactChatList", "chatListLines") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
-        if touches("messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
+        if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
-        if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }
+        if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }
         if touches("messageSummaryEnabled") { center.post(name: Self.summarySettingsDidChange, object: nil) }
         if touches("ghostDontSendOnline") { center.post(name: Self.ghostOnlinePresenceDidChange, object: nil) }
         if touches(RGNotificationExperiment.key) { center.post(name: RGNotificationExperiment.changed, object: nil) }
@@ -1728,9 +1737,14 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.antiRevokePeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var antiRevokePeerIdsRaw: [String]
 
-    /// Deletions are checked per message, so the decoded set is memoised.
+    // MARK: Regram — per-chat exclusions while global anti-revoke is enabled.
+    @UserDefault(key: Keys.antiRevokeDisabledPeerIds.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
+    public var antiRevokeDisabledPeerIdsRaw: [String]
+
+    /// Deletions are checked per message, so the decoded sets are memoised.
     private let antiRevokeCacheLock = NSLock()
     private var cachedAntiRevokePeerIds: Set<Int64>?
+    private var cachedAntiRevokeDisabledPeerIds: Set<Int64>?
 
     public var antiRevokePeerIds: Set<Int64> {
         get {
@@ -1751,26 +1765,58 @@ public class RGSimpleSettings {
         }
     }
 
+    public var antiRevokeDisabledPeerIds: Set<Int64> {
+        get {
+            self.antiRevokeCacheLock.lock()
+            defer { self.antiRevokeCacheLock.unlock() }
+            if let cached = self.cachedAntiRevokeDisabledPeerIds {
+                return cached
+            }
+            let decoded = Set(self.antiRevokeDisabledPeerIdsRaw.compactMap { Int64($0) })
+            self.cachedAntiRevokeDisabledPeerIds = decoded
+            return decoded
+        }
+        set {
+            self.antiRevokeCacheLock.lock()
+            self.antiRevokeDisabledPeerIdsRaw = newValue.map { String($0) }
+            self.cachedAntiRevokeDisabledPeerIds = newValue
+            self.antiRevokeCacheLock.unlock()
+        }
+    }
+
     /// Whether anti-revoke applies anywhere, so a deletion can take the upstream path untouched
     /// when it does not.
     public var isAntiRevokeActive: Bool {
         return self.antiRevoke || !self.antiRevokePeerIds.isEmpty
     }
 
-    /// Whether messages revoked in `peerId` are kept: on for every chat, or for this one.
+    /// Whether messages revoked in `peerId` are kept: globally on unless excluded, or explicitly enabled.
     public func isAntiRevokeEnabled(forPeer peerId: Int64) -> Bool {
-        return self.antiRevoke || self.antiRevokePeerIds.contains(peerId)
+        if self.antiRevoke {
+            return !self.antiRevokeDisabledPeerIds.contains(peerId)
+        }
+        return self.antiRevokePeerIds.contains(peerId)
     }
 
     public func setAntiRevokeEnabled(_ enabled: Bool, forPeer peerId: Int64) {
         self.preferenceMutationLock.lock()
-        var ids = self.antiRevokePeerIds
-        if enabled {
-            ids.insert(peerId)
+        if self.antiRevoke {
+            var disabled = self.antiRevokeDisabledPeerIds
+            if enabled {
+                disabled.remove(peerId)
+            } else {
+                disabled.insert(peerId)
+            }
+            self.antiRevokeDisabledPeerIds = disabled
         } else {
-            ids.remove(peerId)
+            var ids = self.antiRevokePeerIds
+            if enabled {
+                ids.insert(peerId)
+            } else {
+                ids.remove(peerId)
+            }
+            self.antiRevokePeerIds = ids
         }
-        self.antiRevokePeerIds = ids
         self.preferenceMutationLock.unlock()
     }
 

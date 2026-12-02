@@ -10,7 +10,7 @@ import Foundation
     }
 
     static func message(_ number: Int32, hidden: Bool = true, peerId: PeerId = peer, threadId: Int64? = nil, incoming: Bool = true, namespace: Int32 = Namespaces.Message.Cloud, tagged: Bool = true, consumed: Bool = false, pending: Bool = false, timestamp: Int32? = nil) -> Message {
-        Message(id: MessageId(peerId: peerId, namespace: namespace, id: number), threadId: threadId, timestamp: timestamp ?? number, flags: incoming ? [.IsIncomingMask] : [], tags: tagged ? [.unseenPersonalMessage] : [], attributes: [ConsumablePersonalMentionMessageAttribute(consumed: consumed, pending: pending)], text: hidden ? "blocked" : "visible")
+        Message(id: MessageId(peerId: peerId, namespace: namespace, id: number), threadId: threadId, timestamp: timestamp ?? number, flags: incoming ? [.IsIncomingMask] : [], tags: tagged ? [.unseenPersonalMessage] : [], attributes: tagged ? [ConsumablePersonalMentionMessageAttribute(consumed: consumed, pending: pending)] : [], text: hidden ? "blocked" : "visible")
     }
 
     static func hidden(_ message: Message) -> Bool { message.text == "blocked" }

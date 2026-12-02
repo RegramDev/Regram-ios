@@ -3032,11 +3032,11 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
         }
         self.interaction?.displayLivePhotoIcon = displayLivePhotoIcon
         
-        // MARK: Regram — clipboard images start with HD enabled independently of the gallery default.
+        // MARK: Regram — clipboard images and sendLargePhotos start with HD enabled.
         let isPastedPhoto: Bool
         if case let .media(media) = subject { isPastedPhoto = media.contains { if case .image = $0 { return true }; return false } }
         else { isPastedPhoto = false }
-        let highQualityPhoto = isPastedPhoto || UserDefaults.standard.bool(forKey: "TG_photoHighQuality_v0")
+        let highQualityPhoto = isPastedPhoto || UserDefaults.standard.bool(forKey: "TG_photoHighQuality_v0") || RGSimpleSettings.shared.sendLargePhotos
         if highQualityPhoto {
             self.interaction?.editingState.setHighQualityPhoto(highQualityPhoto)
         }

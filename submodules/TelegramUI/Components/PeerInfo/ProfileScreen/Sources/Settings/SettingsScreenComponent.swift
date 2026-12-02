@@ -18,6 +18,8 @@ import ItemListPeerItem
 import ContextUI
 import AsyncDisplayKit
 import EdgeEffect
+import RGSimpleSettings // MARK: Regram
+import RGLocalGifts // MARK: Regram
 
 /// The Settings tab's page (Settings v2): the page core's header (My Profile's, with the "+phone • @username" status
 /// line) over the Settings cards, on CoreList's engine. Hosts `ProfilePageCore` as the profile's view does, without tabs,
@@ -28,15 +30,19 @@ final class SettingsScreenComponent: Component {
     let context: AccountContext
     let data: PeerInfoScreenData?
     let presentationData: PresentationData
+    let rgFeatureShowCallsTab: Bool // MARK: Regram
+    let rgRevision: Int // MARK: Regram
 
-    init(context: AccountContext, data: PeerInfoScreenData?, presentationData: PresentationData) {
+    init(context: AccountContext, data: PeerInfoScreenData?, presentationData: PresentationData, rgFeatureShowCallsTab: Bool = false, rgRevision: Int = 0) {
         self.context = context
         self.data = data
         self.presentationData = presentationData
+        self.rgFeatureShowCallsTab = rgFeatureShowCallsTab
+        self.rgRevision = rgRevision
     }
 
     static func ==(lhs: SettingsScreenComponent, rhs: SettingsScreenComponent) -> Bool {
-        return lhs.context === rhs.context && lhs.data === rhs.data && lhs.presentationData === rhs.presentationData
+        return lhs.context === rhs.context && lhs.data === rhs.data && lhs.presentationData === rhs.presentationData && lhs.rgFeatureShowCallsTab == rhs.rgFeatureShowCallsTab && lhs.rgRevision == rhs.rgRevision
     }
 
     final class View: UIView, ProfilePageCoreHost {
@@ -170,8 +176,9 @@ final class SettingsScreenComponent: Component {
                 return ""
             }
             var parts: [String] = []
-            if let phone = user.phone, !phone.isEmpty {
-                parts.append(formatPhoneNumber(context: context, number: phone))
+            // MARK: Regram — respect hidePhoneInSettings and local phone display formatting.
+            if !RGSimpleSettings.shared.hidePhoneInSettings, let phone = user.phone, !phone.isEmpty, let formattedPhone = rgFormattedDisplayedPhone(context: context, peerId: user.id, phone: phone), !formattedPhone.isEmpty {
+                parts.append(formattedPhone)
             }
             if let username = user.addressName, !username.isEmpty {
                 parts.append("@\(username)")
@@ -217,6 +224,7 @@ final class SettingsScreenComponent: Component {
 
             if let data = component.data, var snapshot = ProfileSnapshot(data: data, context: component.context, presentationData: component.presentationData, isOpenedFromChat: false, videoCallsEnabled: false, isMyProfile: true) {
                 snapshot.statusText = View.statusText(context: component.context, peer: data.peer)
+                snapshot.walletBalanceNano = nil // MARK: Regram — match legacy PeerInfoHeaderNode (!isSettings): balance pill belongs on My Profile, not Settings.
                 core.snapshot = snapshot
                 // The pattern behind the avatar on a coloured page (today's cover).
                 core.updateHeaderPattern(peer: data.peer, isSuspiciousPeer: false)
@@ -278,7 +286,7 @@ final class SettingsScreenComponent: Component {
                 var contents = self.rowContents
                 self.loadBotIcons(data.globalSettings?.bots ?? [], context: component.context)
                 let logoutTitle = component.presentationData.strings.Settings_Context_Logout
-                let rows = SettingsRowBuilder.build(sections: settingsSections(settingsFacts(data: data, context: component.context)), data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
+                let rows = SettingsRowBuilder.build(sections: settingsSections(settingsFacts(data: data, context: component.context, rgFeatureShowCallsTab: component.rgFeatureShowCallsTab)), data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
                     self?.controller?.openFaq(anchor: anchor)
                 }, accountInteraction: { accountId in
                     // Today's account row's swipe: Log Out, which confirms first.

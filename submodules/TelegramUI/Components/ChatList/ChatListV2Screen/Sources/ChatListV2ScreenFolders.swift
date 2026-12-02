@@ -6,6 +6,7 @@ import ComponentFlow
 import TelegramCore
 import TelegramPresentationData
 import AccountContext
+import RGSimpleSettings // MARK: Regram
 import ChatListUI
 import ChatListFilterTabContainerNode
 import HorizontalTabsComponent
@@ -53,10 +54,22 @@ extension ChatListV2Screen {
             let isPremium = accountPeer?.isPremium
             self.isPremium = isPremium ?? false
 
+            // MARK: Regram — omit hidden "All Chats" when real folders exist so swiping cannot reveal it.
+            let hasRealFolder = countAndFilterItems.1.contains(where: {
+                if case .filter = $0.0 { return true }
+                return false
+            })
+            let hideAllChats = RGSimpleSettings.shared.allChatsHidden && hasRealFolder
+            let rawFilterItems = hideAllChats ? countAndFilterItems.1.filter {
+                if case .allChats = $0.0 { return false }
+                return true
+            } : countAndFilterItems.1
+            let effectiveFilterItems = rawFilterItems.isEmpty ? countAndFilterItems.1 : rawFilterItems
+
             var tabEntries: [ChatListFilterTabEntry] = []
             var items: [ChatListV2FolderId] = []
             var filters: [Int32: ChatListFilter] = [:]
-            for (filter, unreadCount, hasUnmutedUnread) in countAndFilterItems.1 {
+            for (filter, unreadCount, hasUnmutedUnread) in effectiveFilterItems {
                 switch filter {
                 case .allChats:
                     if let isPremium, !isPremium && tabEntries.count > 0 {
@@ -71,9 +84,9 @@ extension ChatListV2Screen {
                     filters[id] = filter
                 }
             }
-            let order = chatListV2FolderOrder(items: items, isPremium: isPremium)
+            let order = chatListV2FolderOrder(items: items, isPremium: isPremium, includeAllIfMissing: !hideAllChats || items.isEmpty) // MARK: Regram
             let first: ChatListV2FolderId
-            switch countAndFilterItems.1.first?.0 ?? .allChats {
+            switch effectiveFilterItems.first?.0 ?? .allChats {
             case .allChats:
                 first = .all
             case let .filter(id, _, _, _):
@@ -164,6 +177,8 @@ extension ChatListV2Screen {
                         case .accountFreeze:
                             self.shared.currentPageData.interactionHost.interaction?.openAccountFreezeInfo()
                         case let .link(_, url, _, _):
+                            self.shared.currentPageData.interactionHost.interaction?.openUrl(url)
+                        case let .rgUrl(_, _, _, url, _, _): // MARK: Regram
                             self.shared.currentPageData.interactionHost.interaction?.openUrl(url)
                         }
                     },
@@ -337,7 +352,10 @@ extension ChatListV2Screen {
         }
         var folderId = ChatListV2FolderId(id)
         if let filterId = folderId.filterId, self.shared.folders?.filters[filterId] == nil {
-            folderId = .all
+            folderId = self.shared.folders?.order.first ?? .all // MARK: Regram
+        }
+        if let order = self.shared.folders?.order, !order.contains(folderId), let first = order.first {
+            folderId = first // MARK: Regram
         }
         self.shared.switchToFolder?(folderId, nil)
     }

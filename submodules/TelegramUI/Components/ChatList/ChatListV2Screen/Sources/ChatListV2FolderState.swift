@@ -17,8 +17,10 @@ struct ChatListV2FolderState {
 
     /// The last page a swipe reaches: past the limit (All Chats counts as one more) the premium screen opens instead.
     var maxIndex: Int {
-        let limit = self.limit.map { Int($0) + 1 } ?? self.order.count
-        return min(limit, self.order.count) - 1
+        // MARK: Regram — only count All Chats toward the limit when it is present in order.
+        let hasAllChats = self.order.contains(.all)
+        let limit = self.limit.map { Int($0) + (hasAllChats ? 1 : 0) } ?? self.order.count
+        return max(0, min(limit, self.order.count) - 1)
     }
 
     /// The folder's index among the folders, All Chats not counted (`folderFilterIndex`, CLCN:1623-1639).

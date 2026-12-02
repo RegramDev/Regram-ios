@@ -1037,9 +1037,10 @@ func openResolvedUrlImpl(
             }
         case let .settings(section):
             dismissInput()
+            let targetNavigationController = navigationController ?? (context.sharedContext.mainWindow?.viewController as? NavigationController) // MARK: Regram
             switch section {
             case let .path(path):
-                if let navigationController {
+                if let navigationController = targetNavigationController {
                     if path.isEmpty {
                         if let rootController = context.sharedContext.mainWindow?.viewController as? TelegramRootController {
                             rootController.openSettings(edit: false)
@@ -1051,7 +1052,7 @@ func openResolvedUrlImpl(
             case let .legacy(legacySection):
                 switch legacySection {
                 case .theme:
-                    if let navigationController {
+                    if let navigationController = targetNavigationController {
                         let controller = themeSettingsController(context: context)
                         controller.navigationPresentation = .modal
                         

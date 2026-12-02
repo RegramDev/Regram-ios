@@ -483,8 +483,11 @@ actor WalletEngineStorage {
         var query = try self.baseQuery(service: self.secretService, account: secretRef.value)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let (status, _) = self.executeWithAccessGroupFallback(query) { activeQuery -> (OSStatus, CFTypeRef?) in
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(activeQuery as CFDictionary, &result)
+            return (status, result)
+        }
         if status == errSecItemNotFound { return false }
         guard status == errSecSuccess else { throw WalletEngineStorageError.keychainStatus(status) }
         return true
@@ -574,12 +577,26 @@ actor WalletEngineStorage {
         return query
     }
 
+    // MARK: Regram — retry without explicit kSecAttrAccessGroup when a re-signed build lacks that entitlement.
+    private func executeWithAccessGroupFallback<T>(_ query: [String: Any], perform: ([String: Any]) -> (OSStatus, T)) -> (OSStatus, T) {
+        let primary = perform(query)
+        if primary.0 == errSecMissingEntitlement, query[kSecAttrAccessGroup as String] != nil {
+            var fallback = query
+            fallback.removeValue(forKey: kSecAttrAccessGroup as String)
+            return perform(fallback)
+        }
+        return primary
+    }
+
     private func read(service: String, account: String) throws -> Data? {
         var query = try self.baseQuery(service: service, account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        let (status, item) = self.executeWithAccessGroupFallback(query) { activeQuery -> (OSStatus, CFTypeRef?) in
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(activeQuery as CFDictionary, &result)
+            return (status, result)
+        }
         if status == errSecItemNotFound {
             return nil
         }
@@ -591,27 +608,29 @@ actor WalletEngineStorage {
 
     private func write(_ data: Data, service: String, account: String) throws {
         let query = try self.baseQuery(service: service, account: account)
-        let updateStatus = SecItemUpdate(
-            query as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
-        )
-        if updateStatus == errSecSuccess {
-            return
+        let (status, _) = self.executeWithAccessGroupFallback(query) { activeQuery -> (OSStatus, Void) in
+            let updateStatus = SecItemUpdate(
+                activeQuery as CFDictionary,
+                [kSecValueData as String: data] as CFDictionary
+            )
+            if updateStatus == errSecSuccess || updateStatus != errSecItemNotFound {
+                return (updateStatus, ())
+            }
+            var addQuery = activeQuery
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            addQuery[kSecValueData as String] = data
+            return (SecItemAdd(addQuery as CFDictionary, nil), ())
         }
-        guard updateStatus == errSecItemNotFound else {
-            throw WalletEngineStorageError.keychainStatus(updateStatus)
-        }
-        var addQuery = query
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        addQuery[kSecValueData as String] = data
-        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw WalletEngineStorageError.keychainStatus(addStatus)
+        guard status == errSecSuccess else {
+            throw WalletEngineStorageError.keychainStatus(status)
         }
     }
 
     private func remove(service: String, account: String) throws {
-        let status = SecItemDelete(try self.baseQuery(service: service, account: account) as CFDictionary)
+        let query = try self.baseQuery(service: service, account: account)
+        let (status, _) = self.executeWithAccessGroupFallback(query) { activeQuery -> (OSStatus, Void) in
+            return (SecItemDelete(activeQuery as CFDictionary), ())
+        }
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw WalletEngineStorageError.keychainStatus(status)
         }

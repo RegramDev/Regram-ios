@@ -30,7 +30,6 @@ public func rgFilteredMentionIdsToRead(messages: [Message], peerId: PeerId, thre
               threadId == nil || message.threadId == threadId,
               message.index <= readThrough,
               !message.flags.intersection(.IsIncomingMask).isEmpty,
-              message.tags.contains(.unseenPersonalMessage),
               message.attributes.contains(where: { attribute in
                   guard let mention = attribute as? ConsumablePersonalMentionMessageAttribute else { return false }
                   return !mention.consumed && !mention.pending

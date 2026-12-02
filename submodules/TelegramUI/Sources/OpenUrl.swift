@@ -398,6 +398,17 @@ func openExternalUrlImpl(context: AccountContext, urlContext: OpenURLContext, ur
 }
 
 private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURLContext, url: String, forceExternal: Bool, presentationData: PresentationData, navigationController: NavigationController?, dismissInput: @escaping () -> Void) {
+    // MARK: Regram — handle internal Reza settings deep links before forceExternal and fall back to root navigation.
+    let targetNavigationController = navigationController ?? (context.sharedContext.mainWindow?.viewController as? NavigationController)
+    if let candidateUrl = canonicalExternalUrl(from: url),
+       let destination = RGSettingsDestination.parse(candidateUrl, appSpecificScheme: context.sharedContext.applicationBindings.appSpecificScheme),
+       let controller = rgControllerForSettingsLink(context: context, destination: destination) {
+        dismissInput()
+        context.sharedContext.applicationBindings.dismissNativeController()
+        targetNavigationController?.pushViewController(controller)
+        return
+    }
+
     if forceExternal || url.lowercased().hasPrefix("tel:") || url.lowercased().hasPrefix("calshow:") {
         if url.lowercased().hasPrefix("tel:+888") {
             context.sharedContext.presentGlobalController(textAlertController(context: context, title: nil, text: presentationData.strings.Conversation_CantPhoneCallAnonymousNumberError, actions: [
@@ -453,35 +464,39 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
     )
     
     let continueHandling: () -> Void = {
-        // MARK: Regram — local routes also work with queries and current scheme names.
+        // MARK: Regram — local routes also work with queries, current scheme names, and fallback root navigation.
         if let destination = RGSettingsDestination.parse(parsedUrl, appSpecificScheme: context.sharedContext.applicationBindings.appSpecificScheme), let controller = rgControllerForSettingsLink(context: context, destination: destination) {
-            navigationController?.pushViewController(controller)
+            dismissInput()
+            context.sharedContext.applicationBindings.dismissNativeController()
+            targetNavigationController?.pushViewController(controller)
             return
         }
         if let path = rgLocalAppLinkPath(parsedUrl, appSpecificScheme: context.sharedContext.applicationBindings.appSpecificScheme) {
+            dismissInput()
+            context.sharedContext.applicationBindings.dismissNativeController()
             switch path {
                 case "debug":
                     if let debugController = context.sharedContext.makeDebugSettingsController(context: context) {
-                        navigationController?.pushViewController(debugController)
+                        targetNavigationController?.pushViewController(debugController)
                         return
                     }
                 // MARK: Regram — current Regram debug route.
                 case "rgdebug":
-                    navigationController?.pushViewController(rgDebugController(context: context))
+                    targetNavigationController?.pushViewController(rgDebugController(context: context))
                     return
                 case "settings":
-                    navigationController?.pushViewController(context.sharedContext.makeRGProController(context: context))
+                    targetNavigationController?.pushViewController(context.sharedContext.makeRGProController(context: context))
                     return
                 case "ios_settings":
                     context.sharedContext.applicationBindings.openSettings()
                     return
                 case "contacts":
-                    if let lastViewController = navigationController?.viewControllers.last as? ViewController {
+                    if let lastViewController = targetNavigationController?.viewControllers.last as? ViewController {
                         lastViewController.present(ContactsController(context: context), in: .window(.root), with: ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
                     }
                     return
                 case "pro":
-                    navigationController?.pushViewController(context.sharedContext.makeRGProController(context: context))
+                    targetNavigationController?.pushViewController(context.sharedContext.makeRGProController(context: context))
                 case "restart":
                     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
                     let lang = presentationData.strings.rgLanguageCode

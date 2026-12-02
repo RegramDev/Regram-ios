@@ -2389,7 +2389,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 return .single(update)
             }
             let enabled = RGSimpleSettings.shared.mediaLoadingExperiment
-            rgAdWork.prepare(view.entries.map(\.message), accountPeerId: rgFilterAccountPeerId) // MARK: Regram
+            // MARK: Regram — prepare both visible entries and thread-head messages for ReSieve ad projection.
+            var rgAdMessages = view.entries.map(\.message)
+            for additional in view.additionalData {
+                if case let .message(_, threadMessages) = additional {
+                    rgAdMessages.append(contentsOf: threadMessages)
+                }
+            }
+            rgAdWork.prepare(rgAdMessages, accountPeerId: rgFilterAccountPeerId)
             if !enabled && RGContentFilterState(accountPeerId: rgFilterAccountPeerId).isEmpty { return .single(update) }
             let queue = enabled ? RGChatHistoryMessageProcessor.queue : rgFilterQueue
             // MARK: Regram — snapshot preprocessing and filter verdict preparation

@@ -15,7 +15,7 @@ public struct AppConfiguration: Codable, Equatable {
         return AppConfiguration(rgWebSettings: RGWebSettings.defaultValue, rgGHSettings: RGGHSettings.defaultValue, data: nil, hash: 0)
     }
     
-    init(rgWebSettings: RGWebSettings, rgGHSettings: RGGHSettings, data: JSON?, hash: Int32) {
+    init(rgWebSettings: RGWebSettings = RGWebSettings.defaultValue, rgGHSettings: RGGHSettings = RGGHSettings.defaultValue, data: JSON?, hash: Int32) {
         self.rgWebSettings = rgWebSettings
         self.rgGHSettings = rgGHSettings
         self.data = data

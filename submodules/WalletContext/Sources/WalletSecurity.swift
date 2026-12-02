@@ -70,7 +70,8 @@ enum WalletVault {
         #if os(macOS)
         return nil
         #else
-        return try PasscodeEnvironment.shared.privateAccessGroup()
+        // MARK: Regram — fall back to the process default private keychain when no explicit private access group is available.
+        return try? PasscodeEnvironment.shared.privateAccessGroup()
         #endif
     }
 
@@ -112,14 +113,20 @@ enum WalletVault {
     }
 
     static func removeAll(environment: PasscodeEnvironment, readAttributes: ([String: Any]) -> (OSStatus, CFTypeRef?), delete: ([String: Any]) -> OSStatus) throws {
-        let group = try self.keychainAccessGroup()
+        var group = try self.keychainAccessGroup()
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
             kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll,
             kSecAttrSynchronizable as String: false]
-        if let group {
-            query[kSecAttrAccessGroup as String] = group
+        if let activeGroup = group {
+            query[kSecAttrAccessGroup as String] = activeGroup
         }
-        let (status, result) = readAttributes(query)
+        var (status, result) = readAttributes(query)
+        // MARK: Regram — retry without explicit kSecAttrAccessGroup when a re-signed build lacks that entitlement.
+        if status == errSecMissingEntitlement, group != nil {
+            group = nil
+            query.removeValue(forKey: kSecAttrAccessGroup as String)
+            (status, result) = readAttributes(query)
+        }
         if status == errSecItemNotFound { return }
         guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw PasscodeError.keychain(status) }
         let servicePrefix = self.servicePrefix(environment: environment)
@@ -130,8 +137,8 @@ enum WalletVault {
             var deletion: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service, kSecAttrAccount as String: account,
                 kSecAttrSynchronizable as String: false]
-            if let group {
-                deletion[kSecAttrAccessGroup as String] = group
+            if let activeGroup = group {
+                deletion[kSecAttrAccessGroup as String] = activeGroup
             }
             let status = delete(deletion)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }

@@ -80,6 +80,7 @@ def prepare(configuration, destination, bazel):
     for name in sorted(config):
         value = repr(config[name]) if isinstance(config[name], bool) else json.dumps(config[name], ensure_ascii=False)
         variables += name + ' = ' + value + '\n'
+    variables += 'telegram_has_widget_runtime_extension = False\n'
     (destination / 'variables.bzl').write_text(variables)
     os.chmod(destination / 'variables.bzl', 0o600)
     profiles = destination / 'provisioning'

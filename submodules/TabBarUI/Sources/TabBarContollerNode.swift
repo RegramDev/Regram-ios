@@ -276,6 +276,31 @@ final class TabBarControllerNode: ASDisplayNode {
         }
     }
 
+    // MARK: Regram — expose the visual left-to-right controller order for tab swiping and preloading.
+    var rgOrderedVisibleControllerIndices: [Int] {
+        let bottomBarSettings = RGSimpleSettings.shared.bottomBarSettings
+        guard bottomBarSettings.isBottomBarVisible else {
+            return []
+        }
+        let indicesById: [RGBottomBarItemId: Int] = Dictionary(uniqueKeysWithValues: self.tabBarItems.enumerated().compactMap { index, item -> (RGBottomBarItemId, Int)? in
+            guard let id = self.rgItemId(for: item.item) else {
+                return nil
+            }
+            return (id, index)
+        })
+        var ordered = bottomBarSettings.visibleBottomItems.compactMap { indicesById[$0] }
+        let upstreamIndices = self.tabBarItems.enumerated().compactMap { index, item -> Int? in
+            return self.rgItemId(for: item.item) == nil ? index : nil
+        }
+        if !upstreamIndices.isEmpty {
+            let insertionIndex = [RGBottomBarItemId.chats, .settings].compactMap { indicesById[$0] }.compactMap { anchorIndex in
+                ordered.firstIndex(of: anchorIndex)
+            }.first ?? ordered.count
+            ordered.insert(contentsOf: upstreamIndices, at: insertionIndex)
+        }
+        return ordered
+    }
+
     private func updateImpl(params: Params, transition: ContainedViewLayoutTransition) -> CGFloat? {
         var panelsBottomInset: CGFloat = params.layout.insets(options: []).bottom
         if params.layout.metrics.widthClass == .regular, let inputHeight = params.layout.inputHeight, inputHeight != 0.0 {
@@ -354,13 +379,7 @@ final class TabBarControllerNode: ASDisplayNode {
             }.first ?? visibleComponentItems.count
             visibleComponentItems.insert(contentsOf: upstreamItems, at: insertionIndex)
         }
-        let externalComponentItem: TabBarComponent.Item?
-        // MARK: Regram — search belongs to the main capsule; retain standalone navigation items.
-        if bottomBarSettings.isBottomBarVisible, let externalItemId = bottomBarSettings.externalItem, externalItemId != .search, !bottomBarSettings.hiddenItems.contains(externalItemId) {
-            externalComponentItem = makeComponentItem(externalItemId)
-        } else {
-            externalComponentItem = nil
-        }
+        let externalComponentItem: TabBarComponent.Item? = nil // MARK: Regram — visibility-only bottom bar uses pure upstream tabs.
 
 
         let tabBarBottomInset: CGFloat
@@ -417,8 +436,7 @@ final class TabBarControllerNode: ASDisplayNode {
                 selectedId = ObjectIdentifier(selectedItem)
             }
         }
-        // MARK: Regram — hidden search/toolbar glass must not be reused when the bar returns.
-        let tabBarSearchState: ViewController.TabBarSearchState? = self.currentController?.tabBarSearchState ?? ViewController.TabBarSearchState(isActive: false)
+        // MARK: Regram — hidden toolbar glass must not be reused when the bar returns.
         let hasTabBarItems = !visibleComponentItems.isEmpty
         let hasVisibleTabBarContent = hasTabBarItems || externalComponentItem != nil
         let presentationState = RGTabBarPresentationState(hasItems: hasTabBarItems, hasContent: hasVisibleTabBarContent, isHidden: params.isTabBarHidden, hasToolbar: params.toolbar != nil)
@@ -426,7 +444,7 @@ final class TabBarControllerNode: ASDisplayNode {
             self.needsTabBarRecreation = true
         }
         self.tabBarContentState = presentationState
-        if self.needsTabBarRecreation && presentationState.isVisible && tabBarSearchState?.isActive != true {
+        if self.needsTabBarRecreation && presentationState.isVisible {
             self.needsTabBarRecreation = false
             let previousTabBarView = self.tabBarView
             self.tabBarView = ComponentView<Empty>()
@@ -448,12 +466,12 @@ final class TabBarControllerNode: ASDisplayNode {
                 strings: self.strings,
                 items: visibleComponentItems,
                 externalItem: externalComponentItem,
-                search: bottomBarSettings.isBottomBarVisible && bottomBarSettings.isVisible(.search) && self.currentController?.tabBarSearchState != nil ? TabBarComponent.Search(isActive: tabBarSearchState?.isActive == true, activate: { [weak self] in self?.activateSearch() }, deactivate: { [weak self] in self?.deactivateSearch() }) : nil,
                 selectedId: selectedId,
-                outerInsets: UIEdgeInsets(top: 0.0, left: sideInset, bottom: tabBarBottomInset, right: sideInset),
-                showItemTitles: bottomBarSettings.showLabels,
-                height: bottomBarSettings.height, // MARK: Regram
-                rgWidthPercent: bottomBarSettings.automaticWidth ? 0 : RGTabBarLayoutPolicy.normalizedPercent(bottomBarSettings.buttonWidthFillRatio)
+                outerInsets: UIEdgeInsets(top: 0.0, left: tabBarSideInset, bottom: tabBarBottomInset, right: tabBarSideInset),
+                showItemTitles: true,
+                height: .regular, // MARK: Regram — keep native height and labels; honor automatic or manual bar width.
+                rgWidthPercent: bottomBarSettings.automaticWidth ? 0 : RGTabBarLayoutPolicy.normalizedPercent(bottomBarSettings.buttonWidthFillRatio),
+                usesSystemLayout: isSystemLayout
             )),
             environment: {},
             containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - tabBarSideInset * 2.0, height: 100.0)
@@ -473,9 +491,10 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         
         if let tabBarComponentView = self.tabBarView.view {
-            // MARK: Regram — attach restored glass at its final size and opacity.
+            // MARK: Regram — attach restored glass at its final size and opacity without jumping from zero.
+            let wasNotInHierarchy = tabBarComponentView.superview == nil
             let viewTransition: ContainedViewLayoutTransition
-            if tabBarComponentView.superview == nil {
+            if wasNotInHierarchy {
                 viewTransition = .immediate
                 tabBarComponentView.frame = tabBarFrame
                 self.view.addSubview(tabBarComponentView)
@@ -495,7 +514,7 @@ final class TabBarControllerNode: ASDisplayNode {
                     tabBarComponentView.layer.animateAlpha(from: 0.0, to: tabBarAlpha, duration: crossfadeDuration * 0.5, delay: crossfadeDuration * 0.5)
                 }
             }
-            (tabBarComponentView.superview == nil ? viewTransition : tabBarFrameTransition).updateFrame(view: tabBarComponentView, frame: tabBarFrame)
+            (wasNotInHierarchy ? viewTransition : tabBarFrameTransition).updateFrame(view: tabBarComponentView, frame: tabBarFrame)
             viewTransition.updateAlpha(layer: tabBarComponentView.layer, alpha: tabBarAlpha)
             tabBarComponentView.isUserInteractionEnabled = tabBarAlpha > 0.0 // MARK: Regram
             tabBarComponentView.accessibilityElementsHidden = tabBarAlpha == 0.0 // MARK: Regram

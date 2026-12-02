@@ -281,7 +281,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     public func updateIsTabBarHidden(_ value: Bool, transition: ContainedViewLayoutTransition) {
         self.tabBarControllerNode.tabBarHidden = value
         if let layout = self.validLayout {
-            self.containerLayoutUpdated(layout, transition: .animated(duration: 0.4, curve: .slide))
+            self.containerLayoutUpdated(layout, transition: transition)
         }
     }
     
@@ -404,7 +404,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             guard let self else { return }
             let settings = RGSimpleSettings.shared.bottomBarSettings
             if self.currentController?.tabBarSearchState?.isActive == true,
-               !settings.isBottomBarVisible || !settings.isVisible(.search) {
+               !settings.isBottomBarVisible {
                 self.currentController?.tabBarDeactivateSearch()
             }
             if let layout = self.validLayout {
@@ -546,10 +546,14 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         guard let layout = self.validLayout, layout.metrics.widthClass == .compact else {
             return false
         }
+        // MARK: Regram — disable tab swipes when the bottom bar is hidden or fewer than two visible tabs exist.
+        if !RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible {
+            return false
+        }
         if self.tabBarControllerNode.sidePlacement(for: layout) != nil || self.tabBarControllerNode.tabBarHidden {
             return false
         }
-        return self.controllers.count > 1
+        return self.tabBarControllerNode.rgOrderedVisibleControllerIndices.count > 1
     }
     
     /// The directions a horizontal swipe from `point` (in this controller's view) may switch tabs in: the finger moving
@@ -583,11 +587,16 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             return []
         }
         
+        // MARK: Regram — navigate along the configured visible tab order, never into hidden tabs.
+        let orderedIndices = self.tabBarControllerNode.rgOrderedVisibleControllerIndices
+        guard let visualPosition = orderedIndices.firstIndex(of: selectedIndex) else {
+            return []
+        }
         var directions: InteractiveTransitionGestureRecognizerDirections = [.leftCenter, .rightCenter]
-        if selectedIndex == 0 {
+        if visualPosition == 0 {
             directions.remove(.rightCenter)
         }
-        if selectedIndex == self.controllers.count - 1 {
+        if visualPosition == orderedIndices.count - 1 {
             directions.remove(.leftCenter)
         }
         directions.formIntersection(currentController.tabBarSwipeAllowedDirections(at: self.view.convert(point, to: currentController.view)))
@@ -642,10 +651,16 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             return
         }
         // The tabs may have changed since the touch began.
-        if originIndex == 0 {
+        // MARK: Regram — respect the configured visible tab order.
+        let orderedIndices = self.tabBarControllerNode.rgOrderedVisibleControllerIndices
+        guard let visualPosition = orderedIndices.firstIndex(of: originIndex) else {
+            self.cancelTabSwipeRecognizer()
+            return
+        }
+        if visualPosition == 0 {
             directions.remove(.rightCenter)
         }
-        if originIndex == self.controllers.count - 1 {
+        if visualPosition == orderedIndices.count - 1 {
             directions.remove(.leftCenter)
         }
         if directions.isEmpty {
@@ -713,8 +728,17 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     /// hierarchy beside the current tab's. It appears there (`viewWillAppear`, `viewDidAppear`), as a tab a tap
     /// selects does.
     private func addTabSwipeNeighbour(_ tabSwipe: TabSwipe, side: Int, layout: ContainerViewLayout) {
-        let index = tabSwipe.originIndex + side
-        if index < 0 || index >= self.controllers.count {
+        // MARK: Regram — step along the configured visible tab order rather than raw controller indices.
+        let orderedIndices = self.tabBarControllerNode.rgOrderedVisibleControllerIndices
+        guard let visualPosition = orderedIndices.firstIndex(of: tabSwipe.originIndex) else {
+            return
+        }
+        let targetVisualPosition = visualPosition + side
+        guard orderedIndices.indices.contains(targetVisualPosition) else {
+            return
+        }
+        let index = orderedIndices[targetVisualPosition]
+        guard self.controllers.indices.contains(index) else {
             return
         }
         let controller = self.controllers[index]
@@ -970,7 +994,16 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         guard let currentController = self.currentController, let selectedIndex = self.controllers.firstIndex(where: { $0 === currentController }) else {
             return
         }
-        for index in [selectedIndex - 1, selectedIndex + 1] {
+        // MARK: Regram — preload neighbours along the configured visible tab order.
+        let orderedIndices = self.tabBarControllerNode.rgOrderedVisibleControllerIndices
+        guard let visualPosition = orderedIndices.firstIndex(of: selectedIndex) else {
+            return
+        }
+        for neighbourPosition in [visualPosition - 1, visualPosition + 1] {
+            guard orderedIndices.indices.contains(neighbourPosition) else {
+                continue
+            }
+            let index = orderedIndices[neighbourPosition]
             if index < 0 || index >= self.controllers.count {
                 continue
             }

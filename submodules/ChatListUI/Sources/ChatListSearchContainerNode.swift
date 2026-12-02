@@ -271,9 +271,11 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                         context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), subject: subject, updateTextInputState: inputState, activateInput: inputState != nil ? .text : nil, peekData: peekData))
                     case .info:
                         if peer.restrictionText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) == nil {
-                            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigationController] infoController in
-                                navigationController?.pushViewController(infoController)
-                            })
+                            Task { @MainActor [weak navigationController] in
+                                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { infoController in
+                                    navigationController?.pushViewController(infoController)
+                                })
+                            }
                         }
                     case let .withBotStartPayload(startPayload):
                         context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), botStart: startPayload))

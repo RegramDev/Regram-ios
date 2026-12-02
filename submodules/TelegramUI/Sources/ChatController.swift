@@ -6896,7 +6896,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             self.chatThemeAndDarkAppearancePreviewPromise.get(),
             chatWallpaper,
             externalLook
-        ).startStrict(next: { [weak self] presentationData, themeSettings, chatThemes, chatTheme, chatThemeAndDarkAppearance, chatWallpaper, externalLook in
+        ).startStrict(next: { [weak self] basePresentationData, themeSettings, chatThemes, chatTheme, chatThemeAndDarkAppearance, chatWallpaper, externalLook in
             if let strongSelf = self {
                 let (chatThemePreview, darkAppearancePreview) = chatThemeAndDarkAppearance
 
@@ -6906,8 +6906,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
                 // The chat's look: one rule with the profile's chat tabs (`resolveChatLook`), or its host's.
                 let resolution = externalLook.flatMap { ChatLookResolution(look: $0, chatTheme: nil, useDarkAppearance: $0.theme.overallDarkAppearance) } ?? resolveChatLook(ChatLookInputs(
-                    base: ChatLook(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper, bubbleCorners: presentationData.chatBubbleCorners),
-                    autoNightModeTriggered: presentationData.autoNightModeTriggered,
+                    base: ChatLook(theme: basePresentationData.theme, wallpaper: basePresentationData.chatWallpaper, bubbleCorners: basePresentationData.chatBubbleCorners),
+                    autoNightModeTriggered: basePresentationData.autoNightModeTriggered,
                     themeSettings: themeSettings,
                     chatThemes: chatThemes,
                     chatTheme: chatTheme,
@@ -6919,10 +6919,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     forcedTheme: strongSelf.forcedTheme,
                     forcedWallpaper: strongSelf.forcedWallpaper
                 ), resources: ChatLookThemeResources(mediaBox: accountManager.mediaBox), cache: chatLookCache)
-                let chatTheme = resolution.chatTheme
+                let resolvedChatTheme = resolution.chatTheme
                 let useDarkAppearance = resolution.useDarkAppearance
-                let presentationData = presentationData.withUpdated(theme: resolution.look.theme).withUpdated(chatWallpaper: resolution.look.wallpaper).withChatBubbleCorners(resolution.look.bubbleCorners)
+                var presentationData: PresentationData = basePresentationData.withUpdated(theme: resolution.look.theme).withUpdated(chatWallpaper: resolution.look.wallpaper).withChatBubbleCorners(resolution.look.bubbleCorners)
                 
+                // MARK: Regram
                 let fontConfiguration = RGSimpleSettings.shared.fontConfiguration
                 if strongSelf.rgFontConfiguration != fontConfiguration {
                     strongSelf.rgFontConfiguration = fontConfiguration
@@ -6935,7 +6936,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 strongSelf.presentationData = presentationData
                 strongSelf.didSetPresentationData = true
                 
-                let previousChatTheme = currentChatTheme.swap((chatTheme, useDarkAppearance))
+                let previousChatTheme = currentChatTheme.swap((resolvedChatTheme, useDarkAppearance))
                 
                 if isFirstTime || previousTheme != presentationData.theme || previousStrings !== presentationData.strings || presentationData.chatWallpaper != previousChatWallpaper {
                     strongSelf.themeAndStringsUpdated()
@@ -6943,7 +6944,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     controllerInteraction.updatedPresentationData = strongSelf.updatedPresentationData
                     strongSelf.presentationDataPromise.set(.single(strongSelf.presentationData))
                     
-                    if !isFirstTime && (previousChatTheme?.0 != chatTheme || previousChatTheme?.1 != useDarkAppearance) {
+                    if !isFirstTime && (previousChatTheme?.0 != resolvedChatTheme || previousChatTheme?.1 != useDarkAppearance) {
                         strongSelf.presentCrossfadeSnapshot()
                     }
                 }

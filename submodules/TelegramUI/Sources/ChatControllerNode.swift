@@ -1959,7 +1959,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         
         var displayAdPanel = false
-        if !hideTopPanels, let _ = self.chatPresentationInterfaceState.adMessage {
+        if !hideTopPanels, !RGSimpleSettings.shared.disableAllAds, let _ = self.chatPresentationInterfaceState.adMessage { // MARK: Regram
             if let chatHistoryState = self.chatPresentationInterfaceState.chatHistoryState, case .loaded(false, _) = chatHistoryState {
                 if let user = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramUser, user.botInfo != nil && !self.chatPresentationInterfaceState.peerIsBlocked && self.chatPresentationInterfaceState.hasAtLeast3Messages {
                     displayAdPanel = true

@@ -3680,7 +3680,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     for peer in peers {
                         if let chatMainPeer = peer.peer.chatMainPeer {
                             // MARK: Regram — reflect custom group/channel remarks in Archive preview titles.
-                            let peerTitle = RGGroupRemarks.shared.remark(accountId: item.context.account.peerId.toInt64(), peerId: chatMainPeer.id.toInt64()) ?? chatMainPeer.compactDisplayTitle
+                            let peerTitle = RGGroupRemarks.shared.name(accountId: item.context.account.peerId.toInt64(), peerId: chatMainPeer.id.toInt64()) ?? chatMainPeer.compactDisplayTitle
                             if !peerTitle.isEmpty {
                                 if isFirst {
                                     isFirst = false
@@ -5148,6 +5148,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                     }
                     
+                    // MARK: Regram — detect in-place preview text changes on an already-rendered row
+                    // so we draw synchronously and avoid a 1-frame async stretch/blank flicker.
+                    let rgTextUpdatedInPlace = currentItem != nil && strongSelf.textNode.textNode.isNodeLoaded && strongSelf.textNode.textNode.layer.contents != nil && strongSelf.textNode.textNode.cachedLayout != nil && strongSelf.textNode.textNode.cachedLayout !== textLayout
+
                     let _ = textApply(TextNodeWithEntities.Arguments(
                         context: item.context,
                         cache: item.interaction.animationCache,
@@ -5887,6 +5891,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     if crossfadeContent {
                         strongSelf.authorNode.recursivelyEnsureDisplaySynchronously(true)
                         strongSelf.titleNode.recursivelyEnsureDisplaySynchronously(true)
+                        strongSelf.textNode.textNode.recursivelyEnsureDisplaySynchronously(true)
+                    } else if rgTextUpdatedInPlace { // MARK: Regram
                         strongSelf.textNode.textNode.recursivelyEnsureDisplaySynchronously(true)
                     }
                     

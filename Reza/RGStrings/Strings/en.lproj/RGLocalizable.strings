@@ -351,9 +351,13 @@ Matching is case-insensitive.";
 "AntiRevoke.PerChat.Title" = "Keep Deleted Messages";
 "AntiRevoke.PerChat.Notice" = "When on, messages deleted by the other side in this chat are kept and marked as deleted.";
 "AntiRevoke.PerChat.AllChats" = "Deleted messages are kept in all chats. You can change this in Reza Pro → Anti-Deletion & Restrictions.";
+"AntiRevoke.PerChat.AllChatsNotice" = "Global anti-revoke is on. Turn this off to allow deleted messages to be removed in this chat only.";
 "AntiRevoke.Chats.Title" = "Chats Keeping Deleted Messages";
 "AntiRevoke.Chats.Notice" = "Messages deleted in these chats are kept and marked as deleted. Swipe left to remove; tap to open the profile.";
 "AntiRevoke.Chats.Empty" = "No chats yet. Open a chat's profile and turn on \"Keep Deleted Messages\".";
+"AntiRevoke.ExcludedChats.Title" = "Anti-Revoke Exceptions";
+"AntiRevoke.ExcludedChats.Notice" = "Global anti-revoke is on, except for these chats. Swipe left to restore anti-revoke; tap to open the profile.";
+"AntiRevoke.ExcludedChats.Empty" = "No excluded chats. Open a chat's profile and turn off \"Keep Deleted Messages\" to exclude it.";
 
 // MARK: Regram — default playback quality.
 "Settings.DefaultVideoQuality" = "Default video quality";
@@ -825,7 +829,7 @@ Matching is case-insensitive.";
 "RG.BottomBarLayout.Alignment.center" = "Center All";
 "RG.BottomBarLayout.Alignment.disabled" = "Not used in full width";
 "RG.BottomBarLayout.Reset" = "Reset Bottom Bar Layout";
-"RG.BottomBarLayout.Footer" = "Drag navigation buttons in the preview to change their order. Chats and Settings are always visible. Enable Search with the other bottom bar controls; its native button opens search for the current page. Top Search is independent. A standalone navigation button temporarily joins the tabs while Search is enabled. Automatic width follows visible items; turn it off to adjust the width manually.";
+"RG.BottomBarLayout.Footer" = "Choose whether to hide the bottom bar, the top search field, or optional Contacts and Calls tabs. Automatic width adapts to visible tabs; turn it off to adjust the bar width manually.";
 "RG.BottomBarLayout.Item.contacts" = "Contacts";
 "RG.BottomBarLayout.Item.calls" = "Calls";
 "RG.BottomBarLayout.Item.chats" = "Chats";
@@ -1222,7 +1226,7 @@ Matching is case-insensitive.";
 "Settings.Editor.messageFilter.Description" = "Keywords, regular expressions and chat scope";
 "Settings.Editor.networkPolicy.Description" = "DNS, IP policy and proxy connections";
 "Settings.Editor.diagnostics.Description" = "Datacentre, DNS and transfer diagnostics";
-"Settings.Editor.bottomBarLayout.Description" = "Visible items, order, labels, height and width";
+"Settings.Editor.bottomBarLayout.Description" = "Hide bottom bar, top search, optional tabs, and width";
 "Settings.Editor.llmTranslationSettings.Description" = "API endpoint, model, key and prompt";
 "Settings.Editor.contextMenuOrder.Description" = "Visible actions, drag order and groups";
 

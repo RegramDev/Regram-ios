@@ -18,6 +18,7 @@ import AccountUtils
 import InstantPageCache
 import NotificationPeerExceptionController
 import QrCodeUI
+import RGStrings // MARK: Regram
 import PremiumUI
 import StorageUsageScreen
 import PeerInfoStoryGridScreen
@@ -4614,19 +4615,32 @@ public func handleSettingsPathUrl(context: AccountContext, path: String, navigat
     |> take(1)
     |> deliverOnMainQueue).start(next: { items in
         guard let item = items.first(where: { $0.id == AnyHashable(path) }) else {
+            // MARK: Regram — resolve moved/retired tg://settings/reza/... links via RGSettingsDestination.
+            if let destination = rgSettingsSearchDestination(path: path),
+               let controller = context.sharedContext.makeRGSettingsController(context: context, page: destination.page, item: destination.item) {
+                navigationController.pushViewController(controller)
+            }
             return
         }
         item.present(context, navigationController, { mode, controller in
-            guard let controller, let topController = navigationController.topViewController as? ViewController else {
+            guard let controller else {
                 return
             }
             switch mode {
                 case .push:
                     navigationController.pushViewController(controller)
                 case .modal:
-                    topController.present(controller, in: .window(.root), with: ViewControllerPresentationArguments(presentationAnimation: .modalSheet, completion: {}), blockInteraction: false, completion: {})
+                    if let topController = navigationController.topViewController as? ViewController {
+                        topController.present(controller, in: .window(.root), with: ViewControllerPresentationArguments(presentationAnimation: .modalSheet, completion: {}), blockInteraction: false, completion: {})
+                    } else {
+                        navigationController.pushViewController(controller)
+                    }
                 case .immediate:
-                    topController.present(controller, in: .window(.root))
+                    if let topController = navigationController.topViewController as? ViewController {
+                        topController.present(controller, in: .window(.root))
+                    } else {
+                        context.sharedContext.mainWindow?.present(controller, on: .root)
+                    }
                 default:
                     break
             }

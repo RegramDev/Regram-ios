@@ -95,8 +95,8 @@ public final class PasscodeEnvironment: @unchecked Sendable {
             throw PasscodeError.unavailable
         }
         #if !os(macOS)
-        guard !group.hasPrefix("group."),
-              group.hasSuffix("." + configuration.appGroupIdentifier.dropFirst("group.".count)) else {
+        // MARK: Regram — re-signed builds can receive a substituted App Group whose suffix differs from the app's bundle ID.
+        guard !group.hasPrefix("group."), group.contains(".") else {
             throw PasscodeError.unavailable
         }
         #endif
@@ -129,6 +129,45 @@ final class PasscodeKeychain: PasscodeStorage {
         return query
     }
 
+    #if !os(macOS)
+    // MARK: Regram — fall back to private/default keychain when a re-signed build lacks the shared App Group keychain entitlement.
+    private func candidateQueries(_ account: String) throws -> [[String: Any]] {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: try self.service(account),
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: false
+        ]
+        var groups: [String?] = []
+        let appendGroup: (String?) -> Void = { candidate in
+            if !groups.contains(where: { $0 == candidate }) {
+                groups.append(candidate)
+            }
+        }
+        if account.hasPrefix("biometric.") {
+            if let privateGroup = try? self.environment.privateAccessGroup() {
+                appendGroup(privateGroup)
+            }
+            appendGroup(nil)
+        } else {
+            if let sharedGroup = try? self.environment.sharedAccessGroup() {
+                appendGroup(sharedGroup)
+            }
+            if let privateGroup = try? self.environment.privateAccessGroup() {
+                appendGroup(privateGroup)
+            }
+            appendGroup(nil)
+        }
+        return groups.map { group in
+            var query = base
+            if let group {
+                query[kSecAttrAccessGroup as String] = group
+            }
+            return query
+        }
+    }
+    #endif
+
     private func service(_ account: String) throws -> String {
         let service = try account.hasPrefix("biometric.") ? self.environment.biometricKeychainService() : "org.telegram.passcode.v1"
         #if os(macOS)
@@ -151,6 +190,25 @@ final class PasscodeKeychain: PasscodeStorage {
     }
 
     private func rawRead(_ account: String, context: LAContext?) throws -> Data? {
+        #if !os(macOS)
+        let queries = try self.candidateQueries(account)
+        for (index, baseQuery) in queries.enumerated() {
+            var query = baseQuery
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
+            if let context { query[kSecUseAuthenticationContext as String] = context }
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            if status == errSecMissingEntitlement, index + 1 < queries.count {
+                continue
+            }
+            if status == errSecItemNotFound { return nil }
+            if status == errSecUserCanceled { throw PasscodeError.cancelled }
+            guard status == errSecSuccess, let data = result as? Data else { throw PasscodeError.keychain(status) }
+            return data
+        }
+        return nil
+        #else
         var query = try self.query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -161,6 +219,7 @@ final class PasscodeKeychain: PasscodeStorage {
         if status == errSecUserCanceled { throw PasscodeError.cancelled }
         guard status == errSecSuccess, let data = result as? Data else { throw PasscodeError.keychain(status) }
         return data
+        #endif
     }
 
     #if os(macOS)
@@ -184,6 +243,37 @@ final class PasscodeKeychain: PasscodeStorage {
     #endif
 
     func write(_ data: Data, account: String, biometric: Bool = false) throws {
+        #if !os(macOS)
+        let queries = try self.candidateQueries(account)
+        for (index, query) in queries.enumerated() {
+            let isLast = index + 1 >= queries.count
+            if !biometric {
+                let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+                if status == errSecSuccess { return }
+                if status == errSecMissingEntitlement, !isLast { continue }
+                guard status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+            }
+            var insert = query
+            insert[kSecValueData as String] = data
+            if biometric {
+                var error: Unmanaged<CFError>?
+                guard let acl = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, &error) else {
+                    _ = error?.takeRetainedValue()
+                    throw PasscodeError.biometricsUnavailable
+                }
+                insert[kSecAttrAccessControl as String] = acl
+            } else {
+                insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            }
+            let status = SecItemAdd(insert as CFDictionary, nil)
+            if status == errSecSuccess { return }
+            if status == errSecMissingEntitlement, !isLast { continue }
+            if biometric, status == errSecMissingEntitlement {
+                throw PasscodeError.biometricsUnavailable
+            }
+            throw PasscodeError.keychain(status)
+        }
+        #else
         let query = try self.query(account)
         if !biometric {
             let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -207,11 +297,24 @@ final class PasscodeKeychain: PasscodeStorage {
             throw PasscodeError.biometricsUnavailable
         }
         guard status == errSecSuccess else { throw PasscodeError.keychain(status) }
+        #endif
     }
 
     func remove(_ account: String) throws {
+        #if !os(macOS)
+        let queries = try self.candidateQueries(account)
+        for (index, query) in queries.enumerated() {
+            let status = SecItemDelete(query as CFDictionary)
+            if status == errSecMissingEntitlement, index + 1 < queries.count {
+                continue
+            }
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+            return
+        }
+        #else
         let status = SecItemDelete(try self.query(account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+        #endif
     }
 }
 

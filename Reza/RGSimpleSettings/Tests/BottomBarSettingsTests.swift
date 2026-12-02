@@ -9,13 +9,16 @@ import Foundation
         defaults.set(false, forKey: "showTabNames")
         defaults.set(72, forKey: "tabBarWidthPercent")
         var settings = RGBottomBarSettings.load(from: defaults)
-        assert(settings.automaticWidth && !settings.isBottomBarVisible && !settings.showLabels)
-        assert(settings.height == .compact)
+        // Legacy hideTabBar and explicit manual tabBarWidthPercent are preserved, while labels/height/order normalize to native defaults.
+        assert(!settings.automaticWidth && !settings.isBottomBarVisible && settings.showLabels)
+        assert(settings.height == .regular && settings.buttonWidthFillRatio == 72 && settings.externalItem == nil)
+        settings.automaticWidth = true
+        settings.buttonWidthFillRatio = 100
         settings.isBottomBarVisible = true
         settings.moveBottomItem(from: 0, to: 3)
-        assert(settings.visibleBottomItems == [.calls, .chats, .settings, .contacts])
+        assert(settings.visibleBottomItems == RGBottomBarSettings.defaultBottomItems)
         settings.hide(.calls)
-        assert(!settings.isVisible(.calls))
+        assert(!settings.isVisible(.calls) && settings.visibleBottomItems == [.contacts, .chats, .settings])
         for required in [RGBottomBarItemId.chats, .settings] {
             assert(!settings.canHide(required))
             settings.hide(required); settings.toggleHidden(required)
@@ -23,129 +26,97 @@ import Foundation
         }
         assert(!settings.isVisible(.search) && settings.externalItem == nil)
         settings.setSearchMode(.button)
-        assert(settings.isVisible(.search) && settings.externalItem == nil && !settings.visibleBottomItems.contains(.search))
-        assert(settings.visibleNavigationItems == [.chats, .settings, .contacts])
+        assert(!settings.isVisible(.search) && settings.externalItem == nil && !settings.visibleBottomItems.contains(.search))
+        assert(settings.visibleNavigationItems == [.contacts, .chats, .settings])
         settings.setSearchMode(.hidden)
         settings.moveToExternal(.settings)
-        assert(settings.externalItem == .settings && settings.isVisible(.settings))
+        assert(settings.externalItem == nil && settings.isVisible(.settings))
         settings.isBottomBarVisible = false
         assert(settings.visibleNavigationItems.isEmpty)
         settings.isBottomBarVisible = true
-        settings.automaticWidth = false
-        settings.buttonWidthFillRatio = 80
+        settings.topSearchVisible = false
         settings.save(to: defaults)
         assert(RGBottomBarSettings.load(from: defaults) == settings)
         let previous = defaults.dictionary(forKey: RGBottomBarSettings.storageKey) as! [String: String]
         var legacy = previous
         legacy.removeValue(forKey: "automaticWidth")
         legacy.removeValue(forKey: "height")
+        legacy["labels"] = "false"
         legacy["hidden"] = "chats,settings,contacts,calls"
-        legacy["items"] = "contacts,calls"
+        legacy["items"] = "settings,chats"
+        legacy["external"] = "contacts"
         legacy["alignment"] = "spaceBetween"
         defaults.set(legacy, forKey: RGBottomBarSettings.storageKey)
         let restored = RGBottomBarSettings.load(from: defaults)
-        assert(restored.automaticWidth && restored.alignment == .center)
-        assert(restored.height == .compact)
+        assert(restored.automaticWidth && restored.alignment == .center && restored.showLabels && restored.height == .regular && restored.externalItem == nil)
         assert(restored.isVisible(.chats) && restored.isVisible(.settings))
-        assert(restored.visibleNavigationItems.count >= 2)
+        assert(restored.visibleBottomItems == [.chats, .settings])
+        assert(restored.visibleNavigationItems.count == 2)
         assert(RGBottomBarSettings().height == .regular)
         assert(RGBottomBarSettings(storedValues: ["labels": "true"]).height == .regular)
-        assert(RGBottomBarSettings(storedValues: ["labels": "false", "height": "55"]).height == .compact)
-        for height in RGBottomBarHeight.allCases {
-            for showLabels in [true, false] {
-                let layout = RGBottomBarSettings(showLabels: showLabels, height: height)
-                layout.save(to: defaults)
-                let reloaded = RGBottomBarSettings.load(from: defaults)
-                assert(reloaded == layout && reloaded.height.points == CGFloat(height.rawValue))
-            }
-        }
+        assert(RGBottomBarSettings(storedValues: ["labels": "false", "height": "52"]).height == .regular)
         let invalid = RGBottomBarSettings(bottomItems: [.calls, .calls, .search], hiddenItems: [.contacts, .settings], buttonWidthFillRatio: 200)
-        assert(Set(invalid.bottomItems).count == invalid.bottomItems.count)
-        assert(!invalid.bottomItems.contains(.search) && invalid.visibleBottomItems.contains(.chats) && invalid.visibleBottomItems.contains(.settings))
+        assert(invalid.bottomItems == RGBottomBarSettings.defaultBottomItems)
+        assert(!invalid.bottomItems.contains(.search) && invalid.visibleBottomItems == [.calls, .chats, .settings])
         assert(invalid.buttonWidthFillRatio == 100)
         let onlyRequired = RGBottomBarSettings(hiddenItems: Set(RGBottomBarItemId.allCases))
         assert(onlyRequired.visibleBottomItems == [.chats, .settings])
 
-        // Fresh installs keep search off. Legacy placements migrate into the native search control.
+        // Bottom-bar search button and standalone slot are retired: legacy preferences migrate cleanly on load.
         assert(RGBottomBarSettings().externalItem == nil && !RGBottomBarSettings().isVisible(.search))
         assert(!RGBottomBarItemId.search.isNavigationItem)
         for mode in [RGBottomBarSearchMode.button, .bar] {
             defaults.set(["items": "chats,settings", "external": "search", "search": mode.rawValue, "hidden": "contacts,calls"], forKey: RGBottomBarSettings.storageKey)
             let migrated = RGBottomBarSettings.load(from: defaults)
-            assert(migrated.externalItem == nil && migrated.visibleBottomItems == [.chats, .settings] && migrated.isVisible(.search))
+            assert(migrated.externalItem == nil && migrated.visibleBottomItems == [.chats, .settings] && !migrated.isVisible(.search))
             migrated.save(to: defaults)
             assert(RGBottomBarSettings.load(from: defaults) == migrated)
             let serialized = defaults.dictionary(forKey: RGBottomBarSettings.storageKey) as! [String: String]
-            assert(serialized["external"] == "" && migrated.visibleBottomItems == [.chats, .settings])
+            assert(serialized["external"] == "" && serialized["search"] == "hidden" && migrated.visibleBottomItems == [.chats, .settings])
         }
         defaults.set(["items": "chats,settings", "hidden": "contacts,calls"], forKey: RGBottomBarSettings.storageKey)
         assert(!RGBottomBarSettings.load(from: defaults).isVisible(.search))
         let legacySearch = RGBottomBarSettings(bottomItems: [.search, .chats, .settings], searchMode: .button)
-        assert(legacySearch.isVisible(.search) && !legacySearch.visibleBottomItems.contains(.search) && legacySearch.externalItem == nil)
+        assert(!legacySearch.isVisible(.search) && !legacySearch.visibleBottomItems.contains(.search) && legacySearch.externalItem == nil)
         let hiddenSearch = RGBottomBarSettings(bottomItems: [.search, .chats, .settings], externalItem: .search, hiddenItems: [.search], searchMode: .button)
         assert(!hiddenSearch.isVisible(.search) && hiddenSearch.externalItem == nil)
 
-        // Toggling contacts and calls must restore their original slots, in either order and after restart.
-        for order: [RGBottomBarItemId] in [[.contacts, .calls, .chats, .settings], [.settings, .calls, .chats, .contacts]] {
-            for shownFirst: RGBottomBarItemId in [.contacts, .calls] {
-                var layout = RGBottomBarSettings(bottomItems: order)
-                layout.hide(.contacts); layout.hide(.calls)
-                layout.save(to: defaults)
-                layout = RGBottomBarSettings.load(from: defaults)
-                layout.show(shownFirst)
-                layout.show(shownFirst == .contacts ? .calls : .contacts)
-                assert(layout.visibleBottomItems == order)
-                for _ in 0..<20 {
-                    layout.toggleHidden(.contacts); layout.toggleHidden(.calls)
-                    layout.toggleHidden(.calls); layout.toggleHidden(.contacts)
-                    layout.setSearchMode(.button); layout.setSearchMode(.hidden)
-                    assert(layout.visibleBottomItems == order && Set(layout.visibleNavigationItems).count == 4)
-                }
+        // Toggling contacts and calls preserves native order regardless of toggle sequence or restart.
+        for shownFirst: RGBottomBarItemId in [.contacts, .calls] {
+            var layout = RGBottomBarSettings()
+            layout.hide(.contacts); layout.hide(.calls)
+            layout.save(to: defaults)
+            layout = RGBottomBarSettings.load(from: defaults)
+            assert(layout.visibleBottomItems == [.chats, .settings])
+            layout.show(shownFirst)
+            layout.show(shownFirst == .contacts ? .calls : .contacts)
+            assert(layout.visibleBottomItems == RGBottomBarSettings.defaultBottomItems)
+            for _ in 0..<20 {
+                layout.toggleHidden(.contacts); layout.toggleHidden(.calls)
+                layout.toggleHidden(.calls); layout.toggleHidden(.contacts)
+                layout.setSearchMode(.button); layout.setSearchMode(.hidden)
+                assert(layout.visibleBottomItems == RGBottomBarSettings.defaultBottomItems && Set(layout.visibleNavigationItems).count == 4)
             }
         }
-        var hiddenExternal = RGBottomBarSettings()
-        hiddenExternal.moveToExternal(.calls)
-        hiddenExternal.hide(.calls)
-        hiddenExternal.save(to: defaults)
-        hiddenExternal = RGBottomBarSettings.load(from: defaults)
-        assert(!hiddenExternal.isVisible(.calls) && !hiddenExternal.visibleNavigationItems.contains(.calls))
-        hiddenExternal.show(.calls)
-        assert(hiddenExternal.externalItem == .calls && hiddenExternal.visibleBottomItems == [.contacts, .chats, .settings])
-        var reorderVisible = RGBottomBarSettings()
-        reorderVisible.hide(.contacts)
-        reorderVisible.moveBottomItem(from: 0, to: 2)
-        assert(reorderVisible.visibleBottomItems == [.chats, .settings, .calls])
-        reorderVisible.show(.contacts)
-        assert(reorderVisible.visibleBottomItems == [.contacts, .chats, .settings, .calls])
-
-        // Native search preserves navigation placement; it never becomes a reorderable controller tab.
+        // Retired mutators cannot create external slots, custom order, or search tabs.
         for item in RGBottomBarItemId.allCases where item.isNavigationItem {
             var layout = RGBottomBarSettings()
             layout.moveToExternal(item)
-            let navigationItems = Set(layout.visibleNavigationItems)
+            assert(layout.externalItem == nil && layout.visibleBottomItems == RGBottomBarSettings.defaultBottomItems)
             layout.setVisible(.search, visible: true)
-            assert(layout.externalItem == item && layout.isVisible(.search) && !layout.visibleBottomItems.contains(.search))
-            assert(Set(layout.visibleNavigationItems) == navigationItems)
+            assert(!layout.isVisible(.search) && !layout.visibleBottomItems.contains(.search))
             layout.moveToBottom(.search, at: 0)
-            assert(layout.isVisible(.search) && layout.externalItem == item && !layout.visibleBottomItems.contains(.search))
+            assert(!layout.isVisible(.search) && layout.externalItem == nil)
             layout.topSearchVisible = false
-            layout.showLabels = false
             layout.save(to: defaults)
             assert(RGBottomBarSettings.load(from: defaults) == layout)
             layout.isBottomBarVisible = false
             assert(layout.visibleBottomItems.isEmpty && layout.visibleNavigationItems.isEmpty)
             layout.isBottomBarVisible = true
-            assert(layout.isVisible(.search))
             layout.toggleHidden(.search)
-            assert(!layout.isVisible(.search) && layout.externalItem == item)
-            layout.toggleHidden(.search)
-            assert(layout.isVisible(.search) && !layout.visibleBottomItems.contains(.search))
-            layout.moveToExternal(.search) // Old placement callers enable the native control, not an external tab lens.
-            assert(layout.externalItem == item && layout.isVisible(.search) && !layout.visibleBottomItems.contains(.search))
+            assert(!layout.isVisible(.search) && layout.externalItem == nil)
             layout.setSearchMode(.bar)
-            assert(layout.searchMode == .button && layout.isVisible(.search))
-            layout.setSearchMode(.hidden)
-            assert(!layout.isVisible(.search))
+            assert(layout.searchMode == .hidden && !layout.isVisible(.search))
             layout.reset()
             assert(layout == RGBottomBarSettings())
         }

@@ -203,6 +203,9 @@ final class ChatListV2PageData {
 
         let accountPeerId = context.account.peerId
         let account = context.account
+        // MARK: Regram — run keyword, hidden-sender, and ReSieve ad preview filtering on ChatList v2 pages.
+        let rgQueue = self.queue
+        let rgPreviewFilter = RGChatListPreviewFilterPipeline(context: context, queue: rgQueue)
         // Each view with the request it answers (and so the folder definition it was read with).
         let views = self.locationRequest.get()
         |> mapToSignal { request -> Signal<(ChatListNodeViewUpdate, Request), NoError> in
@@ -213,7 +216,11 @@ final class ChatListV2PageData {
                 navigationCount = count
             }
             #endif
-            let view = chatListViewForLocation(chatListLocation: location, location: request.location, account: account, shouldLoadCanMessagePeer: false, unreadOnly: request.unreadOnly, navigationCount: navigationCount)
+            let view = rgPreviewFilter.apply(
+                to: chatListViewForLocation(chatListLocation: location, location: request.location, account: account, shouldLoadCanMessagePeer: false, unreadOnly: request.unreadOnly, navigationCount: navigationCount)
+                |> deliverOn(rgQueue),
+                filter: request.location.filter
+            )
             |> map { update -> (ChatListNodeViewUpdate, Request) in
                 return (update, request)
             }

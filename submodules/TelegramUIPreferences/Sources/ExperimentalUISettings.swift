@@ -159,7 +159,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
             experimentalCompatibility: false,
             enableDebugDataDisplay: false,
             fakeGlass: false,
-            compressedEmojiCache: false,
+            compressedEmojiCache: true, // MARK: Regram
             localTranscription: false,
             enableReactionOverrides: false,
             browserExperiment: false,
@@ -210,13 +210,14 @@ public struct ExperimentalUISettings: Codable, Equatable {
             chatLegacyVideoWriter: false,
             chatSideListLegacy: false,
             inputDecTextBackend: false,
-            respectSystemMicrophone: false,
-            springSendAnimation: false,
+            // MARK: Regram — enable vetted 13.5 experiences by default (Profile/Settings v2, spring send, system mic, legacy ChatList with full Reza support).
+            respectSystemMicrophone: true,
+            springSendAnimation: true,
             chatCompanion: false,
             fakeWalletTransfers: false,
-            profileV2: false,
-            chatListLegacy: false,
-            settingsV2: false,
+            profileV2: true,
+            chatListLegacy: true,
+            settingsV2: true,
             useModernVideoMessagePipeline: nil,
             showCrashReportAlerts: nil,
             concurrentAudioSession: true
@@ -394,7 +395,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.experimentalCompatibility = (try container.decodeIfPresent(Int32.self, forKey: "experimentalCompatibility") ?? 0) != 0
         self.enableDebugDataDisplay = (try container.decodeIfPresent(Int32.self, forKey: "enableDebugDataDisplay") ?? 0) != 0
         self.fakeGlass = (try container.decodeIfPresent(Int32.self, forKey: "fakeGlass") ?? 0) != 0
-        self.compressedEmojiCache = (try container.decodeIfPresent(Int32.self, forKey: "compressedEmojiCache") ?? 0) != 0
+        // MARK: Regram — versioned keys so existing upgrades receive the new defaults while preserving future manual overrides.
+        self.compressedEmojiCache = try container.decodeIfPresent(Bool.self, forKey: "rgCompressedEmojiCache_v1") ?? true
         self.localTranscription = (try container.decodeIfPresent(Int32.self, forKey: "localTranscription") ?? 0) != 0
         self.enableReactionOverrides = try container.decodeIfPresent(Bool.self, forKey: "enableReactionOverrides") ?? false
         self.browserExperiment = try container.decodeIfPresent(Bool.self, forKey: "browserExperiment") ?? false
@@ -448,13 +450,14 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.chatLegacyVideoWriter = try container.decodeIfPresent(Bool.self, forKey: "chatLegacyVideoWriter") ?? false
         self.chatSideListLegacy = try container.decodeIfPresent(Bool.self, forKey: "chatSideListLegacy") ?? false
         self.inputDecTextBackend = try container.decodeIfPresent(Bool.self, forKey: "inputDecTextBackend") ?? false
-        self.respectSystemMicrophone = try container.decodeIfPresent(Bool.self, forKey: "respectSystemMicrophone") ?? false
-        self.springSendAnimation = try container.decodeIfPresent(Bool.self, forKey: "springSendAnimation") ?? false
+        // MARK: Regram — versioned keys so upgrades enable vetted 13.5 defaults while honoring subsequent Debug Settings toggles.
+        self.respectSystemMicrophone = try container.decodeIfPresent(Bool.self, forKey: "rgRespectSystemMicrophone_v1") ?? true
+        self.springSendAnimation = try container.decodeIfPresent(Bool.self, forKey: "rgSpringSendAnimation_v1") ?? true
         self.chatCompanion = try container.decodeIfPresent(Bool.self, forKey: "chatCompanion") ?? false
         self.fakeWalletTransfers = try container.decodeIfPresent(Bool.self, forKey: "fakeWalletTransfers") ?? false
-        self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: "profileV2") ?? false
-        self.chatListLegacy = try container.decodeIfPresent(Bool.self, forKey: "chatListLegacy") ?? false
-        self.settingsV2 = try container.decodeIfPresent(Bool.self, forKey: "settingsV2") ?? false
+        self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: "rgProfileV2_v1") ?? true
+        self.chatListLegacy = try container.decodeIfPresent(Bool.self, forKey: "rgChatListLegacy_v1") ?? true
+        self.settingsV2 = try container.decodeIfPresent(Bool.self, forKey: "rgSettingsV2_v1") ?? true
         self.showCrashReportAlerts = try container.decodeIfPresent(Bool.self, forKey: "showCrashReportAlerts")
         self.useModernVideoMessagePipeline = try container.decodeIfPresent(Bool.self, forKey: "useModernVideoMessagePipeline")
         self.videoMessageCameraMode = (try container.decodeIfPresent(String.self, forKey: "videoMessageCameraMode")).flatMap(VideoMessageCameraMode.init(rawValue:)) ?? .hdBilinear
@@ -478,7 +481,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encode((self.experimentalCompatibility ? 1 : 0) as Int32, forKey: "experimentalCompatibility")
         try container.encode((self.enableDebugDataDisplay ? 1 : 0) as Int32, forKey: "enableDebugDataDisplay")
         try container.encode((self.fakeGlass ? 1 : 0) as Int32, forKey: "fakeGlass")
-        try container.encode((self.compressedEmojiCache ? 1 : 0) as Int32, forKey: "compressedEmojiCache")
+        try container.encode(self.compressedEmojiCache, forKey: "rgCompressedEmojiCache_v1") // MARK: Regram
         try container.encode((self.localTranscription ? 1 : 0) as Int32, forKey: "localTranscription")
         try container.encode(self.enableReactionOverrides, forKey: "enableReactionOverrides")
         try container.encode(self.browserExperiment, forKey: "browserExperiment")
@@ -529,13 +532,14 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encodeIfPresent(self.chatLegacyVideoWriter, forKey: "chatLegacyVideoWriter")
         try container.encodeIfPresent(self.chatSideListLegacy, forKey: "chatSideListLegacy")
         try container.encodeIfPresent(self.inputDecTextBackend, forKey: "inputDecTextBackend")
-        try container.encodeIfPresent(self.respectSystemMicrophone, forKey: "respectSystemMicrophone")
-        try container.encodeIfPresent(self.springSendAnimation, forKey: "springSendAnimation")
+        // MARK: Regram
+        try container.encode(self.respectSystemMicrophone, forKey: "rgRespectSystemMicrophone_v1")
+        try container.encode(self.springSendAnimation, forKey: "rgSpringSendAnimation_v1")
         try container.encodeIfPresent(self.chatCompanion, forKey: "chatCompanion")
         try container.encodeIfPresent(self.fakeWalletTransfers, forKey: "fakeWalletTransfers")
-        try container.encode(self.profileV2, forKey: "profileV2")
-        try container.encode(self.chatListLegacy, forKey: "chatListLegacy")
-        try container.encode(self.settingsV2, forKey: "settingsV2")
+        try container.encode(self.profileV2, forKey: "rgProfileV2_v1")
+        try container.encode(self.chatListLegacy, forKey: "rgChatListLegacy_v1")
+        try container.encode(self.settingsV2, forKey: "rgSettingsV2_v1")
         try container.encodeIfPresent(self.showCrashReportAlerts, forKey: "showCrashReportAlerts")
         try container.encodeIfPresent(self.useModernVideoMessagePipeline, forKey: "useModernVideoMessagePipeline")
         try container.encode(self.videoMessageCameraMode.rawValue, forKey: "videoMessageCameraMode")

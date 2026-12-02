@@ -9,6 +9,8 @@ import PhoneNumberFormat
 import UndoUI
 import EmojiStatusSelectionComponent
 import EntityKeyboard
+import RGSimpleSettings // MARK: Regram
+import RGLocalGifts // MARK: Regram
 
 /// The header's Settings-only taps (today's `PeerInfoScreenNode` data branch for Settings, `PeerInfoScreen.swift:
 /// 2246-2340`): the status line's copy menu, and the emoji status (or Premium star) opening the status picker.
@@ -20,12 +22,12 @@ extension SettingsScreen {
         }
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         var actions: [ContextMenuAction] = []
-        if let phone = user.phone, !phone.isEmpty {
+        if !RGSimpleSettings.shared.hidePhoneInSettings, let phone = user.phone, !phone.isEmpty, let formattedPhone = rgFormattedDisplayedPhone(context: self.context, peerId: user.id, phone: phone), !formattedPhone.isEmpty { // MARK: Regram
             actions.append(ContextMenuAction(content: .text(title: presentationData.strings.Settings_CopyPhoneNumber, accessibilityLabel: presentationData.strings.Settings_CopyPhoneNumber), action: { [weak self] in
                 guard let self else {
                     return
                 }
-                UIPasteboard.general.string = formatPhoneNumber(context: self.context, number: phone)
+                UIPasteboard.general.string = formattedPhone
                 let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
                 self.present(UndoOverlayController(presentationData: presentationData, content: .copy(text: presentationData.strings.Conversation_PhoneCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
             }))

@@ -441,7 +441,7 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
 public func rgSettingsController(context: AccountContext, page: RGSettingsPage = .home, initialSearchQuery: String? = nil, focusSetting: String? = nil, additionalPages: [RGSettingsPage] = [], usesTabs: Bool = false, initialPage: RGSettingsPage? = nil, titleKey: String? = nil, additionalUpdates: Signal<Bool, NoError> = .single(true), additionalContent: ((PresentationData, RGSettingsPage) -> RGSettingsSupplement)? = nil) -> ViewController {
     // MARK: Regram — legacy root links open the single Pro hub; transcription has one editor.
     if page == .home { return context.sharedContext.makeRGProController(context: context) }
-    if page == .transcription { return rgSTTSettingsController(context: context) }
+    if page == .transcription { return rgSTTSettingsController(context: context, focusSetting: focusSetting) }
 
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
@@ -463,6 +463,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     let pages = [page] + additionalPages
     let selectedPage = ValuePromise(initialPage.flatMap { pages.firstIndex(of: $0) } ?? 0, ignoreRepeated: true)
     let previousSelectedPage = Atomic<Int?>(value: nil)
+    let initialScroll = RGSettingsOneShotScroll()
     
     let arguments = RGItemListArguments<RGBoolSetting, RGSliderSetting, RGOneFromManySetting, RGDisclosureLink, AnyHashable>(
         context: context,
@@ -930,7 +931,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             }
         } */
         
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: rgSettingsScrollTarget(entries, item: focusSetting), crossfadeState: changedTab, animateChanges: false)
+        if changedTab { initialScroll.cancel() }
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: initialScroll.target(in: entries, item: focusSetting), crossfadeState: changedTab, animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }

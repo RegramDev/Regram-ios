@@ -64,6 +64,18 @@ public func rgSettingsScrollTarget<T: ItemListNodeEntry>(_ entries: [T], item: S
     return ListViewScrollToItem(index: index, position: .visible, animated: false, curve: .Default(duration: nil), directionHint: .Down)
 }
 
+// MARK: Regram — consume initialScrollToItem once so toggles and category switches never snap scroll back.
+public final class RGSettingsOneShotScroll {
+    private let consumed = Atomic<Bool>(value: false)
+    public init() {}
+    public func cancel() { _ = self.consumed.swap(true) }
+    public func target<T: ItemListNodeEntry>(in entries: [T], item: String?) -> ListViewScrollToItem? {
+        guard !self.consumed.with({ $0 }), let target = rgSettingsScrollTarget(entries, item: item) else { return nil }
+        _ = self.consumed.swap(true)
+        return target
+    }
+}
+
 // Short settings lists use the main queue so text-driven row updates cannot race touch timers.
 public final class RGSettingsListController: ItemListController {
     public var focusSetting: String?

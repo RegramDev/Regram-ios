@@ -510,6 +510,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
         }
     })
     
+    let initialScroll = RGSettingsOneShotScroll()
     let signal = combineLatest(context.sharedContext.presentationData, simplePromise.get(), searchPromise.get(), notificationExperiment)
     |> map { presentationData, _, query, _ ->  (ItemListControllerState, (ItemListNodeState, Any)) in
         
@@ -517,7 +518,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(page == .home ? "Settings.Pro.Title".i18n(presentationData.strings.rgLanguageCode) : page.titleKey.i18n(presentationData.strings.rgLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: rgSettingsScrollTarget(entries, item: focusSetting), animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: initialScroll.target(in: entries, item: focusSetting), animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }

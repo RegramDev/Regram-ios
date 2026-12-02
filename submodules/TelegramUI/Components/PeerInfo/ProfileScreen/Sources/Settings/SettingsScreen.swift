@@ -7,6 +7,7 @@ import TelegramPresentationData
 import AccountContext
 import ComponentFlow
 import ViewControllerComponent
+import PeerInfoCommon // MARK: Regram
 import PeerInfoData
 import PeerInfoPaneNode
 import ProfileModel
@@ -21,6 +22,38 @@ import SettingsUI
 import MediaEditor
 import MediaEditorScreen
 import LegacyComponents
+import TelegramUIPreferences // MARK: Regram
+import RGSimpleSettings // MARK: Regram
+import RGFeatureSignals // MARK: Regram
+
+// MARK: Regram — swipe right on root Settings v2 to return to Chats when the bottom bar is hidden.
+private final class RGRootSettingsV2BackGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    let canBegin: () -> Bool
+    init(canBegin: @escaping () -> Bool) { self.canBegin = canBegin }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard self.canBegin(), let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+        let velocity = pan.velocity(in: pan.view)
+        let distance = pan.translation(in: pan.view)
+        return RGHiddenTabBarPolicy.shouldBeginBackGesture(distanceX: Double(distance.x), distanceY: Double(distance.y), velocityX: Double(velocity.x), velocityY: Double(velocity.y))
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard self.canBegin() else { return false }
+        var view = touch.view
+        while let current = view, current !== gestureRecognizer.view {
+            if current is UIControl || current is UITextView { return false }
+            if let scrollView = current as? UIScrollView,
+               scrollView.alwaysBounceHorizontal || scrollView.contentSize.width > scrollView.bounds.width + 1 {
+                return false
+            }
+            view = current.superview
+        }
+        return true
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let scrollView = otherGestureRecognizer.view as? UIScrollView else { return false }
+        return !scrollView.alwaysBounceHorizontal && scrollView.contentSize.width <= scrollView.bounds.width + 1
+    }
+}
 
 /// Settings v2 (docs/superpowers/specs/2026-11-20-settings-v2-design.md): the Settings tab on the page core
 /// (`ProfilePageCore`) with profile v2's look and CoreList scrolling, behind Debug Settings ▸ "Settings v2 [Restart App]"
@@ -120,6 +153,16 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     var lastEmojiStatusPickerTimestamp: Double?
     weak var expansionQrCodeToPush: ViewController?
     weak var expandedQrCode: ViewController?
+    // MARK: Regram — live Settings v2 sync (Reza Pro icon, Contacts/Calls visibility, hidden-bar back gesture).
+    private var rgFeatureShowCallsTab: Bool = false
+    private var rgRevision: Int = 0
+    private var rgFeatureTabEntriesDisposable: Disposable?
+    private var rgAppIconObserver: NSObjectProtocol?
+    private var rgAppIconForegroundObserver: NSObjectProtocol?
+    private var rgFeaturePreferencesObserver: NSObjectProtocol?
+    private var rgRootBackGestureDelegate: RGRootSettingsV2BackGestureDelegate?
+    private var rgRootBackGesture: UIPanGestureRecognizer?
+    private weak var rgRootBackTabs: TabBarController?
 
     public init(context: AccountContext) {
         self.context = context
@@ -149,6 +192,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
 
         // The image stays nil until the tab item's signal sets it (today's): the tab bar waits for it, so the primary
         // account's avatar (several accounts) or the holiday icon shows first, never a gear before it.
+        self.tabBarItem.tag = 0x524704 // MARK: Regram — stable tab identity under Reduce Motion.
         self.tabBarItem.title = presentationData.strings.Settings_Title
         self.tabBarItemContextActionType = .always
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
@@ -215,6 +259,33 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         self.headerTapHandler = ProfileHeaderTapHandler(environment: actionEnvironment)
         self.orbitIntro.land()
 
+        // MARK: Regram — refresh Settings v2 when app icon, bottom bar, or privacy preferences change.
+        self.rgAppIconObserver = NotificationCenter.default.addObserver(forName: PresentationResourcesSettings.rezaAppIconDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaState()
+        }
+        self.rgAppIconForegroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaState()
+        }
+        self.rgFeaturePreferencesObserver = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaState()
+        }
+        let showCallsTab = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
+        |> map { sharedData -> Bool in
+            return sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self)?.showTab ?? CallListSettings.defaultSettings.showTab
+        }
+        |> distinctUntilChanged
+        self.rgFeatureTabEntriesDisposable = combineLatest(
+            queue: Queue.mainQueue(),
+            showCallsTab,
+            rgFeatureBottomBarSettingsSignal()
+        ).startStrict(next: { [weak self] showCallsTab, _ in
+            guard let self else {
+                return
+            }
+            self.rgFeatureShowCallsTab = showCallsTab
+            self.rgRefreshRezaState()
+        })
+
         self.startData()
 
         #if DEBUG
@@ -278,6 +349,12 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     /// A bar key's action (today's `performNavigationButtonAction` for Settings).
     func performBarKey(_ key: PeerInfoHeaderNavigationButtonKey) {
         switch key {
+        case .back: // MARK: Regram
+            if !RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible, let root = (self.parentController ?? self.context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface) {
+                root.openChats()
+            } else {
+                self.dismiss()
+            }
         case .qrCode:
             self.openQrCode(fromNavigationButton: true)
         case .search:
@@ -291,6 +368,84 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         default:
             break
         }
+    }
+
+    // MARK: Regram — hidden-tab-bar root back gesture and live Reza refresh.
+    private func rgAttachRootBackGesture() {
+        guard let gesture = self.rgRootBackGesture, let tabs = self.parent as? TabBarController else { return }
+        if gesture.view !== tabs.view {
+            gesture.view?.removeGestureRecognizer(gesture)
+            tabs.view.addGestureRecognizer(gesture)
+        }
+    }
+
+    private var rgCanReturnToChats: Bool {
+        guard self.isNodeLoaded, let tabs = self.parent as? TabBarController,
+              let navigation = self.navigationController as? NavigationController else { return false }
+        let isEditing = self.pageView?.isEditing ?? false
+        let isPhotoExpanded = self.pageView?.core.isPhotoExpanded ?? false
+        let isSearching = self.search?.isActive ?? false
+        return RGHiddenTabBarPolicy.canReturnToChats(
+            isTabBarVisible: RGSimpleSettings.shared.bottomBarSettings.isBottomBarVisible,
+            isRootSettings: tabs.currentController === self,
+            isTopController: navigation.viewControllers.last === tabs,
+            editing: isEditing,
+            avatarExpanded: isPhotoExpanded
+        ) && !isSearching
+    }
+
+    @objc private func rgRootBackSwiped(_ gesture: UIPanGestureRecognizer) {
+        let width = max(1.0, gesture.view?.bounds.width ?? self.view.bounds.width)
+        let distance = gesture.translation(in: gesture.view).x
+        let velocity = gesture.velocity(in: gesture.view).x
+        switch gesture.state {
+        case .began:
+            guard self.rgCanReturnToChats, let tabs = self.parent as? TabBarController else { return }
+            if tabs.rgBeginInteractiveReturnToChats() { self.rgRootBackTabs = tabs }
+        case .changed:
+            self.rgRootBackTabs?.rgUpdateInteractiveReturnToChats(progress: distance / width)
+        case .ended, .cancelled, .failed:
+            let completed = gesture.state == .ended && RGHiddenTabBarPolicy.completeBackGesture(distance: Double(distance), width: Double(width), velocity: Double(velocity))
+            if let tabs = self.rgRootBackTabs {
+                self.rgRootBackTabs = nil
+                tabs.rgEndInteractiveReturnToChats(completed: completed, velocity: velocity)
+            } else if completed && self.rgCanReturnToChats {
+                (self.parentController ?? self.context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface)?.openChats()
+            }
+        default:
+            break
+        }
+    }
+
+    private func rgRefreshRezaState() {
+        self.rgRevision += 1
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        self.barKeys?.update(isEditing: self.pageView?.isEditing ?? false, presentationData: presentationData, buttonColor: nil, animated: false)
+        guard let data = self.currentData else {
+            return
+        }
+        let rows = settingsSections(settingsFacts(data: data, context: self.context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab))
+        self.appliedRowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
+        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision)), transition: .immediate)
+    }
+
+    override public func displayNodeDidLoad() {
+        super.displayNodeDidLoad()
+        if self.rgRootBackGesture == nil {
+            let delegate = RGRootSettingsV2BackGestureDelegate(canBegin: { [weak self] in self?.rgCanReturnToChats == true })
+            let gesture = UIPanGestureRecognizer(target: self, action: #selector(self.rgRootBackSwiped(_:)))
+            gesture.maximumNumberOfTouches = 1
+            gesture.cancelsTouchesInView = true
+            gesture.delegate = delegate
+            self.rgRootBackGestureDelegate = delegate
+            self.rgRootBackGesture = gesture
+        }
+        self.rgAttachRootBackGesture()
+    }
+
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.rgRefreshRezaState()
     }
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -327,6 +482,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     /// (`TabBarControllerImpl.commitTabSwipe`): the photo then collapses once Settings is off the screen, not in view.
     override public func didMove(toParent viewController: UIViewController?) {
         super.didMove(toParent: viewController)
+        if viewController != nil { self.rgAttachRootBackGesture() } // MARK: Regram
         if viewController == nil {
             Queue.mainQueue().after(0.1) { [weak self] in
                 guard let self else {
@@ -413,6 +569,38 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         self.context.sharedContext.mainWindow?.presentInGlobalOverlay(controller)
     }
 
+    // MARK: Regram
+    public func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
+        guard let (maybePrimary, other) = self.accountsAndPeersValue, let primary = maybePrimary else {
+            return
+        }
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
+
+        var items: [ContextMenuItem] = []
+        items.append(.action(ContextMenuActionItem(text: strings.Settings_AddAccount, icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Add"), color: theme.contextMenu.primaryColor)
+        }, action: { [weak self] _, f in
+            self?.openSettings(.addAccount)
+            f(.dismissWithoutContent)
+        })))
+        items.append(.custom(AccountPeerContextItem(context: self.context, account: self.context.account, peer: primary.1, action: { _, f in
+            f(.default)
+        }), true))
+        if !other.isEmpty {
+            items.append(.separator)
+        }
+        for account in other {
+            let id = account.0.account.id
+            items.append(.custom(AccountPeerContextItem(context: self.context, account: account.0.account, peer: account.1, action: { [weak self] _, f in
+                self?.switchToAccount(id: id)
+                f(.dismissWithoutContent)
+            }), true))
+        }
+        let controller = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.context.sharedContext.mainWindow?.presentInGlobalOverlay(controller)
+    }
+
     /// Today's: ⌘0 opens Saved Messages.
     public var keyShortcuts: [KeyShortcut] {
         return [
@@ -439,6 +627,20 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         self.logoutConfirmationDisposable.dispose()
         self.personalChannelsDisposable?.dispose()
         self.orbitGiftsDisposable?.dispose()
+        // MARK: Regram
+        self.rgFeatureTabEntriesDisposable?.dispose()
+        if let observer = self.rgAppIconObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgAppIconForegroundObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgFeaturePreferencesObserver { NotificationCenter.default.removeObserver(observer) }
+        if let gesture = self.rgRootBackGesture {
+            if Thread.isMainThread {
+                gesture.view?.removeGestureRecognizer(gesture)
+            } else {
+                Queue.mainQueue().async {
+                    gesture.view?.removeGestureRecognizer(gesture)
+                }
+            }
+        }
     }
 
     /// Today's Settings' data (`PeerInfoScreenImpl(isSettings: true)`: the controller's sessions and accounts, the node's
@@ -489,7 +691,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             self.applyStatusBarStyle()
             // Today's: a change of the rows themselves (a suggestion dismissed, a mini app or an account added or removed)
             // animates; the first data and value-only changes apply at once.
-            let rows = settingsSections(settingsFacts(data: data, context: context))
+            let rows = settingsSections(settingsFacts(data: data, context: context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab))
             let rowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
             let transition: ComponentTransition
             if let previous = self.appliedRowsKey, previous != rowsKey {
@@ -503,7 +705,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
                 self.appliedBackTitleStrings = presentationData.strings
                 self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
             }
-            self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: context, data: data, presentationData: presentationData)), transition: transition)
+            self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision)), transition: transition)
             // Today's `ready`: on the first data, so a tab switch waits for the filled page.
             if !self.didSetReady {
                 self.didSetReady = true

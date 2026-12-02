@@ -2314,13 +2314,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
 
         // MARK: Regram — observe folder tab layout prefs once on load instead of forcing relayout on every viewDidAppear.
         if self.rgFeatureLayoutSettingsDisposable == nil {
+            var isFirstLayoutEmission = true
             self.rgFeatureLayoutSettingsDisposable = (combineLatest(
                 rgFeatureBoolSignal("features.hideFolderUnreadCount", defaultValue: false),
                 rgFeatureBoolSignal("compactFolderNames", defaultValue: false),
                 rgFeatureStringSignal("features.chatListFolderTabDisplayMode", defaultValue: "text")
             )
-            |> skip(1)
             |> deliverOnMainQueue).start(next: { [weak self] _ in
+                if isFirstLayoutEmission {
+                    isFirstLayoutEmission = false
+                    return
+                }
                 self?.requestLayout(transition: .immediate)
             })
         }
@@ -4254,7 +4258,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 if strongSelf.chatListDisplayNode.inlineStackContainerNode != nil {
                     strongSelf.setInlineChatList(location: nil)
                 }
-                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: updatedFilter.flatMap { .filter($0.id) } ?? .all)
+                let fallbackId = strongSelf.chatListDisplayNode.mainContainerNode.rgVisibleFilters.first?.id ?? .all // MARK: Regram
+                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: updatedFilter.flatMap { .filter($0.id) } ?? fallbackId)
             }
         })
     }
@@ -4621,7 +4626,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
             
             if strongSelf.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter?.id == id {
-                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: .all, completion: {
+                let fallbackId = strongSelf.chatListDisplayNode.mainContainerNode.rgVisibleFilters.first(where: { $0.id != .filter(id) })?.id ?? .all // MARK: Regram
+                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: fallbackId, completion: {
                     commit()
                 })
             } else {
@@ -4699,7 +4705,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                                         return
                                     }
                                     if self.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter?.id == id {
-                                        self.chatListDisplayNode.mainContainerNode.switchToFilter(id: .all, completion: {
+                                        let fallbackId = self.chatListDisplayNode.mainContainerNode.rgVisibleFilters.first(where: { $0.id != .filter(id) })?.id ?? .all // MARK: Regram
+                                        self.chatListDisplayNode.mainContainerNode.switchToFilter(id: fallbackId, completion: {
                                         })
                                     }
                                 }
@@ -5008,7 +5015,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         
         let openTab: (Int) -> Void = { [weak self] index in
             if let strongSelf = self {
-                let filters = strongSelf.chatListDisplayNode.mainContainerNode.availableFilters
+                let filters = strongSelf.chatListDisplayNode.mainContainerNode.rgVisibleFilters // MARK: Regram
                 if index > filters.count - 1 {
                     return
                 }
@@ -6892,7 +6899,8 @@ public func presentChatListTabBarMenu(
             })))
         }
         
-        if isFolderOpen {
+        let showAllChatsInMenu = isFolderOpen && !(RGSimpleSettings.shared.allChatsHidden && hasFolders) // MARK: Regram
+        if showAllChatsInMenu {
             items.append(.separator)
             
             items.append(.action(ContextMenuActionItem(text: presentationData.strings.ChatList_FolderAllChats, icon: { theme in
@@ -6904,7 +6912,7 @@ public func presentChatListTabBarMenu(
         }
         
         if hasFolders {
-            if !isFolderOpen {
+            if !showAllChatsInMenu {
                 items.append(.separator)
             }
             

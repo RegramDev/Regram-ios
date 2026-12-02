@@ -603,7 +603,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     
                     self.transcribeDisposable = (signal
                     |> deliverOnMainQueue).startStrict(next: { [weak self] result in
-                        guard let strongSelf = self, let arguments = strongSelf.arguments else {
+                        guard let strongSelf = self, strongSelf.arguments != nil else { // MARK: Regram
                             return
                         }
                         strongSelf.transcribeDisposable?.dispose()

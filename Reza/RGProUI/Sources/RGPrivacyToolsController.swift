@@ -71,6 +71,7 @@ private func rgPrivacyToolsController(context: AccountContext, title: String, no
         simplePromise.set(true)
     }, openDisclosureLink: { _ in push?(rgRevokedMarkerController(context: context)) }, settingsPage: page)
 
+    let initialScroll = RGSettingsOneShotScroll()
     let signal = combineLatest(context.sharedContext.presentationData, simplePromise.get())
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let lang = presentationData.strings.rgLanguageCode
@@ -89,7 +90,7 @@ private func rgPrivacyToolsController(context: AccountContext, title: String, no
         entries.append(.notice(id: id.count, section: .main, text: noticeKey.i18n(lang)))
 
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: nil, initialScrollToItem: rgSettingsScrollTarget(entries, item: focusSetting), animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: nil, initialScrollToItem: initialScroll.target(in: entries, item: focusSetting), animateChanges: false)
 
         return (controllerState, (listState, arguments))
     }

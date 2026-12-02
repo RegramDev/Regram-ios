@@ -27,6 +27,7 @@ struct EngineMessage: Equatable {
     let message: Message
     init(_ message: Message) { self.message = message }
     var id: Id { message.id }
+    var text: String { message.text }
     var index: Int32 { id.id }
     var groupingKey: Int64? { message.groupingKey }
     func _asMessage() -> Message { message }
@@ -133,13 +134,22 @@ checks = r'''
             precondition(fallbackProcessed < trailing.count, "normal fallback waited for unrelated previews")
         }
         let mixed = message(9, "正常电影简介👋\n" + ad, image: true)
-        let original = update([item([mixed])]), cleaned = apply(original)
+        let original = update([item([mixed])])
+        var mixedEmissions: [ChatListNodeViewUpdate] = [], mixedDone = false
+        let mixedDisposable = helper.apply(to: original).start(next: { mixedEmissions.append($0) }, completed: { mixedDone = true })
+        spin { mixedDone }; mixedDisposable.dispose()
+        precondition(mixedEmissions.count == 1, "partially filtered preview flashed raw or duplicated semantic completion (\(mixedEmissions.count) emissions)")
+        let cleaned = mixedEmissions[0]
         let body = cleaned.list.items[0].messages[0].message
         precondition(body.text == "正常电影简介👋\n" && body.media.count == 1 && body.textEntitiesAttribute!.entities.isEmpty)
         precondition(rgAdOriginalMessage(body) === mixed)
-        precondition(cleaned.type == .Generic && cleaned.scrollPosition == nil && cleaned.list.hasEarlier)
+        precondition(cleaned.type == .Initial && cleaned.scrollPosition == 19 && cleaned.list.hasEarlier)
         let expected = EngineChatList.Item(id: original.list.items[0].id, index: 777, messages: cleaned.list.items[0].messages, METADATA_ARGS)
         precondition(cleaned.list.items[0] == expected, "preview changed metadata or unread/draft state")
+        // A second chat-list scope (e.g. another folder page) must reuse the exact same stableVersion.
+        let otherFolder = RGChatListAdPreview(context: context, queue: .mainQueue())
+        let otherCleaned = apply(original, using: otherFolder)
+        precondition(otherCleaned.list.items[0].messages[0].message.stableVersion == body.stableVersion, "cross-scope partial filter churned stableVersion")
         // A delayed projection may change content, but must never replay initial loading/scroll.
         var updates: [ChatListNodeViewUpdate] = []
         let originalCopy = ChatListNodeViewUpdate(list: original.list, type: .Initial, scrollPosition: 19)
@@ -148,6 +158,14 @@ checks = r'''
         precondition(updates.count == 2 && updates[0].type == .Initial && updates[0].scrollPosition == 19)
         precondition(updates[1].type == .Generic && updates[1].scrollPosition == nil)
         chain.dispose()
+        // Cross-update deduplication suppresses identical generic updates while preserving UpdateVisible.
+        var deduped: [ChatListNodeViewUpdate] = []
+        let genericCleaned = ChatListNodeViewUpdate(list: cleaned.list, type: .Generic, scrollPosition: nil)
+        let visibleCleaned = ChatListNodeViewUpdate(list: cleaned.list, type: .UpdateVisible, scrollPosition: nil)
+        let dedupChain = (Signal<ChatListNodeViewUpdate, NoError>.single(cleaned)
+            |> then(.single(genericCleaned)) |> then(.single(visibleCleaned)) |> rgDeduplicateChatListUpdates()).start(next: { deduped.append($0) })
+        precondition(deduped.count == 2 && deduped[0].type == .Initial && deduped[1].type == .UpdateVisible, "cross-update deduplication dropped UpdateVisible or failed to suppress generic duplicate")
+        dedupChain.dispose()
         let loading = RGChatListLoadingState()
         func emptyView(loading: Bool) -> ChatListNodeViewUpdate {
             ChatListNodeViewUpdate(list: EngineChatList(items: [], groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: loading), type: .Initial, scrollPosition: nil)

@@ -137,8 +137,15 @@ public func rgHiddenUsersController(context: AccountContext) -> ViewController {
     })
 }
 
-/// Chats anti-revoke is switched on for from their profile.
+/// Chats anti-revoke is individually switched on (or excluded while global anti-revoke is on) from their profile.
 public func rgAntiRevokeChatsController(context: AccountContext) -> ViewController {
+    if RGSimpleSettings.shared.antiRevoke {
+        return rgPeerSettingListController(context: context, titleKey: "AntiRevoke.ExcludedChats.Title", emptyKey: "AntiRevoke.ExcludedChats.Empty", noticeKey: "AntiRevoke.ExcludedChats.Notice", peerIds: {
+            return Array(RGSimpleSettings.shared.antiRevokeDisabledPeerIds)
+        }, removePeerId: { peerId in
+            RGSimpleSettings.shared.setAntiRevokeEnabled(true, forPeer: peerId)
+        })
+    }
     return rgPeerSettingListController(context: context, titleKey: "AntiRevoke.Chats.Title", emptyKey: "AntiRevoke.Chats.Empty", noticeKey: "AntiRevoke.Chats.Notice", peerIds: {
         return Array(RGSimpleSettings.shared.antiRevokePeerIds)
     }, removePeerId: { peerId in
@@ -173,9 +180,11 @@ private func rgPeerSettingListController(context: AccountContext, titleKey: Stri
             }
             return
         }
-        context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
-            pushControllerImpl?(controller)
-        })
+        MainActor.assumeIsolated {
+            context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
+                pushControllerImpl?(controller)
+            })
+        }
     }, removePeer: { peerId in
         removePeerId(peerId.toInt64())
         statePromise.set(peerIds())
