@@ -300,12 +300,13 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     // MARK: Regram — 联系人 / 通话记录入口只在对应 tab 不在底栏时显示（启用 News Feed 替换联系人 tab 时同样显示）
     let rgFeatureBottomBarSettings = RGSimpleSettings.shared.bottomBarSettings
     let rgFeatureVisibleTabs = rgFeatureBottomBarSettings.isBottomBarVisible ? rgFeatureBottomBarSettings.visibleNavigationItems : []
-    var isAccountPremium = context.isPremium
+    // News is decided on the real subscription, not local Premium (`rgIsNewsFeedEnabled`).
+    var isAccountPremium = context.isRealPremium
     if case let .user(user) = data.peer {
-        isAccountPremium = user.isPremium
+        isAccountPremium = user.rgIsRealPremium
     }
     let contactsWarning = !(RGSimpleSettings.shared.hideTabBarPermissionWarnings) && (data.globalSettings?.contactsWarning ?? false) // MARK: Regram
-    if !rgFeatureVisibleTabs.contains(.contacts) || isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: isAccountPremium) {
+    if !rgFeatureVisibleTabs.contains(.contacts) || rgIsNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isRealPremium: isAccountPremium) {
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 51, label: contactsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Contacts_Title, icon: PresentationResourcesSettings.contacts, action: {
             interaction.openSettings(.rgFeatureContacts)
         }))

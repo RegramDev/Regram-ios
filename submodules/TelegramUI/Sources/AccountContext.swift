@@ -325,6 +325,13 @@ public final class AccountContextImpl: AccountContext {
         return self.isPremiumValue
     }
 
+    // MARK: Regram — the stored account peer's own flag, without local Premium: what the server
+    // checks (News under `news_feed = premium`).
+    private var isRealPremiumValue: Bool
+    public var isRealPremium: Bool {
+        return self.isRealPremiumValue
+    }
+
     private var isFrozenDisposable: Disposable?
     private var rgStartupDailyMessagesDisposable: Disposable? // MARK: Regram
     public private(set) var isFrozen: Bool
@@ -333,7 +340,7 @@ public final class AccountContextImpl: AccountContext {
     
     /// `premium`, the stored account peer's Premium status and the user limits for it, seeds `isPremium` and `userLimits`
     /// until the account peer's subscription delivers them; without it they start as a non-Premium account's defaults.
-    public init(sharedContext: SharedAccountContextImpl, account: Account, limitsConfiguration: LimitsConfiguration, contentSettings: ContentSettings, appConfiguration: AppConfiguration, availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions, premium: (isPremium: Bool, userLimits: EngineConfiguration.UserLimits)? = nil, temp: Bool = false)
+    public init(sharedContext: SharedAccountContextImpl, account: Account, limitsConfiguration: LimitsConfiguration, contentSettings: ContentSettings, appConfiguration: AppConfiguration, availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions, premium: (isPremium: Bool, isRealPremium: Bool, userLimits: EngineConfiguration.UserLimits)? = nil, temp: Bool = false)
     {
         self.sharedContextImpl = sharedContext
         self.account = account
@@ -348,6 +355,7 @@ public final class AccountContextImpl: AccountContext {
         self.peerNameColors = PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors)
         self.audioTranscriptionTrial = AudioTranscription.TrialState.defaultValue
         self.isPremiumValue = premium?.isPremium ?? false
+        self.isRealPremiumValue = premium?.isRealPremium ?? false // MARK: Regram
         self.isFrozen = false
         
         self.downloadedMediaStoreManager = DownloadedMediaStoreManagerImpl(postbox: account.postbox, accountManager: sharedContext.accountManager)
@@ -633,18 +641,20 @@ public final class AccountContextImpl: AccountContext {
             self.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)),
             rgLocalPremiumStateSignal()
         )
-        |> mapToSignal { peer, _ -> Signal<(Bool, EngineConfiguration.UserLimits), NoError> in
+        |> mapToSignal { peer, _ -> Signal<(Bool, Bool, EngineConfiguration.UserLimits), NoError> in
             let isPremium = peer?.isPremium ?? false
+            let isRealPremium = peer?.rgIsRealPremium ?? false
             return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: isPremium))
             |> map { userLimits in
-                return (isPremium, userLimits)
+                return (isPremium, isRealPremium, userLimits)
             }
         }
-        |> deliverOnMainQueue).startStrict(next: { [weak self] isPremium, userLimits in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] isPremium, isRealPremium, userLimits in
             guard let self = self else {
                 return
             }
             self.isPremiumValue = isPremium
+            self.isRealPremiumValue = isRealPremium
             self.userLimits = userLimits
         })
         

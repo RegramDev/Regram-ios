@@ -13,6 +13,8 @@ swift_library(
     ],
     deps = [
         "//submodules/TelegramCore:TelegramCore",
+        "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
+        "//Reza/RGSimpleSettings:RGSimpleSettings",
     ],
     visibility = [
         "//visibility:public",

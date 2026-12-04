@@ -1759,7 +1759,8 @@ public extension TelegramEngine {
                 guard let accountPeer = basicAccountPeerView.peer else {
                     return false
                 }
-                if accountPeer.isPremium {
+                // MARK: Regram — the real flag: the server refuses a non-Premium sender whatever local Premium says.
+                if (accountPeer as? TelegramUser)?.rgIsRealPremium == true {
                     return false
                 }
                 

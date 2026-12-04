@@ -62,7 +62,8 @@ public enum SavedGifResult {
 public func toggleGifSaved(account: Account, fileReference: FileMediaReference, saved: Bool) -> Signal<SavedGifResult, NoError> {
     if saved {
         return account.postbox.transaction { transaction -> Signal<SavedGifResult, NoError> in
-            let isPremium = transaction.getPeer(account.peerId)?.isPremium ?? false
+            // MARK: Regram — the server's limit follows the real subscription, not local Premium.
+            let isPremium = (transaction.getPeer(account.peerId) as? TelegramUser)?.rgIsRealPremium ?? false
             let items = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs)
             
             let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue

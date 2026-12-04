@@ -86,6 +86,10 @@ public final class HarnessAccountContext: AccountContext {
         return false
     }
 
+    public var isRealPremium: Bool {
+        return false
+    }
+
     public var userLimits: EngineConfiguration.UserLimits {
         return EngineConfiguration.UserLimits(UserLimitsConfiguration.defaultValue)
     }

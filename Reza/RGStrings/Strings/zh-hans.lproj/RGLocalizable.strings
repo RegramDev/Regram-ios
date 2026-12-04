@@ -766,6 +766,8 @@
 "RG.BottomBarLayout" = "底栏布局";
 "RG.BottomBarLayout.TopBar" = "顶栏";
 "RG.BottomBarLayout.TopSearch" = "顶部搜索";
+"RG.BottomBarLayout.HideNews" = "隐藏新闻页";
+"RG.BottomBarLayout.HideNewsFooter" = "新闻页只在 Telegram 向你的账号开放时出现（需要会员时以真实会员为准，本地会员不算）。隐藏后，底栏恢复显示「联系人」。";
 "RG.BottomBarLayout.BottomSearch" = "底栏搜索";
 "RG.BottomBarLayout.TopSearchHint.visible" = "顶部搜索已显示，可在下方状态中关闭";
 "RG.BottomBarLayout.TopSearchHint.hidden" = "顶部搜索已隐藏，可在下方状态中开启";

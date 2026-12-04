@@ -1460,7 +1460,8 @@ extension ChatControllerImpl {
                 return
             }
             let (accountPeer, limits, premiumLimits) = result
-            let isPremium = accountPeer?.isPremium ?? false
+            // MARK: Regram — the upload limit is the server's: local Premium does not raise it.
+            let isPremium = accountPeer?.rgIsRealPremium ?? false
 
             // MARK: Regram — `.import` instead of the default `.open`. Open mode hands back
             // security-scoped URLs whose sandbox extension iOS only grants when the provisioning

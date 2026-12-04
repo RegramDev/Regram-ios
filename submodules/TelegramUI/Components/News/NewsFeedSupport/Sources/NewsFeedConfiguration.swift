@@ -1,5 +1,7 @@
 import Foundation
+import SwiftSignalKit
 import TelegramCore
+import RGSimpleSettings
 
 public let newsFeedAppConfigurationKey = "news_feed"
 
@@ -47,5 +49,30 @@ public func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Boo
         return isPremium
     case .disabled, nil:
         return false
+    }
+}
+
+// MARK: Regram — what every News surface in the app asks. Two differences from `isNewsFeedEnabled`:
+// the user can hide News outright (`RGSimpleSettings.hideNewsTab`), and `news_feed = premium` is
+// decided on the account's REAL Premium status. Local Premium makes `isPremium` read true, but the
+// server still answers `PREMIUM_ACCOUNT_REQUIRED` to every `feed.*` call, so passing it here showed
+// a News tab (replacing Contacts) that could never load.
+public func rgIsNewsFeedEnabled(appConfiguration: AppConfiguration, isRealPremium: Bool) -> Bool {
+    if RGSimpleSettings.shared.hideNewsTab {
+        return false
+    }
+    return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isRealPremium)
+}
+
+/// Fires once on subscription and again whenever "Hide News" is switched, with its current value.
+public func rgHideNewsTabSignal() -> Signal<Bool, NoError> {
+    return Signal { subscriber in
+        subscriber.putNext(RGSimpleSettings.shared.hideNewsTab)
+        let observer = NotificationCenter.default.addObserver(forName: RGSimpleSettings.hideNewsTabDidChange, object: nil, queue: nil) { _ in
+            subscriber.putNext(RGSimpleSettings.shared.hideNewsTab)
+        }
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 }

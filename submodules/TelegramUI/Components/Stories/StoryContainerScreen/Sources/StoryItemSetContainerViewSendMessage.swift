@@ -2534,7 +2534,8 @@ final class StoryItemSetContainerSendMessage: @unchecked(Sendable) {
                 return
             }
             let (accountPeer, limits, premiumLimits) = result
-            let isPremium = accountPeer?.isPremium ?? false
+            // MARK: Regram — the upload limit is the server's: local Premium does not raise it.
+            let isPremium = accountPeer?.rgIsRealPremium ?? false
 
             let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
 

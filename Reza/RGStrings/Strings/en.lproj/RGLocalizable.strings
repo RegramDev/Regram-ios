@@ -801,6 +801,8 @@ Matching is case-insensitive.";
 "RG.BottomBarLayout" = "Bottom Bar Layout";
 "RG.BottomBarLayout.TopBar" = "Top Bar";
 "RG.BottomBarLayout.TopSearch" = "Top Search";
+"RG.BottomBarLayout.HideNews" = "Hide News";
+"RG.BottomBarLayout.HideNewsFooter" = "News appears only when Telegram offers it to your account (with a real Premium subscription where required; Local Premium does not count). Hiding it brings the Contacts tab back.";
 "RG.BottomBarLayout.BottomSearch" = "Bottom Search";
 "RG.BottomBarLayout.TopSearchHint.visible" = "Top search is shown. Toggle it in State below.";
 "RG.BottomBarLayout.TopSearchHint.hidden" = "Top search is hidden. Toggle it in State below.";

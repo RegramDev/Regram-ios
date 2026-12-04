@@ -273,6 +273,7 @@ public enum RGSettingsCatalog {
         .init("bottomBar", "hidden", "Settings.Tabs.HideTabBar"),
         .init("bottomBar", "topSearch", "RG.BottomBarLayout.TopSearch"),
         .init("bottomBar", "visibility", "RG.BottomBarLayout.Visibility", keywords: "bottom tabs contacts calls hide show 底栏 标签 联系人 通话 隐藏 显示 底欄 標籤 聯絡人 通話 隱藏 顯示"),
+        .init("bottomBar", "hideNews", "RG.BottomBarLayout.HideNews", keywords: "news feed tab hide 新闻 新闻页 隐藏 新聞 隱藏"),
         .init("bottomBar", "automaticWidth", "Settings.Tabs.Width.Automatic"),
         .init("bottomBar", "width", "Settings.Tabs.Width"),
         .init("bottomBar", "reset", "RG.BottomBarLayout.Reset"),

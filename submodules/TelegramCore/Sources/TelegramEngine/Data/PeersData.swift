@@ -1793,7 +1793,8 @@ public extension TelegramEngine.EngineData.Item {
                     return false
                 }
                 
-                if let peer = basicPeerView.peer, peer.isPremium {
+                // MARK: Regram — the real flag: the server refuses a non-Premium sender whatever local Premium says.
+                if let peer = basicPeerView.peer as? TelegramUser, peer.rgIsRealPremium {
                     return false
                 }
                 
