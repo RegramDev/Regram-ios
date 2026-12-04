@@ -28,7 +28,8 @@ public struct SavedStickerUpdateResult {
 
 func _internal_saveStickerWithResult(postbox: Postbox, network: Network, accountPeerId: PeerId, file: TelegramMediaFile) -> Signal<SavedStickerUpdateResult, AddSavedStickerError> {
     return postbox.transaction { transaction -> Signal<SavedStickerUpdateResult, AddSavedStickerError> in
-        let isPremium = transaction.getPeer(accountPeerId)?.isPremium ?? false
+        // MARK: Regram — the server's limit follows the real subscription, not local Premium.
+        let isPremium = (transaction.getPeer(accountPeerId) as? TelegramUser)?.rgIsRealPremium ?? false
         let items = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers)
 
         let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue

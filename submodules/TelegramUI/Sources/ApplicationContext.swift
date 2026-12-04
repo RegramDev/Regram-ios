@@ -181,7 +181,7 @@ final class AuthorizedApplicationContext {
         self.showCallsTab = showCallsTab
         // `context.isPremium` is the stored account peer's from the context's creation (`AccountInitialData.premium`), so
         // under `news_feed = premium` a Premium account's tab bar is built with News, not given it once the peer is read.
-        self.showNewsTab = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium)
+        self.showNewsTab = rgIsNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isRealPremium: context.isRealPremium) // MARK: Regram
         // Before the root controller: its chat list comes from the factory, which follows this decision.
         let _ = context.sharedContextImpl.latchChatListV2(appConfiguration: context.currentAppConfiguration.with { $0 }, accountId: context.account.id)
         // Before the root controller too: its Settings tab follows this decision.
@@ -943,12 +943,13 @@ final class AuthorizedApplicationContext {
         // `news_feed = premium` follows the account's Premium status too: the tab comes and goes with a subscription.
         let isPremiumSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> map { peer -> Bool in
-            return peer?.isPremium ?? false
+            // MARK: Regram — the real flag: local Premium does not unlock the server's feed.
+            return peer?.rgIsRealPremium ?? false
         }
         |> distinctUntilChanged
-        self.showNewsTabDisposable = (combineLatest(context.appConfiguration, isPremiumSignal)
-        |> map { appConfiguration, isPremium -> Bool in
-            return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
+        self.showNewsTabDisposable = (combineLatest(context.appConfiguration, isPremiumSignal, rgHideNewsTabSignal())
+        |> map { appConfiguration, isPremium, _ -> Bool in
+            return rgIsNewsFeedEnabled(appConfiguration: appConfiguration, isRealPremium: isPremium)
         }
         |> distinctUntilChanged
         |> deliverOnMainQueue).start(next: { [weak self] value in

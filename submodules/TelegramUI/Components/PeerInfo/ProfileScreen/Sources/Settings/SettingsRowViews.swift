@@ -315,11 +315,12 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureS
         f.hasWatchApp = settings.hasWatchApp
     }
     // Premium from the settings data's account peer, as `f.isPremium`: `context.isPremium` follows it later.
-    var isAccountPremium = context.isPremium
+    // MARK: Regram — News is decided on the real subscription, not local Premium (`rgIsNewsFeedEnabled`).
+    var isAccountPremium = context.isRealPremium
     if case let .user(user) = data.peer {
-        isAccountPremium = user.isPremium
+        isAccountPremium = user.rgIsRealPremium
     }
-    f.newsFeedEnabled = isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isAccountPremium)
+    f.newsFeedEnabled = rgIsNewsFeedEnabled(appConfiguration: appConfiguration, isRealPremium: isAccountPremium)
     // MARK: Regram — Reza Pro hub, Bookmarks, and dynamic Contacts/Calls entries matching the bottom bar.
     let rgBottomBarSettings = RGSimpleSettings.shared.bottomBarSettings
     let rgVisibleTabs = rgBottomBarSettings.isBottomBarVisible ? rgBottomBarSettings.visibleNavigationItems : []

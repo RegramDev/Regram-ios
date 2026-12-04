@@ -499,7 +499,9 @@ final class SpeechToTextSettingsScreenComponent: Component {
                 })
                 self.premiumDisposable = (component.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: component.context.account.peerId))
                 |> map { peer -> Bool in
-                    return peer?.isPremium ?? false
+                    // MARK: Regram — the real flag, as the chat reads the switch (`LocalMessageTranscription`):
+                    // cloud transcription needs the real subscription, and the switch keeps one value per state.
+                    return peer?.rgIsRealPremium ?? false
                 }
                 |> distinctUntilChanged
                 |> deliverOnMainQueue).startStrict(next: { [weak self] isPremium in

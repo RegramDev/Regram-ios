@@ -157,3 +157,27 @@ public func rgLocalPremiumEmojiStatus(peerId: PeerId) -> PeerEmojiStatus? {
     }
     return status
 }
+
+// MARK: Real Premium
+//
+// `Peer.isPremium` reads local Premium back as Premium, which is right for the client-side gates it
+// exists to open, and wrong for anything the server decides on the real subscription: News
+// (`news_feed = premium`) answers `PREMIUM_ACCOUNT_REQUIRED` to a local-only Premium account, so
+// gating its tab on `isPremium` showed a News tab that could never load.
+
+public extension TelegramUser {
+    /// The Premium flag the server sent for this user, ignoring local Premium.
+    var rgIsRealPremium: Bool {
+        return self.flags.contains(.isPremium)
+    }
+}
+
+public extension EnginePeer {
+    /// The Premium flag the server sent for this peer, ignoring local Premium.
+    var rgIsRealPremium: Bool {
+        if case let .user(user) = self {
+            return user.rgIsRealPremium
+        }
+        return false
+    }
+}

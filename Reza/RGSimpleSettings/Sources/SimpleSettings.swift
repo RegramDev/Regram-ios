@@ -306,6 +306,7 @@ public class RGSimpleSettings {
         case mentionAsUserIdLink
         case localPremium
         case localPremiumEmojiStatus
+        case hideNewsTab
         case disableLinkPreview
         case disableScrollToNextChannel
         case disableScrollToNextTopic
@@ -567,6 +568,7 @@ public class RGSimpleSettings {
         Keys.mentionAsUserIdLink.rawValue: false,
         Keys.localPremium.rawValue: false,
         Keys.localPremiumEmojiStatus.rawValue: [:],
+        Keys.hideNewsTab.rawValue: false,
         Keys.disableLinkPreview.rawValue: false,
         Keys.disableScrollToNextChannel.rawValue: false,
         Keys.disableScrollToNextTopic.rawValue: false,
@@ -1158,6 +1160,7 @@ public class RGSimpleSettings {
         if touches("fixLinkPreviews", "linkPreviewXHost", "linkPreviewInstagramHost") { center.post(name: RGLinkPreviewRules.didChangeNotification, object: nil) }
         if touches("customDoHEnabled", "customDoHEndpoint", "ipVersionPolicy", "disableBackupAddresses", "localDNSForProxyHost") { center.post(name: RGNetworkPolicy.didChange, object: nil) }
         if touches(Keys.localPremium.rawValue, Keys.localPremiumEmojiStatus.rawValue) { center.post(name: Self.localPremiumDidChange, object: nil) } // MARK: Regram
+        if touches(Keys.hideNewsTab.rawValue) { center.post(name: Self.hideNewsTabDidChange, object: nil) } // MARK: Regram
         if !keys.isEmpty { center.post(name: RGFeaturePreferences.didChange, object: RGFeaturePreferences.shared) }
     }
 
@@ -1286,6 +1289,21 @@ public class RGSimpleSettings {
         didSet {
             if localPremium != oldValue {
                 NotificationCenter.default.post(name: Self.localPremiumDidChange, object: nil)
+            }
+        }
+    }
+
+    // MARK: Regram — hide News. Off by default; set from the bottom bar settings. When on, the News
+    // tab is not shown even when the server offers the feed to this account, and every other News
+    // surface (the channel bar's Add to News island, the title's badge) is hidden with it, so the
+    // Contacts tab News replaces comes back.
+    public static let hideNewsTabDidChange = Notification.Name("RGSimpleSettings.hideNewsTabDidChange")
+
+    @UserDefault(key: Keys.hideNewsTab.rawValue)
+    public var hideNewsTab: Bool {
+        didSet {
+            if hideNewsTab != oldValue {
+                NotificationCenter.default.post(name: Self.hideNewsTabDidChange, object: nil)
             }
         }
     }

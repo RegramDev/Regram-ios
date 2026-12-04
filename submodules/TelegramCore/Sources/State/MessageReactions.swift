@@ -62,7 +62,9 @@ public func updateMessageReactionsInteractively(account: Account, messageIds: [M
             }
         }
         
-        let isPremium = (transaction.getPeer(account.peerId) as? TelegramUser)?.isPremium ?? false
+        // MARK: Regram — the real flag: the server keeps one reaction for a non-Premium account, so more
+        // under local Premium were shown, rejected and rolled back.
+        let isPremium = (transaction.getPeer(account.peerId) as? TelegramUser)?.rgIsRealPremium ?? false
         let appConfiguration = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? .defaultValue
         let maxCount: Int
         if isPremium {

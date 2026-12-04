@@ -744,6 +744,8 @@
 "RG.BottomBarLayout" = "底欄佈局";
 "RG.BottomBarLayout.TopBar" = "頂欄";
 "RG.BottomBarLayout.TopSearch" = "頂部搜尋";
+"RG.BottomBarLayout.HideNews" = "隱藏新聞頁";
+"RG.BottomBarLayout.HideNewsFooter" = "新聞頁只在 Telegram 向你的帳號開放時出現（需要會員時以真實會員為準，本機會員不算）。隱藏後，底欄恢復顯示「聯絡人」。";
 "RG.BottomBarLayout.BottomSearch" = "底欄搜尋";
 "RG.BottomBarLayout.TopSearchHint.visible" = "頂部搜尋已顯示，可在下方狀態中關閉";
 "RG.BottomBarLayout.TopSearchHint.hidden" = "頂部搜尋已隱藏，可在下方狀態中開啟";

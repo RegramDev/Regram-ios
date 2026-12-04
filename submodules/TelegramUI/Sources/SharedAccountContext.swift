@@ -159,7 +159,7 @@ private final class AccountUserInterfaceInUseContext {
 
 /// `premium` is the stored account peer's Premium status with the user limits for it: the context starts with them, so a
 /// decision made as the account opens (the tab bar's News tab, for `news_feed = premium`) sees the account as it is.
-typealias AccountInitialData = (limitsConfiguration: LimitsConfiguration?, contentSettings: ContentSettings?, appConfiguration: AppConfiguration?, availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions, premium: (isPremium: Bool, userLimits: EngineConfiguration.UserLimits)?)
+typealias AccountInitialData = (limitsConfiguration: LimitsConfiguration?, contentSettings: ContentSettings?, appConfiguration: AppConfiguration?, availableReplyColors: EngineAvailableColorOptions, availableProfileColors: EngineAvailableColorOptions, premium: (isPremium: Bool, isRealPremium: Bool, userLimits: EngineConfiguration.UserLimits)?)
 
 private struct AccountAttributes: Equatable {
     let sortIndex: Int32
@@ -787,7 +787,8 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                                     let (limitsConfiguration, contentSettings, appConfiguration, availableReplyColors, availableProfileColors) = configuration
                                     let (accountPeer, userLimits, premiumUserLimits) = premiumData
                                     let isPremium = accountPeer?.isPremium ?? false
-                                    return .ready(id, account, attributes.sortIndex, (limitsConfiguration._asLimits(), contentSettings, appConfiguration, availableReplyColors, availableProfileColors, (isPremium, isPremium ? premiumUserLimits : userLimits)))
+                                    let isRealPremium = accountPeer?.rgIsRealPremium ?? false // MARK: Regram
+                                    return .ready(id, account, attributes.sortIndex, (limitsConfiguration._asLimits(), contentSettings, appConfiguration, availableReplyColors, availableProfileColors, (isPremium, isRealPremium, isPremium ? premiumUserLimits : userLimits)))
                                 }
                             case let .upgrading(progress):
                                 return .single(.upgrading(progress))

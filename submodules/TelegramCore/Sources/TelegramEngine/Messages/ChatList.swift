@@ -681,7 +681,8 @@ public extension EngineChatList {
             displaySavedMessagesAsTopicList = value.value
         }
         
-        let isPremium = view.accountPeer?.isPremium ?? false
+        // MARK: Regram — the real flag: the server refuses a non-Premium sender whatever local Premium says.
+        let isPremium = (view.accountPeer as? TelegramUser)?.rgIsRealPremium ?? false
 
         var items: [EngineChatList.Item] = []
         if view.laterIndex == nil {

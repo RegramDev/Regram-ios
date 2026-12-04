@@ -21,10 +21,12 @@ import UIKit
 private final class RGBottomBarArguments {
     let update: ((inout RGBottomBarSettings) -> Void) -> Void
     let reset: () -> Void
+    let setHideNews: (Bool) -> Void
 
-    init(update: @escaping ((inout RGBottomBarSettings) -> Void) -> Void, reset: @escaping () -> Void) {
+    init(update: @escaping ((inout RGBottomBarSettings) -> Void) -> Void, reset: @escaping () -> Void, setHideNews: @escaping (Bool) -> Void) {
         self.update = update
         self.reset = reset
+        self.setHideNews = setHideNews
     }
 }
 
@@ -32,6 +34,7 @@ private enum RGBottomBarSwitchOption: Int32 {
     case hidden
     case topSearch
     case automaticWidth
+    case hideNews
 }
 
 private enum RGBottomBarEntry: ItemListNodeEntry {
@@ -159,6 +162,11 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: section)
         case let .toggle(_, section, title, value, option):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: section, style: .blocks, updated: { value in
+                // "Hide News" is its own setting, not part of the bar's layout.
+                if option == .hideNews {
+                    arguments.setHideNews(value)
+                    return
+                }
                 arguments.update { settings in
                     switch option {
                     case .hidden: settings.isBottomBarVisible = !value
@@ -169,6 +177,8 @@ private enum RGBottomBarEntry: ItemListNodeEntry {
                         if !value {
                             settings.buttonWidthFillRatio = max(50, min(100, settings.buttonWidthFillRatio))
                         }
+                    case .hideNews:
+                        break
                     }
                 }
             }, tag: self.tag)
@@ -266,6 +276,10 @@ public func rgBottomBarSettingsController(context: AccountContext, focusSetting:
     let arguments = RGBottomBarArguments(update: updateSettings, reset: {
         saveSettings(RGBottomBarSettings())
         bump()
+    }, setHideNews: { value in
+        // ApplicationContext observes the change and rebuilds the tab bar.
+        RGSimpleSettings.shared.hideNewsTab = value
+        bump()
     })
 
     let initialScroll = RGSettingsOneShotScroll()
@@ -317,14 +331,18 @@ public func rgBottomBarSettingsController(context: AccountContext, focusSetting:
             .toggle(stableId: 2, section: 1, title: i18n("Settings.Tabs.HideTabBar", lang), value: !settings.isBottomBarVisible, option: .hidden),
             .toggle(stableId: 3, section: 1, title: i18n("RG.BottomBarLayout.TopSearch", lang), value: settings.topSearchVisible, option: .topSearch),
             .visibility(stableId: 5, section: 1, title: i18n("RG.BottomBarLayout.Visibility", lang), settings: settings, itemTitles: itemTitles),
-            .header(stableId: 6, section: 2, text: i18n("RG.BottomBarLayout.Width", lang)),
-            .toggle(stableId: 7, section: 2, title: i18n("Settings.Tabs.Width.Automatic", lang), value: settings.automaticWidth, option: .automaticWidth)
+            // MARK: Regram — News is shown only when the server offers it to the account (real Premium under
+            // `news_feed = premium`); this hides it even then.
+            .toggle(stableId: 6, section: 2, title: i18n("RG.BottomBarLayout.HideNews", lang), value: RGSimpleSettings.shared.hideNewsTab, option: .hideNews),
+            .footer(stableId: 7, section: 2, text: i18n("RG.BottomBarLayout.HideNewsFooter", lang)),
+            .header(stableId: 8, section: 3, text: i18n("RG.BottomBarLayout.Width", lang)),
+            .toggle(stableId: 9, section: 3, title: i18n("Settings.Tabs.Width.Automatic", lang), value: settings.automaticWidth, option: .automaticWidth)
         ]
         if !settings.automaticWidth {
-            entries.append(.slider(stableId: 8, section: 2, title: i18n("Settings.Tabs.Width", lang), value: max(50, min(100, settings.buttonWidthFillRatio))))
+            entries.append(.slider(stableId: 10, section: 3, title: i18n("Settings.Tabs.Width", lang), value: max(50, min(100, settings.buttonWidthFillRatio))))
         }
-        entries.append(.reset(stableId: 11, section: 3, title: i18n("RG.BottomBarLayout.Reset", lang)))
-        entries.append(.footer(stableId: 12, section: 3, text: i18n("RG.BottomBarLayout.Footer", lang)))
+        entries.append(.reset(stableId: 11, section: 4, title: i18n("RG.BottomBarLayout.Reset", lang)))
+        entries.append(.footer(stableId: 12, section: 4, text: i18n("RG.BottomBarLayout.Footer", lang)))
 
         let focusTarget = resolvedFocusSetting == "width" && settings.automaticWidth ? "automaticWidth" : resolvedFocusSetting
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(i18n("RG.BottomBarLayout", lang)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
