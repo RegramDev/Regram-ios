@@ -18,7 +18,7 @@
     <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
     <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
     <a href="https://github.com/RegramDev/ReSieve">
-      <img src="https://img.shields.io/badge/ReSieve-1.4.0-10b981" alt="ReSieve 1.4.0" />
+      <img src="https://img.shields.io/badge/ReSieve-1.5.0-10b981" alt="ReSieve 1.5.0" />
     </a>
   </p>
 
@@ -38,7 +38,7 @@
 
 | Area | What Reza Adds |
 | --- | --- |
-| **ReSieve 1.4.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
+| **ReSieve 1.5.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
 | **Privacy & Anti-Revoke** | Global and per-chat anti-revoke (with optional bot exclusion), local revoked archive and customizable markers, local edit history, ghost controls, per-group member hiding, and member alerts. |
 | **AI Translation, Summary & STT** | Telegram, Apple, Google, Yandex, TranSmart, and custom LLM (OpenAI / Anthropic) translation; dedicated message summarization; 13.5 `tinyasr`, Apple, and OpenAI-compatible speech transcription. |
 | **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (including 17 cat icons, Fluffy Mint Cat by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |

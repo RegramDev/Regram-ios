@@ -21,6 +21,16 @@ extension UserDefaults {
         settings.hideMessageForwardButton = true
         settings.autoSelectDeleteModerationActions = true
         expect(messageChanges.count == 1, "Hiding forward buttons refreshes existing messages immediately")
+        // Every toggle read while laying out a bubble redraws chats already open, once per real change.
+        settings.showMessageId = !settings.showMessageId
+        settings.secondsInMessages = !settings.secondsInMessages
+        settings.stickerSize = settings.stickerSize + 1
+        settings.stickerSize = settings.stickerSize
+        expect(messageChanges.count == 4, "Message display switches refresh existing messages once per change")
+        settings.showMessageId = !settings.showMessageId
+        settings.secondsInMessages = !settings.secondsInMessages
+        settings.stickerSize = settings.stickerSize - 1
+        messageChanges.count = 1
         let actionBackup = settings.exportPreferences(categories: [.appearance, .messages])
         expect(actionBackup.values["hideMessageForwardButton"] == .bool(true) && actionBackup.values["autoSelectDeleteModerationActions"] == .bool(true), "Both switches are portable")
         settings.hideMessageForwardButton = false

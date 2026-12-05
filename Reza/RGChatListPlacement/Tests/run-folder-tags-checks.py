@@ -14,9 +14,14 @@ source = subprocess.check_output(['git', 'show', '85edf2a613:'+path], cwd=ROOT, 
 start = source.index('struct ChatListFiltersState:')
 end = source.index('\nfunc _internal_generateNewChatListFilterId', start)
 production = source[start:end]
-merge_start = source.index('                        let currentFilters = state.filters', source.index('private func synchronizeChatListFilters'))
+sync_start = source.index('func synchronizeChatListFilters')
+merge_start = source.index('                        let currentFilters = state.filters', sync_start)
 merge_end = source.index('                        return state', merge_start)
-production += '\nfunc applyRemote(_ state: inout ChatListFiltersState, _ remoteFilters: [ChatListFilter], _ remoteTagsEnabled: Bool) {\n'+source[merge_start:merge_end]+' state.normalize()\n}\n'
+# The unchanged-locally branch of the sync merges the server's folders onto what is stored now.
+production += '\nfunc applyRemote(_ state: inout ChatListFiltersState, _ remoteFilters: [ChatListFilter], _ remoteTagsEnabled: Bool) {\n let localFilters = state.filters\n'+source[merge_start:merge_end]+' state.normalize()\n}\n'
+if 'func chatListFiltersMergedOntoCurrent' in source:
+    helper_start = source.index('func chatListFiltersMergedOntoCurrent')
+    production += '\n'+source[helper_start:source.index('\n}\n', helper_start)+3]
 if args.baseline:
     production += '\nextension ChatListFiltersState { mutating func recordLocalTagColors(in filters: [ChatListFilter]) {} }\n'
 fixture = r'''

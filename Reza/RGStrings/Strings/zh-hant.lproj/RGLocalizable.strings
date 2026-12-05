@@ -1408,7 +1408,7 @@
 "AdSamples.Enabled" = "ReSieve";
 "AdSamples.AutomaticNotice" = "ReSieve 辨識中文廣告文字和按鈕，保留正常內容；判定為整則推廣時，連同附帶媒體隱藏。訊息不會上傳。頻道和群組資料頁可個別關閉。";
 "AdSamples.Records" = "過濾記錄與修正";
-"AdSamples.LibraryNotice" = "自動命中的廣告會記錄為「待確認」，重複瀏覽不重複收集。長按漏判訊息，選擇「標記廣告 / 更正過濾」可手動新增；開啟記錄可核對原文、片段和按鈕，向左滑動刪除。";
+"AdSamples.LibraryNotice" = "自動命中的廣告會記錄為「待確認」，重複瀏覽不重複收集。長按漏判訊息，選擇「標記廣告 / 更正過濾」可手動新增；開啟記錄可核對原文、片段和按鈕。向左滑動刪除單條，點「選擇」可批次刪除。";
 "AdSamples.LocalNotice" = "記錄按帳號儲存在本機，不進入系統備份，也不自動上傳。最多保留 10,000 筆，滿後暫停收集；可匯出並刪除舊記錄。公共模型改進隨應用程式更新分發。";
 "AdSamples.Normal" = "正常";
 "AdSamples.Ad" = "廣告";
@@ -1454,6 +1454,14 @@
 "AdSamples.ExportTraining" = "匯出已確認訓練集";
 
 "AdSamples.ExportTrainingNotice" = "只匯出已由你確認、且沒有「待定」標註的記錄。包含原文、連結和按鈕，不含媒體檔案，不會自動上傳。";
+"AdSamples.DeleteSelected" = "刪除所選（%@）";
+"AdSamples.DeleteAll" = "刪除全部記錄";
+"AdSamples.PerChat.DeleteAll" = "刪除本對話的全部記錄";
+"AdSamples.DeleteSelectedConfirm" = "刪除所選的 %@ 條記錄？其中已確認的更正將不再生效。此操作無法復原。";
+"AdSamples.DeleteAllConfirm" = "刪除目前帳號的全部 ReSieve 記錄？已確認的更正將不再生效，相同片段會重新由模型判斷。此操作無法復原。";
+"AdSamples.PerChat.DeleteAllConfirm" = "刪除本對話的全部 ReSieve 記錄？本對話已確認的更正將不再生效，相同片段會重新由模型判斷。此操作無法復原。";
+"AdSamples.DeleteRecord" = "刪除這條記錄";
+"AdSamples.DeleteRecordConfirm" = "刪除這條記錄？如果它已確認，對應的更正將不再生效。此操作無法復原。";
 
 "AdSamples.RecordingPaused" = "部分廣告未能儲存。請檢查儲存空間，或匯出並刪除部分舊記錄後繼續瀏覽。";
 

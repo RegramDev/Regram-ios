@@ -143,7 +143,7 @@ private final class RGAdAlbumController: RGAdTableController {
 }
 
 private final class RGAdLibraryController: RGAdTableController {
-    private enum Section { case automatic, export, records }
+    private enum Section { case automatic, export, records, delete }
     private let sections: [Section]
     private let peerId: Int64?
     private var samples: [RGAdSample] = []
@@ -153,15 +153,22 @@ private final class RGAdLibraryController: RGAdTableController {
     private var modelAvailable = false
     private var recordingFailed = false
     private var reloadGeneration: UInt64 = 0
+    private var selectionBarState: (editing: Bool, enabled: Bool)?
     init(context: AccountContext, peerId: Int64?) {
         self.peerId = peerId
-        sections = peerId == nil ? [.automatic, .export, .records] : [.records]
+        sections = peerId == nil ? [.automatic, .export, .records, .delete] : [.records, .delete]
         super.init(context: context)
         title = (peerId == nil ? "AdSamples.Title" : "AdSamples.PerChat.Records").i18n(lang)
+    }
+    override func loadDisplayNode() {
+        super.loadDisplayNode()
+        table.allowsMultipleSelectionDuringEditing = true
+        updateSelectionControls()
     }
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); reload() }
     private func reload() {
+        if table.isEditing { table.setEditing(false, animated: false) }
         reloadGeneration &+= 1
         let generation = reloadGeneration
         loading = true; table.reloadData()
@@ -201,6 +208,7 @@ private final class RGAdLibraryController: RGAdTableController {
             showError(error)
         }
         table.reloadData()
+        updateSelectionControls()
     }
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -208,6 +216,7 @@ private final class RGAdLibraryController: RGAdTableController {
         case .automatic: return 1
         case .export: return 2
         case .records: return max(1, samples.count)
+        case .delete: return deleteRowVisible ? 1 : 0
         }
     }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -215,6 +224,7 @@ private final class RGAdLibraryController: RGAdTableController {
         case .automatic: return "AdSamples.AutomaticSection".i18n(lang)
         case .export: return nil
         case .records: return "AdSamples.Records".i18n(lang) + " (\(samples.count))"
+        case .delete: return nil
         }
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -223,6 +233,7 @@ private final class RGAdLibraryController: RGAdTableController {
         case .automatic: return "AdSamples.AutomaticNotice".i18n(lang)
         case .export: return "AdSamples.LocalNotice".i18n(lang)
         case .records: notice = "AdSamples.LibraryNotice".i18n(lang)
+        case .delete: return nil
         }
         if peerId == nil && (recordingFailed || samples.count >= RGAdSampleStore.maximumSamples) {
             return "AdSamples.RecordingPaused".i18n(lang) + "\n" + notice
@@ -239,6 +250,17 @@ private final class RGAdLibraryController: RGAdTableController {
             let training = indexPath.row == 1
             let row = cell((training ? "AdSamples.ExportTraining" : "AdSamples.Export").i18n(lang), action: true)
             row.isUserInteractionEnabled = !loading && !failed && (training ? samples.contains(where: { $0.isTrainingReady }) : !samples.isEmpty)
+            row.textLabel?.isEnabled = row.isUserInteractionEnabled
+            return row
+        }
+        if sections[indexPath.section] == .delete {
+            let selected = selectedSampleIds.count
+            let title: String
+            if table.isEditing { title = "AdSamples.DeleteSelected".i18n(lang, args: "\(selected)") }
+            else { title = (peerId == nil ? "AdSamples.DeleteAll" : "AdSamples.PerChat.DeleteAll").i18n(lang) }
+            let row = cell(title, action: true)
+            row.textLabel?.textColor = data.theme.list.itemDestructiveColor
+            row.isUserInteractionEnabled = !table.isEditing || selected > 0
             row.textLabel?.isEnabled = row.isUserInteractionEnabled
             return row
         }
@@ -260,14 +282,93 @@ private final class RGAdLibraryController: RGAdTableController {
         }
     }
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        if tableView.isEditing && sections[indexPath.section] == .records {
+            // Multiple selection: the row stays selected (checkmark); only the delete row's count changes.
+            updateSelectionControls()
+            return
+        }
         super.tableView(tableView, didSelectRowAt: indexPath)
         guard !loading else { return }
+        if sections[indexPath.section] == .delete {
+            if tableView.isEditing { confirmDeleteSelected() } else { confirmDeleteAll() }
+            return
+        }
         if sections[indexPath.section] == .records {
             if failed { reload() } else if samples.indices.contains(indexPath.row) { pushAdController(RGAdEditorController(context: context, sample: samples[indexPath.row])) }
         } else if sections[indexPath.section] == .export, !samples.isEmpty, !failed { confirmExport(trainingOnly: indexPath.row == 1) }
     }
+    func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+        if tableView.isEditing { updateSelectionControls() }
+    }
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        sections[indexPath.section] == .records && !loading && !failed && samples.indices.contains(indexPath.row)
+    }
+    func tableView(_ tableView: UITableView, shouldIndentWhileEditingRowAt indexPath: IndexPath) -> Bool {
+        sections[indexPath.section] == .records
+    }
+    // MARK: Deletion
+    /// Delete-all also shows while the library cannot be read, so a damaged store can be cleared and start over.
+    private var deleteRowVisible: Bool {
+        if loading { return false }
+        if failed { return peerId == nil && !table.isEditing }
+        return !samples.isEmpty
+    }
+    private var selectedSampleIds: [String] {
+        guard let index = sections.firstIndex(of: .records) else { return [] }
+        return (table.indexPathsForSelectedRows ?? []).filter { $0.section == index && samples.indices.contains($0.row) }.map { samples[$0.row].id }
+    }
+    @objc private func toggleSelection() {
+        guard table.isEditing || (!loading && !failed && !samples.isEmpty) else { return }
+        table.setEditing(!table.isEditing, animated: true)
+        updateSelectionControls()
+    }
+    private func updateSelectionControls() {
+        guard isNodeLoaded else { return }
+        if table.isEditing && (loading || failed || samples.isEmpty) { table.setEditing(false, animated: true) }
+        // A new item rather than a retitled one: the navigation bar renders an item's title when it is set.
+        let barState = (editing: table.isEditing, enabled: table.isEditing || (!loading && !failed && !samples.isEmpty))
+        if selectionBarState.map({ $0.editing != barState.editing || $0.enabled != barState.enabled }) ?? true {
+            selectionBarState = barState
+            let item = UIBarButtonItem(title: barState.editing ? data.strings.Common_Done : data.strings.Common_Select, style: barState.editing ? .done : .plain, target: self, action: #selector(toggleSelection))
+            item.isEnabled = barState.enabled
+            navigationItem.rightBarButtonItem = item
+        }
+        if let index = sections.firstIndex(of: .delete), table.numberOfSections > index, table.numberOfRows(inSection: index) == (deleteRowVisible ? 1 : 0) {
+            if deleteRowVisible { table.reloadRows(at: [IndexPath(row: 0, section: index)], with: .none) }
+        } else {
+            table.reloadData()
+        }
+    }
+    private func confirmDeleteSelected() {
+        let ids = selectedSampleIds
+        guard !ids.isEmpty else { return }
+        confirmDelete(message: "AdSamples.DeleteSelectedConfirm".i18n(lang, args: "\(ids.count)")) { store in
+            try store.remove(ids: ids); return ids.count
+        }
+    }
+    private func confirmDeleteAll() {
+        let peerId = self.peerId
+        confirmDelete(message: (peerId == nil ? "AdSamples.DeleteAllConfirm" : "AdSamples.PerChat.DeleteAllConfirm").i18n(lang)) { store in
+            try store.removeAll(peerId: peerId)
+        }
+    }
+    private func confirmDelete(message: String, _ work: @escaping (RGAdSampleStore) throws -> Int) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: data.strings.Common_Cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: data.strings.Common_Delete, style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            self.loading = true; self.table.reloadData(); self.updateSelectionControls()
+            // `changes: true` reloads the session's reviewed corrections, so deleted ones stop applying at once.
+            self.session.perform(changes: true, work) { [weak self] result in
+                guard let self else { return }
+                if case let .failure(error) = result { self.showError(error) }
+                self.reload()
+            }
+        })
+        show(alert)
+    }
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard sections[indexPath.section] == .records, !loading, !failed, samples.indices.contains(indexPath.row) else { return nil }
+        guard !tableView.isEditing, sections[indexPath.section] == .records, !loading, !failed, samples.indices.contains(indexPath.row) else { return nil }
         let sample = samples[indexPath.row]
         let remove = UIContextualAction(style: .destructive, title: data.strings.Common_Delete) { [weak self] _, _, done in
             guard let self else { done(false); return }
@@ -395,17 +496,21 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
         navigationItem.rightBarButtonItem?.isEnabled = sample != nil && !busy
         updateText(); table.reloadData()
     }
-    override func numberOfSections(in tableView: UITableView) -> Int { sample == nil ? 1 : 4 }
+    /// Whether this record is on disk (opened from the list, or a message the filter already recorded or the user
+    /// reviewed). A fresh draft for an unrecorded message has nothing to delete.
+    private var isStored: Bool { initial.map { $0.reviewedAt != nil || $0.detection != nil } ?? false }
+    override func numberOfSections(in tableView: UITableView) -> Int { sample == nil ? 1 : (isStored ? 5 : 4) }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         guard sample != nil else { return 1 }
+        if section == 4 { return 1 }
         return section == 0 ? 3 : section == 1 ? buttons.count : section == 2 ? (sample?.mediaKinds.isEmpty == false ? 1 : 0) : 1
     }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        guard sample != nil else { return nil }
+        guard sample != nil, section < 4 else { return nil }
         return (section == 0 ? "AdSamples.Original" : section == 1 ? "AdSamples.Buttons" : section == 2 ? "AdSamples.Media" : "AdSamples.Preview").i18n(lang)
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        guard sample != nil else { return nil }
+        guard sample != nil, section < 4 else { return nil }
         return (section == 0 ? "AdSamples.MarkNotice" : section == 2 ? "AdSamples.MediaNotice" : section == 3 ? "AdSamples.SaveNotice" : "AdSamples.ButtonNotice").i18n(lang)
     }
     private func labelTitle(_ label: RGAdLabel) -> String { (label == .normal ? "AdSamples.Normal" : label == .ad ? "AdSamples.Ad" : "AdSamples.Uncertain").i18n(lang) }
@@ -435,7 +540,29 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
             segment.addTarget(self, action: #selector(changeMedia(_:)), for: .valueChanged)
             return stackCell([label("AdSamples.MediaCount".i18n(lang) + " \(sample.mediaKinds.count)"), segment])
         }
+        if indexPath.section == 4 {
+            let row = cell("AdSamples.DeleteRecord".i18n(lang), action: true)
+            row.textLabel?.textColor = data.theme.list.itemDestructiveColor
+            return row
+        }
         return cell("AdSamples.Preview".i18n(lang), action: true)
+    }
+    private func confirmDelete() {
+        guard let initial, isStored, !busy else { return }
+        let alert = UIAlertController(title: nil, message: "AdSamples.DeleteRecordConfirm".i18n(lang), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: data.strings.Common_Cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: data.strings.Common_Delete, style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            self.busy = true; self.refresh(); self.table.isUserInteractionEnabled = false
+            self.session.perform(changes: true, { try $0.remove(initial) }) { [weak self] result in
+                guard let self else { return }; self.busy = false; self.table.isUserInteractionEnabled = true
+                switch result {
+                case .success: self.allowClose = true; _ = (self.navigationController as? NavigationController)?.popViewController(animated: true)
+                case let .failure(error): self.refresh(); self.showError(error)
+                }
+            }
+        })
+        show(alert)
     }
     @objc private func markSelection(_ sender: UIButton) { mark(textView.selectedRange, as: labels[sender.tag]) }
     private func mark(_ range: NSRange, as value: RGAdLabel) {
@@ -474,6 +601,7 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
             sample.buttonLabels = sample.buttonLabels.mapValues { _ in value }; sample.mediaLabel = value
             self.sample = sample; refresh()
         } else if indexPath.section == 3 { pushAdController(RGAdPreviewController(context: context, sample: sample)) }
+        else if indexPath.section == 4 { confirmDelete() }
     }
     @objc private func save() {
         guard let sample, !busy else { return }; busy = true; refresh(); table.isUserInteractionEnabled = false

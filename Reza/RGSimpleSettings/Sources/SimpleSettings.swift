@@ -1154,7 +1154,7 @@ public class RGSimpleSettings {
         if touches("messageSummaryEnabled") { center.post(name: Self.summarySettingsDidChange, object: nil) }
         if touches("ghostDontSendOnline") { center.post(name: Self.ghostOnlinePresenceDidChange, object: nil) }
         if touches(RGNotificationExperiment.key) { center.post(name: RGNotificationExperiment.changed, object: nil) }
-        if touches("features.enablePanguOnReceiving") || touches(Keys.hideMessageForwardButton.rawValue) { center.post(name: Self.featureMessagePresentationDidChange, object: nil) }
+        if touches("features.enablePanguOnReceiving", Keys.hideMessageForwardButton.rawValue, "showMessageId", "secondsInMessages", "hideReactions", "showForwardedMessageDate", "wideChannelPosts", "stickerSize", "stickerTimestamp", "quickTranslateButton") { center.post(name: Self.featureMessagePresentationDidChange, object: nil) }
         if touches("sendWithReturnKey") { center.post(name: Self.inputSettingsDidChange, object: nil) }
         if touches("features.showFoldersInShareSheet") { center.post(name: Self.shareSettingsDidChange, object: nil) }
         if touches("fixLinkPreviews", "linkPreviewXHost", "linkPreviewInstagramHost") { center.post(name: RGLinkPreviewRules.didChangeNotification, object: nil) }
@@ -1199,12 +1199,24 @@ public class RGSimpleSettings {
     public var disableSwipeToRecordStory: Bool   
     
     @UserDefault(key: Keys.quickTranslateButton.rawValue)
-    public var quickTranslateButton: Bool
+    public var quickTranslateButton: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if quickTranslateButton != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
     
     public var outgoingLanguageTranslation = UserDefaultsBackedDictionary<String, String>(userDefaultsKey: Keys.outgoingLanguageTranslation.rawValue, threadSafe: false)
     
     @UserDefault(key: Keys.hideReactions.rawValue)
-    public var hideReactions: Bool
+    public var hideReactions: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if hideReactions != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
 
     // MARK: Regram — redraw visible messages when the side forward button preference changes.
     @UserDefault(key: Keys.hideMessageForwardButton.rawValue)
@@ -1445,10 +1457,22 @@ public class RGSimpleSettings {
     public var disableSnapDeletionEffect: Bool
     
     @UserDefault(key: Keys.stickerSize.rawValue)
-    public var stickerSize: Int32
+    public var stickerSize: Int32 { // MARK: Regram — redraw open chats.
+        didSet {
+            if stickerSize != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
     
     @UserDefault(key: Keys.stickerTimestamp.rawValue)
-    public var stickerTimestamp: Bool    
+    public var stickerTimestamp: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if stickerTimestamp != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.recentStickerLimit.rawValue)
     public var recentStickerLimit: Int32
@@ -1509,8 +1533,15 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.compactFolderNames.rawValue)
     public var compactFolderNames: Bool
     
+    // MARK: Regram — the folder tabs (both chat list screens) re-read the title on a feature change.
     @UserDefault(key: Keys.allChatsTitleLengthOverride.rawValue)
-    public var allChatsTitleLengthOverride: String
+    public var allChatsTitleLengthOverride: String {
+        didSet {
+            if allChatsTitleLengthOverride != oldValue {
+                NotificationCenter.default.post(name: RGFeaturePreferences.didChange, object: nil, userInfo: [RGFeaturePreferences.changedKeyUserInfoKey: Keys.allChatsTitleLengthOverride.rawValue])
+            }
+        }
+    }
 //    
 //    @UserDefault(key: Keys.allChatsFolderPositionOverride.rawValue)
 //    public var allChatsFolderPositionOverride: String
@@ -1532,7 +1563,13 @@ public class RGSimpleSettings {
     public var messageDoubleTapActionOutgoing: String
     
     @UserDefault(key: Keys.wideChannelPosts.rawValue)
-    public var wideChannelPosts: Bool
+    public var wideChannelPosts: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if wideChannelPosts != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.forceEmojiTab.rawValue)
     public var forceEmojiTab: Bool
@@ -1541,7 +1578,13 @@ public class RGSimpleSettings {
     public var forceBuiltInMic: Bool
     
     @UserDefault(key: Keys.secondsInMessages.rawValue)
-    public var secondsInMessages: Bool
+    public var secondsInMessages: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if secondsInMessages != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
     
     @UserDefault(key: Keys.hideChannelBottomButton.rawValue)
     public var hideChannelBottomButton: Bool
@@ -2026,7 +2069,13 @@ public class RGSimpleSettings {
 
     // MARK: Regram — append the message id to the timestamp of group and channel messages.
     @UserDefault(key: Keys.showMessageId.rawValue)
-    public var showMessageId: Bool
+    public var showMessageId: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if showMessageId != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
 
     // MARK: Regram — automatic reveal is separate from each message's manual reveal state.
     public static let spoilerSettingsDidChange = Notification.Name("Regram.SpoilerSettingsDidChange")
@@ -2042,7 +2091,13 @@ public class RGSimpleSettings {
 
     // MARK: Regram — show when a forwarded message was originally sent, next to its source.
     @UserDefault(key: Keys.showForwardedMessageDate.rawValue)
-    public var showForwardedMessageDate: Bool
+    public var showForwardedMessageDate: Bool { // MARK: Regram — redraw open chats.
+        didSet {
+            if showForwardedMessageDate != oldValue {
+                NotificationCenter.default.post(name: Self.featureMessagePresentationDidChange, object: nil)
+            }
+        }
+    }
     
     @UserDefault(key: Keys.pinnedMessageNotifications.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
     public var pinnedMessageNotifications: String

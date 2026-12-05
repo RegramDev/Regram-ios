@@ -1410,7 +1410,7 @@
 "AdSamples.Enabled" = "ReSieve";
 "AdSamples.AutomaticNotice" = "ReSieve 识别中文广告文字和按钮，保留正常内容；判定为整条推广时，连同附带媒体隐藏。消息不会上传。频道和群聊资料页可单独关闭。";
 "AdSamples.Records" = "过滤记录与纠错";
-"AdSamples.LibraryNotice" = "自动命中的广告会记录为“待确认”，重复浏览不重复收集。长按漏判消息，选择“标记广告 / 纠正过滤”可手动添加；打开记录可核对原文、片段和按钮，左滑删除。";
+"AdSamples.LibraryNotice" = "自动命中的广告会记录为“待确认”，重复浏览不重复收集。长按漏判消息，选择“标记广告 / 纠正过滤”可手动添加；打开记录可核对原文、片段和按钮。左滑删除单条，点“选择”可批量删除。";
 "AdSamples.LocalNotice" = "记录按账号保存在本机，不进入系统备份，也不自动上传。最多保留 10,000 条，满后暂停收集；可导出并删除旧记录。公共模型改进随应用更新分发。";
 "AdSamples.Normal" = "正常";
 "AdSamples.Ad" = "广告";
@@ -1456,6 +1456,14 @@
 "AdSamples.ExportTraining" = "导出已确认训练集";
 
 "AdSamples.ExportTrainingNotice" = "只导出已由你确认、且没有“待定”标注的记录。包含原文、链接和按钮，不含媒体文件，不会自动上传。";
+"AdSamples.DeleteSelected" = "删除所选（%@）";
+"AdSamples.DeleteAll" = "删除全部记录";
+"AdSamples.PerChat.DeleteAll" = "删除本会话的全部记录";
+"AdSamples.DeleteSelectedConfirm" = "删除所选的 %@ 条记录？其中已确认的纠错将不再生效。此操作无法撤销。";
+"AdSamples.DeleteAllConfirm" = "删除当前账号的全部 ReSieve 记录？已确认的纠错将不再生效，相同片段会重新由模型判断。此操作无法撤销。";
+"AdSamples.PerChat.DeleteAllConfirm" = "删除本会话的全部 ReSieve 记录？本会话已确认的纠错将不再生效，相同片段会重新由模型判断。此操作无法撤销。";
+"AdSamples.DeleteRecord" = "删除这条记录";
+"AdSamples.DeleteRecordConfirm" = "删除这条记录？如果它已确认，对应的纠错将不再生效。此操作无法撤销。";
 
 "AdSamples.RecordingPaused" = "部分广告未能保存。请检查存储空间，或导出并删除部分旧记录后继续浏览。";
 

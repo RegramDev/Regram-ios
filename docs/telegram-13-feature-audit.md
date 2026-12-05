@@ -85,7 +85,7 @@
 | `outgoingLanguageTranslation` | 各账户会话发送前翻译 | 源码仍接入；依赖服务、媒体或网络能力 | [RGDebugUI.swift](../Reza/RGDebugUI/Sources/RGDebugUI.swift) |
 | `hideReactions` | 隐藏回应 | 源码仍接入 | [ChatMessageDateAndStatusNode.swift](../submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/ChatMessageDateAndStatusNode.swift) |
 | `showRepostToStory` | 旧转发快拍键 | 仅旧共享设置迁移到v2 | [SimpleSettings.swift](../Reza/RGSimpleSettings/Sources/SimpleSettings.swift) |
-| `showRepostToStoryV2` | 转发到快拍 | 源码仍接入 | [SharePeersContainerNode.swift](../submodules/ShareController/Sources/SharePeersContainerNode.swift) |
+| `showRepostToStoryV2` | 转发到快拍 | 13.5 的新分享面板曾漏接，b34670 重新接入 | [ShareScreen.swift](../submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift) |
 | `contextShowSelectFromUser` | 选择此人消息 | 源码仍接入 | [ChatInterfaceStateContextMenus.swift](../submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift) |
 | `contextShowSaveToCloud` | 收藏消息 | 源码仍接入 | [ChatInterfaceStateContextMenus.swift](../submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift) |
 | `contextShowRestrict` | 限制用户 | 源码仍接入 | [ChatInterfaceStateContextMenus.swift](../submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift) |

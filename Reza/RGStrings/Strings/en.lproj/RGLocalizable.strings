@@ -1417,7 +1417,7 @@ Matching is case-insensitive.";
 "AdSamples.Enabled" = "ReSieve";
 "AdSamples.AutomaticNotice" = "ReSieve recognizes Chinese promotional text and buttons while keeping normal content. Posts classified as entirely promotional are hidden with their attached media. Messages are never uploaded. Turn it off for individual channels or groups in their profiles.";
 "AdSamples.Records" = "Filter Records & Corrections";
-"AdSamples.LibraryNotice" = "Detected ads are recorded as pending review without duplicates when you scroll again. Touch and hold a missed message and choose “Mark Ad / Correct Filtering” to add it. Open a record to review its original text, spans and buttons; swipe left to delete.";
+"AdSamples.LibraryNotice" = "Detected ads are recorded as pending review without duplicates when you scroll again. Touch and hold a missed message and choose “Mark Ad / Correct Filtering” to add it. Open a record to review its original text, spans and buttons. Swipe left to delete one, or tap Select to delete several.";
 "AdSamples.LocalNotice" = "Records stay on this device, separately for each account, without system backup or automatic uploads. Collection pauses at 10,000 records; export and delete old records to make room. Shared model improvements ship with app updates.";
 "AdSamples.Normal" = "Keep";
 "AdSamples.Ad" = "Ad";
@@ -1463,6 +1463,14 @@ Matching is case-insensitive.";
 "AdSamples.ExportTraining" = "Export Reviewed Training Set";
 
 "AdSamples.ExportTrainingNotice" = "Exports only records you have reviewed with no uncertain labels. Includes original text, links and buttons, but no media files. Nothing is uploaded automatically.";
+"AdSamples.DeleteSelected" = "Delete Selected (%@)";
+"AdSamples.DeleteAll" = "Delete All Records";
+"AdSamples.PerChat.DeleteAll" = "Delete All Records in This Chat";
+"AdSamples.DeleteSelectedConfirm" = "Delete %@ selected records? Reviewed corrections among them stop applying. This cannot be undone.";
+"AdSamples.DeleteAllConfirm" = "Delete all ReSieve records of this account? Reviewed corrections stop applying, and the same snippets are judged by the model again. This cannot be undone.";
+"AdSamples.PerChat.DeleteAllConfirm" = "Delete all ReSieve records of this chat? Reviewed corrections here stop applying, and the same snippets are judged by the model again. This cannot be undone.";
+"AdSamples.DeleteRecord" = "Delete Record";
+"AdSamples.DeleteRecordConfirm" = "Delete this record? If it was reviewed, its correction stops applying. This cannot be undone.";
 
 "AdSamples.RecordingPaused" = "Some ads could not be recorded. Check device storage, or export and delete some old records, then continue browsing.";
 
