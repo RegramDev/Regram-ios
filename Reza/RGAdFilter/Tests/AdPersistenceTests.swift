@@ -176,6 +176,44 @@ final class AdPersistenceTests: XCTestCase {
         XCTAssertThrowsError(try reopened.load())
     }
 
+    func testBatchRemovalToleratesMissingRecordsAndKeepsTheReviewIndexHonest() throws {
+        let root = try account(), store = RGAdSampleStore(accountDirectory: root)
+        let first = try pending(store, key: "first"), second = try pending(store, key: "second"), kept = try pending(store, key: "kept")
+        try store.save(first)
+        XCTAssertNoThrow(try store.remove(ids: [first.id, second.id, first.id, String(repeating: "0", count: 64), "not-an-id"]))
+        XCTAssertNoThrow(try store.remove(first))
+        let reopened = RGAdSampleStore(accountDirectory: root)
+        XCTAssertEqual(try reopened.load().map(\.id), [kept.id])
+        XCTAssertEqual(try reopened.load(reviewedOnly: true).map(\.id), [])
+    }
+
+    func testRemoveAllForOneChatKeepsOtherChatsAndTheSalt() throws {
+        let root = try account(), store = RGAdSampleStore(accountDirectory: root)
+        let salt = try store.salt()
+        let here = try pending(store, key: "here", peerId: 1), reviewedHere = try pending(store, key: "reviewed-here", peerId: 1)
+        try store.save(reviewedHere)
+        let elsewhere = try pending(store, key: "elsewhere", peerId: 2)
+        XCTAssertEqual(try store.removeAll(peerId: 1), 2)
+        let reopened = RGAdSampleStore(accountDirectory: root)
+        XCTAssertEqual(try reopened.salt(), salt)
+        XCTAssertEqual(try reopened.load().map(\.id), [elsewhere.id])
+        XCTAssertEqual(try reopened.load(peerId: 1).map(\.id), [])
+        XCTAssertFalse(try reopened.load().contains { $0.id == here.id })
+        XCTAssertEqual(try reopened.removeAll(), 1)
+        XCTAssertEqual(try reopened.load().count, 0)
+        XCTAssertEqual(try reopened.salt(), salt)
+        XCTAssertTrue(try reopened.isEnabled())
+    }
+
+    func testRemoveAllClearsDamagedRecordsSoAnUnreadableStoreCanStartOver() throws {
+        let root = try account(), store = RGAdSampleStore(accountDirectory: root)
+        let damaged = try pending(store, key: "damaged"); _ = try pending(store, key: "fine")
+        try Data("broken".utf8).write(to: store.directory.appendingPathComponent(damaged.id + ".json"), options: .atomic)
+        XCTAssertThrowsError(try RGAdSampleStore(accountDirectory: root).load())
+        XCTAssertEqual(try RGAdSampleStore(accountDirectory: root).removeAll(), 2)
+        XCTAssertEqual(try RGAdSampleStore(accountDirectory: root).load().count, 0)
+    }
+
     func testMemoryWarningEvictionDoesNotOverwritePersistedVerdictsOnNextWrite() throws {
         let root = try account(), value = cache(root)
         let first = RGAdInput(text: "第一条正常消息"), second = RGAdInput(text: "第二条正常消息")

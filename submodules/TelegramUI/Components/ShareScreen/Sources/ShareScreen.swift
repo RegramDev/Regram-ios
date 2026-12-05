@@ -24,6 +24,7 @@ import GlassBackgroundComponent
 import SegmentControlComponent
 import UIKitRuntimeUtils
 import RGStrings // MARK: Regram
+import RGSimpleSettings // MARK: Regram
 
 public struct ShareScreenSegmentedValue {
     public let title: String
@@ -316,7 +317,13 @@ public final class ShareScreen: ViewControllerComponentContainer {
     }
     fileprivate let contentReady = Promise<Bool>(false)
     public var shareStory: (() -> Void)? {
-        didSet { self.refreshComponent() }
+        didSet {
+            // MARK: Regram — Settings ▸ Stories ▸ Repost to Story hides the sheet's story cell.
+            if self.shareStory != nil && !RGSimpleSettings.shared.showRepostToStoryV2 {
+                self.shareStory = nil
+            }
+            self.refreshComponent()
+        }
     }
     public var canSendInHighQuality = false
     fileprivate let externalConfiguration: ShareScreenExternalConfiguration?
@@ -356,7 +363,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
         self.segmentedValues = segmentedValues.flatMap { $0.isEmpty ? nil : $0 }
         self.collectibleItemInfo = collectibleItemInfo
         self.forcedActionTitle = forcedActionTitle
-        self.shareStory = shareStory
+        self.shareStory = RGSimpleSettings.shared.showRepostToStoryV2 ? shareStory : nil // MARK: Regram
         var preferredAction = preferredAction
         if case .default = preferredAction, let showInChat, case let .messages(messages) = subject, messages.count == 1, let message = messages.first {
             let title = (updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }).strings.SharedMedia_ViewInChat
@@ -375,7 +382,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
             contentReady.set(.single(true))
         }
         self.caption = NSAttributedString(string: presetText ?? "")
-        super.init(context: context, component: ShareScreenComponent(model: self.model, sender: self.sender, externalShare: externalShare, initialCaption: self.caption, hasStory: shareStory != nil, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
+        super.init(context: context, component: ShareScreenComponent(model: self.model, sender: self.sender, externalShare: externalShare, initialCaption: self.caption, hasStory: self.shareStory != nil, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
         self.navigationPresentation = .flatModal
         self.configureSender()
         if let externalConfiguration {

@@ -3048,16 +3048,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 }
 
-                // MARK: Regram — Telegram reloads keep the previous visible item stationary. Optionally keep following index 0 when the reload began at the newest-message edge.
-                if let strongSelf = self, RGSimpleSettings.shared.stayAtLatestMessageAfterRefresh, updatedScrollPosition == nil, mode == .bubbles, view.laterId == nil, !view.holeLater, case let .known(offset) = strongSelf.visibleContentOffset(), offset <= 0.9 {
-                    switch reason {
-                    case .Reload, .HoleReload:
-                        updatedScrollPosition = .index(subject: MessageHistoryScrollToSubject(index: .upperBound, quote: nil), position: .top(0.0), directionHint: .Up, animated: false, highlight: false, displayLink: false, setupReply: false)
-                    default:
-                        break
-                    }
-                }
-                
+                // MARK: Regram — "Stay at Latest After Refresh" is decided on the main queue when the
+                // transition is applied (`rgStayAtLatestAfterReload`), not here: this queue cannot read the
+                // list's geometry, and a queued transition may be applied after the user has scrolled.
+
                 // MARK: Regram — skip no-op filter refreshes and avoid spring-relayouting untouched bubbles.
                 let isRgFilterOnlyChange = isRgFilterRefresh
                     && previous != nil
@@ -5100,7 +5094,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             return
         }
         self.hasActiveTransition = true
-        let transition = self.enqueuedHistoryViewTransitions.removeFirst()
+        // MARK: Regram — Stay at Latest After Refresh. `transition` stays a `let`: the completion closures below capture it.
+        var rgStayAtLatestTransition = self.enqueuedHistoryViewTransitions.removeFirst()
+        let rgStayAtLatestNeedsNavigation = self.rgStayAtLatestAfterReload(&rgStayAtLatestTransition)
+        let transition = rgStayAtLatestTransition
 
         // Record live arrivals before creating their content nodes. Loading another history
         // window (including a reply jump) must never look like a newly received transfer.
@@ -5814,6 +5811,50 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         if transition.flashIndicators {
             //self.flashHeaderItems()
         }
+
+        if rgStayAtLatestNeedsNavigation {
+            // The reloaded window stops short of the newest message (a hole later than the reading position was
+            // filled with more messages than one window holds): load the end of the history instead.
+            let locationInput = ChatHistoryLocationInput(content: .Scroll(subject: MessageHistoryScrollToSubject(index: .upperBound, quote: nil), anchorIndex: .upperBound, sourceIndex: .lowerBound, scrollPosition: .top(0.0), animated: false, highlight: false, setupReply: false), id: self.takeNextHistoryLocationId())
+            self.chatHistoryLocationValue = locationInput
+        }
+    }
+
+    // MARK: Regram — Telegram's reloads (`.Reload`, `.HoleReload`) keep the previously visible rows stationary, so a
+    // reader at the newest message ends up above the messages a reconnect or a hole fill brought in. With "Stay at
+    // Latest After Refresh" on, a reload that begins while the list shows the newest loaded message of a window that
+    // reaches the end of the history follows the newest message instead. Decided here, on the main queue, against the
+    // geometry the transition is about to be applied to. Returns true when the new window no longer reaches the
+    // newest message, so the caller loads the end of the history.
+    private func rgStayAtLatestAfterReload(_ transition: inout ChatHistoryListViewTransition) -> Bool {
+        guard RGSimpleSettings.shared.stayAtLatestMessageAfterRefresh, case .bubbles = self.mode else {
+            return false
+        }
+        switch transition.reason {
+        case .Reload, .HoleReload:
+            break
+        default:
+            return false
+        }
+        // Scrolls this transition already carries (a jump, the unread line, a restored position, a pinned or
+        // in-place anchor) and filter switches keep their own placement.
+        guard transition.scrollToItem == nil, transition.pinnedAnchor == nil, transition.keepInPlaceAnchor == nil, !transition.animateFromPreviousFilter, self.layoutActionOnViewTransition == nil else {
+            return false
+        }
+        // The reader must have been at the end of the history, not at the newest row of an older window.
+        guard let previous = self.historyView, previous.originalView.laterId == nil, !previous.filteredEntries.isEmpty, !transition.historyView.filteredEntries.isEmpty else {
+            return false
+        }
+        guard case let .known(offset) = self.listView.visibleContentOffset(), offset <= 0.9 else {
+            return false
+        }
+        if transition.historyView.originalView.laterId == nil && !transition.historyView.originalView.holeLater {
+            transition.scrollToItem = ListViewScrollToItem(index: 0, position: .top(0.0), animated: false, curve: .Default(duration: nil), directionHint: .Up)
+            transition.stationaryItemRange = nil
+            return false
+        }
+        // A hole still pending at the end is filled by a later `.HoleReload`, which decides again.
+        return transition.historyView.originalView.laterId != nil
     }
     
     private func displayUnseenReactionAnimations(messageIds: [MessageId], forceMapping: [MessageId: [ReactionsMessageAttribute.RecentPeer]] = [:]) -> [MessageId] {

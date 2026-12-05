@@ -314,10 +314,47 @@ public final class RGAdSampleStore {
 
     public func remove(_ sample: RGAdSample) throws {
         try sample.validate()
+        try remove(ids: [sample.id])
+    }
+
+    /// Removes records by id in one pass and rewrites the review index once. A record that is already
+    /// gone (removed from another screen, or twice by a quick double swipe) counts as removed.
+    public func remove(ids: [String]) throws {
+        try prepare()
         prepareOptionalIndexForMutation()
-        try FileManager.default.removeItem(at: directory.appendingPathComponent(sample.id + ".json"))
-        storedIds?.remove(sample.id)
-        reviewedIds?.remove(sample.id); saveReviewIndex()
+        var firstError: Error?
+        for id in Set(ids) where id.count == 64 && id.allSatisfy(\.isHexDigit) {
+            let file = directory.appendingPathComponent(id + ".json")
+            if FileManager.default.fileExists(atPath: file.path) {
+                do { try FileManager.default.removeItem(at: file) } catch { if firstError == nil { firstError = error }; continue }
+            }
+            storedIds?.remove(id)
+            reviewedIds?.remove(id)
+        }
+        saveReviewIndex()
+        if let firstError { throw firstError }
+    }
+
+    /// Removes every record of this account, or only those recorded in one chat. Damaged or unreadable
+    /// files are removed with the rest when everything goes (a chat's records are found by reading
+    /// them, so those stay). The source salt and the enabled switch are kept. Returns how many went.
+    @discardableResult
+    public func removeAll(peerId: Int64? = nil) throws -> Int {
+        try prepare()
+        // Not `sampleFiles()`: its capacity check would make an over-full store impossible to clear.
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]).filter { $0.pathExtension == "json" }
+        let ids: [String]
+        if let peerId {
+            let group = Self.sourceGroup(salt: try salt(), peerId: peerId)
+            ids = files.compactMap { file in
+                guard let sample = try? autoreleasepool(invoking: { try read(file) }), sample.sourceGroup == group else { return nil }
+                return sample.id
+            }
+        } else {
+            ids = files.map { $0.deletingPathExtension().lastPathComponent }
+        }
+        try remove(ids: ids)
+        return ids.count
     }
 
     public func export(trainingOnly: Bool = false) throws -> Data {

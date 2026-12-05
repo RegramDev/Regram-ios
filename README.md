@@ -18,7 +18,7 @@
     <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
     <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
     <a href="https://github.com/RegramDev/ReSieve">
-      <img src="https://img.shields.io/badge/ReSieve-1.4.0-10b981" alt="ReSieve 1.4.0" />
+      <img src="https://img.shields.io/badge/ReSieve-1.5.0-10b981" alt="ReSieve 1.5.0" />
     </a>
   </p>
 
@@ -38,7 +38,7 @@
 
 | 能力 | 特性概览 |
 | --- | --- |
-| **ReSieve 1.4.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
+| **ReSieve 1.5.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
 | **隐私控制与防撤回** | 全局／单会话防撤回（可选排除机器人）、本地撤回记录与自定义标记、编辑历史、幽灵模式、群成员定向屏蔽与特别提醒。 |
 | **AI 翻译、总结与语音转文字** | 支持 Telegram / Apple / Google / Yandex / 腾讯 TranSmart 及 OpenAI / Anthropic LLM；独立消息总结接口；支持 13.5 `tinyasr`、Apple 与 OpenAI 兼容 STT。 |
 | **13.5 原生体验与深度外观** | 完整适配新版 ChatList v2、Profile v2 与 Settings v2；提供 28 套明暗双版桌面图标（含 17 款猫咪系列，默认大围脖橘白·浅绿）、底栏精简定制、拉丁/CJK 分离字体与富文本编辑。 |

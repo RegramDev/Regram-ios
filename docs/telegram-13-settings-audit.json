@@ -429,19 +429,19 @@
     {
       "key": "showRepostToStoryV2",
       "feature": "转发到快拍",
-      "status": "源码仍接入",
+      "status": "13.5 的新分享面板曾漏接，b34670 重新接入",
       "references": [
         {
-          "file": "submodules/ShareController/Sources/SharePeersContainerNode.swift",
-          "line": 167
+          "file": "submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift",
+          "line": 322
         },
         {
           "file": "Reza/RGSettingsUI/Sources/RGSettingsController.swift",
-          "line": 214
+          "line": 265
         },
         {
           "file": "Reza/RGSettingsUI/Sources/RGSettingsController.swift",
-          "line": 418
+          "line": 265
         }
       ]
     },
