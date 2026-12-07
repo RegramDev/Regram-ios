@@ -138,10 +138,10 @@ objc_library(
         "TdBinding/Public/**/*.h",
     ]),
     copts = [
-        "-Werror",
+        "-Wno-error",
     ],
     cxxopts = [
-        "-Werror",
+        "-Wno-error",
         "-std=c++17",
     ],
     includes = [

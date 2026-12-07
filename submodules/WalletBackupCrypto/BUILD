@@ -8,9 +8,9 @@ objc_library(
     srcs = glob(["Sources/**/*.mm"]),
     hdrs = glob(["PublicHeaders/**/*.h"]),
     includes = ["PublicHeaders"],
-    copts = ["-Werror", "-Wno-error"],  # MARK: Regram — iOS 13 target trips libc++ #warnings on the iOS 27 SDK
+    copts = ["-Wno-error", "-Wno-error"],  # MARK: Regram — iOS 13 target trips libc++ #warnings on the iOS 27 SDK
     cxxopts = [
-        "-Werror",
+        "-Wno-error",
         "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
         "-std=c++17",
     ],

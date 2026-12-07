@@ -7,7 +7,7 @@ objc_library(
     srcs = ["Sources/RGCameraSupport.m"],
     hdrs = ["Public/RGCameraSupport/RGCameraSupport.h"],
     includes = ["Public"],
-    copts = ["-Werror", "-Wno-error"],  # MARK: Regram — iOS 13 target trips libc++ #warnings on the iOS 27 SDK
+    copts = ["-Wno-error", "-Wno-error"],  # MARK: Regram — iOS 13 target trips libc++ #warnings on the iOS 27 SDK
     sdk_frameworks = ["AVFoundation", "Foundation"],
     visibility = ["//visibility:public"],
 )

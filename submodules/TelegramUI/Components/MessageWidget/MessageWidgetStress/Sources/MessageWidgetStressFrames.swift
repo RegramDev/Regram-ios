@@ -13,7 +13,9 @@ final class MessageWidgetStressFrames: NSObject {
         self.intervals.removeAll()
         self.last = nil
         let link = CADisplayLink(target: self, selector: #selector(self.tick(_:)))
-        link.preferredFrameRateRange = MessageWidgetStressRunner.frameRateRange(screen: UIScreen.main)
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = MessageWidgetStressRunner.frameRateRange(screen: UIScreen.main)
+        }
         link.add(to: .main, forMode: .common)
         self.link = link
     }

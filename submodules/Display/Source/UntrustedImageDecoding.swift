@@ -34,10 +34,10 @@ private func untrustedImageIsDownsampledWhileDecoding(source: CGImageSource, pro
     guard let type = CGImageSourceGetType(source) as String? else {
         return false
     }
-    if type == UTType.jpeg.identifier {
+    if type == "public.jpeg" {
         return true
     }
-    if type == UTType.heic.identifier {
+    if type == "public.heic" {
         // A tiled HEIC (a camera's, ImageIO's own) is decoded tile by tile; a single coded image reports its whole
         // size as the tile.
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
@@ -46,7 +46,7 @@ private func untrustedImageIsDownsampledWhileDecoding(source: CGImageSource, pro
         }
         return tileWidth * tileHeight <= untrustedImageMaxFullDecodePixelCount
     }
-    if type == UTType.png.identifier {
+    if type == "public.png" {
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any] ?? [:]
         if ((png[kCGImagePropertyPNGInterlaceType] as? NSNumber)?.intValue ?? 0) != 0 {
             return false

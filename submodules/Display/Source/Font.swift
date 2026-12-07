@@ -202,7 +202,7 @@ public struct Font {
             var font = custom
             if traits.contains(.monospacedNumbers) {
                 font = UIFont(descriptor: custom.fontDescriptor.addingAttributes([.featureSettings: [
-                    [UIFontDescriptor.FeatureKey.type.rawValue: kNumberSpacingType, UIFontDescriptor.FeatureKey.selector.rawValue: kMonospacedNumbersSelector]
+                    [UIFontDescriptor.FeatureKey.featureIdentifier.rawValue: kNumberSpacingType, UIFontDescriptor.FeatureKey.typeIdentifier.rawValue: kMonospacedNumbersSelector]
                 ]]), size: size)
             }
             self.cache.set(font, key: key, revision: snapshot.revision)
@@ -224,8 +224,8 @@ public struct Font {
             var featureSettings: [[String: Any]] = []
             if traits.contains(.monospacedNumbers) {
                 featureSettings.append([
-                    UIFontDescriptor.FeatureKey.type.rawValue: kNumberSpacingType,
-                    UIFontDescriptor.FeatureKey.selector.rawValue: kMonospacedNumbersSelector
+                    UIFontDescriptor.FeatureKey.featureIdentifier.rawValue: kNumberSpacingType,
+                    UIFontDescriptor.FeatureKey.typeIdentifier.rawValue: kMonospacedNumbersSelector
                 ])
             }
             if traits.contains(.alternateDollarSign) {

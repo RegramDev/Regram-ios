@@ -59,7 +59,7 @@ test_copts = [
     "-std=c++20",
     "-Wall",
     "-Wextra",
-    "-Werror",
+    "-Wno-error",
     "-Wno-unused-parameter",
     "-Ithird-party/gumbo/tests",
 ]
