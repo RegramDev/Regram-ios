@@ -18,6 +18,7 @@ objc_library(
     copts = [
         "-I{}/PublicHeaders/Stripe".format(package_name()),
         "-Werror",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     ],
     sdk_frameworks = [
         "Foundation",

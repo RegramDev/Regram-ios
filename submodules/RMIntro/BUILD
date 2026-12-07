@@ -24,6 +24,7 @@ objc_library(
         "-I{}/{}".format(package_name(), directory) for directory in unique_directories(private_headers)
     ] + [
         "-Werror",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
         "-I{}/PublicHeaders/RMIntro".format(package_name()),
     ],
     deps = [

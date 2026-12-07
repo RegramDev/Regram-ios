@@ -43,6 +43,7 @@ objc_library(
     hdrs = glob(["ObjC/PublicHeaders/**/*.h"]),
     includes = ["ObjC/PublicHeaders"],
     copts = ["-fno-objc-arc", "-Werror", "-Wall"],
+    "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     # Propagates to dependents (and Swift's clang importer): see TL_DIRECT in TLObject.h.
     defines = ["TL_OBJC_DIRECT=1"],
     sdk_frameworks = ["Foundation"],

@@ -15,6 +15,7 @@ objc_library(
     ],
     copts = [
         "-Werror",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     ],
     visibility = [
         "//visibility:public",
