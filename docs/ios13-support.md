@@ -1,6 +1,8 @@
 # iOS 13 / iOS 14 支持
 
-2026-12-07。把 `//Telegram:Reza` 的最低系统从 **15.0 降到 13.0**，WidgetKit 扩展单独保持在 **14.0**。
+
+> **门槛取 13.4 而非 13.0 的原因**：iOS 13.0–13.3 引入的增量 API（如 `FileHandle.read(upToCount:)`、`readabilityHandler` 一类）在 Telegram 13.5 的代码里被直接使用，逐个加 `#available` 回退的收益极低——13.0–13.3 的装机占比已接近零，而 13.4 覆盖了绝大多数仍在跑 iOS 13 的设备。WidgetKit 扩展仍单独要求 14.0。
+2026-12-07。把 `//Telegram:Reza` 的最低系统从 **15.0 降到 13.4**，WidgetKit 扩展单独保持在 **14.0**。
 
 ## 为什么这次是移植而不是改一行
 

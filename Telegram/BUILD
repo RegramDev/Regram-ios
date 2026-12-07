@@ -178,7 +178,7 @@ genrule(
 # Telegram upstream compiled at 13.0 until 2026-08-21 (upstream 10095b48f5 raised it to 15.0 in a
 # BUILD-only change); everything below is the compatibility port back to that floor. Source files
 # must therefore guard every iOS 14/15 API — `build-system/check-ios13-compat.py` lists the sites.
-minimum_os_version = "13.0"
+minimum_os_version = "13.4"
 # WidgetKit only exists from iOS 14, so the widget extension keeps its own floor. A nested bundle may
 # have a higher minimum than its host; the reverse (a plist below the binary's minos) is rejected by
 # App Store validation, which is why the old plist patch-down is not used here.
@@ -1417,7 +1417,7 @@ ios_extension(
         ":AppNameInfoPlist",
     ],
     minimum_os_version = widget_extension_minimum_os_version, # MARK: Regram — WidgetKit starts at iOS 14
-    # The nested bundle sits above the host's 13.0 floor, which is allowed; the binary and its plist
+    # The nested bundle sits above the host's 13.4 floor, which is allowed; the binary and its plist
     # both carry 14.0, so App Store validation (error 90208) sees a consistent bundle.
     #provides_main = True,
     provisioning_profile = select({
