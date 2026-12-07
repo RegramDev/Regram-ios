@@ -48,7 +48,7 @@ git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-loca
   --features=swift.use_global_module_cache --features=swift.opt_uses_wmo \
   --features=swift.opt_uses_osize --@rules_rust//rust/settings:lto=fat \
   --features=dead_strip --objc_enable_binary_stripping --remote_cache_async \
-  --jobs=2 --local_resources=memory=4096 --local_resources=cpu=2 \
+  --jobs=2 --local_resources=memory=4096 --local_resources=cpu=2 --keep_going \
   --@build_bazel_rules_swift//swift:copt=-num-threads --@build_bazel_rules_swift//swift:copt=2 \
   --disk_cache="$PWD/build-input/ci-cache" \
   --//Telegram:disableExtensions=false --//Reza/RGAppGroupIdentifier:sandboxOnly=false \
