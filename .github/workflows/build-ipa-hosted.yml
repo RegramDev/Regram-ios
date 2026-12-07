@@ -1,0 +1,64 @@
+name: Build Reza (hosted runner)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 350
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Write build configuration
+        run: |
+          set -euo pipefail
+          mkdir -p build-input/ci
+          cat > build-input/ci/configuration.json <<'JSON'
+          {
+            "rg_config": "",
+            "telegram_api_hash": "7245de8e747a0d6fbe11f7cc14fcc0bb",
+            "telegram_api_id": "8",
+            "telegram_app_center_id": "",
+            "telegram_app_specific_url_scheme": "tgfork",
+            "telegram_appstore_id": "0",
+            "telegram_aps_environment": "development",
+            "telegram_bundle_id": "fork.telegram.Fork",
+            "telegram_enable_icloud": false,
+            "telegram_enable_siri": false,
+            "telegram_enable_watch": false,
+            "telegram_is_appstore_build": "true",
+            "telegram_is_internal_build": "false",
+            "telegram_premium_iap_product_id": "",
+            "telegram_team_id": "REGRAM0001",
+            "telegram_use_xcode_managed_codesigning": false
+          }
+          JSON
+          chmod 600 build-input/ci/configuration.json
+          python3 -c "import json;json.load(open('build-input/ci/configuration.json'))"
+
+      - name: Reclaim simulator disk space
+        run: |
+          xcrun simctl delete all || true
+          xcrun simctl runtime delete all || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Caches || true
+          df -h .
+
+      - name: Build and package
+        run: bash build-system/ci/build.sh
+
+      - name: Upload IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reza-ipa
+          path: build/artifacts/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
