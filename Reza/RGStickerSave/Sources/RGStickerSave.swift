@@ -3,7 +3,6 @@ import Foundation
 import UIKit
 import Photos
 import ImageIO
-import UniformTypeIdentifiers
 import Accelerate
 import SwiftSignalKit
 import TelegramCore
@@ -55,7 +54,8 @@ public func rgSaveStickerToPhotos(context: AccountContext, fileReference: FileMe
                     PHPhotoLibrary.shared().performChanges({
                         let options = PHAssetResourceCreationOptions()
                         options.originalFilename = url.lastPathComponent
-                        options.uniformTypeIdentifier = url.pathExtension == "gif" ? UTType.gif.identifier : UTType.png.identifier
+                        // MARK: Regram — `UTType` is iOS 14; these two UTIs are fixed system identifiers.
+                        options.uniformTypeIdentifier = url.pathExtension == "gif" ? "com.compuserve.gif" : "public.png"
                         PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: options)
                     }, completionHandler: { success, _ in
                         try? FileManager.default.removeItem(at: url)
@@ -107,7 +107,7 @@ private func rgExportSticker(path: String, file: TelegramMediaFile, cancelled: A
     let step = (!file.isVideoSticker && frames.frameRate > 50) ? max(1, Int(ceil(Double(frames.frameRate) / 30.0))) : 1
     let outputFrameCount = (frameCount + step - 1) / step
     guard frameCount > 0, frameCount <= 1200, outputFrameCount > 0, !cancelled.with({ $0 }),
-          let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, outputFrameCount, nil) else { return nil }
+          let destination = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, outputFrameCount, nil) else { return nil }
     CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
     let delay = Double(step) / Double(max(1, frames.frameRate))
     for frameIndex in 0 ..< frameCount {

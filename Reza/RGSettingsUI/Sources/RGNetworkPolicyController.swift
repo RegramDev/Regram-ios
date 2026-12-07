@@ -20,7 +20,7 @@ private struct RGNetworkPolicyView: View {
             RGSettingsSection(footer: Text("NetworkPolicy.DoHNotice".i18n(lang))) {
                 Picker("NetworkPolicy.DNSMode".i18n(lang), selection: $policy.dnsMode) {
                     ForEach(RGNetworkPolicy.DNSMode.allCases, id: \.self) { mode in Text(mode.titleKey.i18n(lang)).tag(mode) }
-                }.pickerStyle(.menu).rgSettingsLink("enabled")
+                }.rgMenuPickerStyle().rgSettingsLink("enabled")
                 RGSettingsTextField("NetworkPolicy.Endpoint".i18n(lang), text: $policy.endpoint, placeholder: "https://dns.google/resolve").keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().rgSettingsLink("endpoint")
                 if policy.dohEnabled, let dnsFailure {
                     Text(("NetworkPolicy.DoHFailure." + dnsFailure).i18n(lang)).font(.footnote).rgSecondaryText()
@@ -32,7 +32,7 @@ private struct RGNetworkPolicyView: View {
                     ForEach(RGNetworkPolicy.IPVersion.allCases, id: \.self) { version in
                         Text(version.titleKey.i18n(lang)).tag(version)
                     }
-                }.pickerStyle(.menu).rgSettingsLink("ipVersion")
+                }.rgMenuPickerStyle().rgSettingsLink("ipVersion")
             }
             RGSettingsSection(footer: Text("NetworkPolicy.BackupNotice".i18n(lang))) {
                 Toggle("NetworkPolicy.DisableBackup".i18n(lang), isOn: $policy.disableBackupAddresses).rgSettingsLink("disableBackup")
@@ -41,7 +41,7 @@ private struct RGNetworkPolicyView: View {
             Button("NetworkPolicy.Apply".i18n(lang)) { RGSimpleSettings.shared.networkPolicy = policy; saved() }.disabled(policy.dohEnabled && !RGNetworkPolicy.validEndpoint(policy.endpoint)).rgSettingsLink("apply")
         }.onReceive(NotificationCenter.default.publisher(for: RGNetworkPolicy.didChange)) { _ in policy = RGSimpleSettings.shared.networkPolicy }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("Regram.DNS.FailureChanged"))) { _ in dnsFailure = MTRGDNSDiagnostics.lastFailure(endpoint: policy.endpoint) }
-        .onChange(of: policy.endpoint) { value in dnsFailure = MTRGDNSDiagnostics.lastFailure(endpoint: value) }
+        .rgOnChange(of: policy.endpoint) { value in dnsFailure = MTRGDNSDiagnostics.lastFailure(endpoint: value) }
         .onAppear { dnsFailure = MTRGDNSDiagnostics.lastFailure(endpoint: policy.endpoint) }
     }
 }

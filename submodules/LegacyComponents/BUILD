@@ -44,6 +44,9 @@ objc_library(
         "Foundation",
         "UIKIt",
         "QuickLook",
+        # MARK: Regram — UTTypeCreatePreferredIdentifierForTag / UTTypeCopyPreferredTagWithClass and the
+        # kUTType* constants live here; UTI lookups must work on the 13.0 floor.
+        "MobileCoreServices",
         # TGMediaPickerGalleryVideoItemView uses MPVolumeView; declared here so a test bundle that links this
         # library without the app's other MediaPlayer clients still resolves it.
         "MediaPlayer",

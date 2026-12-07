@@ -13,8 +13,14 @@ final class RGFontDocumentPickerController: LegacyController, UIDocumentPickerDe
     private let completion: (URL?) -> Void
     private var completed = false
 
-    init(theme: PresentationTheme, contentTypes: [UTType] = [.font, .data], completion: @escaping (URL?) -> Void) {
-        self.picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+    /// MARK: Regram — `UTType` and `forOpeningContentTypes:` are iOS 14; the UTI strings work on both
+    /// floors, and iOS 13 gets the equivalent legacy initializer.
+    init(theme: PresentationTheme, contentTypes: [String] = ["public.font", "public.data"], completion: @escaping (URL?) -> Void) {
+        if #available(iOS 14.0, *) {
+            self.picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes.compactMap { UTType($0) }, asCopy: true)
+        } else {
+            self.picker = UIDocumentPickerViewController(documentTypes: contentTypes, in: .import)
+        }
         self.completion = completion
         super.init(presentation: .modal(animateIn: true), theme: theme)
         self.picker.delegate = self

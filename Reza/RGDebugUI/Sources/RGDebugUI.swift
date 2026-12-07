@@ -2,7 +2,6 @@ import Foundation
 import WebKit
 import RGAppGroupIdentifier
 import RGStrings
-import UniformTypeIdentifiers
 import RGItemListUI
 import UndoUI
 import AccountContext

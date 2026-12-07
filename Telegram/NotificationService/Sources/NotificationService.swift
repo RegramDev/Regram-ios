@@ -24,7 +24,6 @@ import ConvertOpusToAAC
 import AvatarPlaceholderColors
 import CoreServices
 import ImageIO
-import UniformTypeIdentifiers
 
 private func rgCurrentGroupUserDefaults() -> UserDefaults? {
     return rgSharedUserDefaults()
@@ -3581,7 +3580,7 @@ extension Customoji {
         guard
             let dest = CGImageDestinationCreateWithData(
                 destData,
-                UTType.heic.identifier as CFString,
+                "public.heic" as CFString, // MARK: Regram — UTType is iOS 14; this extension keeps a 13.0 floor
                 tileSizes.count,
                 nil
             )

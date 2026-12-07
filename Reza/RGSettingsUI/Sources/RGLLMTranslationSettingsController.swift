@@ -46,9 +46,9 @@ private struct RGLLMTranslationSettingsView: View {
                 Text("OpenAI").tag(RGLLMAPIFormat.openai.rawValue)
                 Text("Anthropic").tag(RGLLMAPIFormat.anthropic.rawValue)
             }
-            .pickerStyle(.menu)
+            .rgMenuPickerStyle()
             .rgSettingsLink("format")
-            .onChange(of: format) { newValue in
+            .rgOnChange(of: format) { newValue in
                 RGSimpleSettings.shared.translationLLMAPIFormat = newValue
                 // Empty fields use the selected format's defaults; explicit custom URLs stay intact.
                 models = []
@@ -57,16 +57,16 @@ private struct RGLLMTranslationSettingsView: View {
             }
             RGSettingsTextField("LLMTranslation.BaseURL".i18n(lang), text: $baseURL, placeholder: apiFormat.defaultBaseURL)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: baseURL) { RGSimpleSettings.shared.translationLLMBaseURL = $0 }
+                .rgOnChange(of: baseURL) { RGSimpleSettings.shared.translationLLMBaseURL = $0 }
                 .rgSettingsLink("baseURL")
             RGSettingsTextField("LLMTranslation.Endpoint".i18n(lang), text: $endpoint, placeholder: apiFormat.defaultTranslationEndpoint)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: endpoint) { RGSimpleSettings.shared.translationLLMEndpoint = $0 }
+                .rgOnChange(of: endpoint) { RGSimpleSettings.shared.translationLLMEndpoint = $0 }
                 .rgSettingsLink("endpoint")
             RGSettingsSecureField("LLMTranslation.APIKey".i18n(lang), text: $apiKey)
                 .rgSettingsLink("apiKey")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: apiKey) { value in
+                .rgOnChange(of: apiKey) { value in
                     if !RGSimpleSettings.shared.setTranslationLLMAPIKey(value) {
                         show("LLMTranslation.KeySaveFailed".i18n(lang))
                     }
@@ -78,17 +78,17 @@ private struct RGLLMTranslationSettingsView: View {
         RGSettingsSection {
             RGSettingsTextField("LLMTranslation.Model".i18n(lang), text: $model)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: model) { RGSimpleSettings.shared.translationLLMModel = $0 }
+                .rgOnChange(of: model) { RGSimpleSettings.shared.translationLLMModel = $0 }
                 .rgSettingsLink("model")
             if !models.isEmpty {
                 Picker("LLMTranslation.SelectModel".i18n(lang), selection: $model) {
                     if !models.contains(model) { Text(model.isEmpty ? "LLMTranslation.SelectModel".i18n(lang) : model).tag(model) }
                     ForEach(models, id: \.self) { Text($0).tag($0) }
-                }.pickerStyle(.menu)
+                }.rgMenuPickerStyle()
             }
             Button("LLMTranslation.FetchModels".i18n(lang)) { fetchModels() }.disabled(busy).rgSettingsLink("fetchModels")
             Button("LLMTranslation.TestModel".i18n(lang)) { testModel() }.disabled(busy || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).rgSettingsLink("testModel")
-            if busy { ProgressView() }
+            if busy { RGProgressView() }
         }
     }
 
@@ -96,10 +96,10 @@ private struct RGLLMTranslationSettingsView: View {
         RGSettingsSection(footer: Text("LLMTranslation.PromptNotice".i18n(lang))) {
             Text("LLMTranslation.Prompt".i18n(lang))
             RGSettingsTextEditor(text: $prompt).frame(minHeight: 110)
-                .onChange(of: prompt) { RGSimpleSettings.shared.translationLLMPrompt = $0 }
+                .rgOnChange(of: prompt) { RGSimpleSettings.shared.translationLLMPrompt = $0 }
                 .rgSettingsLink("prompt")
             Toggle("LLMTranslation.UseContext".i18n(lang), isOn: $useContext)
-                .onChange(of: useContext) { RGSimpleSettings.shared.translationLLMUseContext = $0 }
+                .rgOnChange(of: useContext) { RGSimpleSettings.shared.translationLLMUseContext = $0 }
                 .rgSettingsLink("useContext")
             HStack {
                 Text("LLMTranslation.Temperature".i18n(lang))
@@ -107,7 +107,7 @@ private struct RGLLMTranslationSettingsView: View {
                 Text(String(format: "%.1f", temperature)).rgSecondaryText()
             }
             Slider(value: $temperature, in: 0...1, step: 0.1).rgSettingsLink("temperature")
-                .onChange(of: temperature) { RGSimpleSettings.shared.translationLLMTemperatureTenths = Int32(($0 * 10).rounded()) }
+                .rgOnChange(of: temperature) { RGSimpleSettings.shared.translationLLMTemperatureTenths = Int32(($0 * 10).rounded()) }
         }
     }
 

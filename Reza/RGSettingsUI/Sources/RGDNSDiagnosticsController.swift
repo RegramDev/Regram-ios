@@ -31,6 +31,7 @@ private final class RGDNSDiagnostics: ObservableObject {
         }
     }
 }
+@available(iOS 14.0, *)
 private struct RGDNSDiagnosticsView: View {
     @Environment(\.lang) private var lang
     @StateObject private var test = RGDNSDiagnostics()
@@ -66,6 +67,22 @@ private struct RGDNSDiagnosticsView: View {
         }.onDisappear { test.cancel() }
     }
 }
+// MARK: Regram — iOS 13 has no @StateObject; the page is iOS 14+ and this shim keeps the factory's
+// signature (and every deep link into it) available below that.
+private struct RGDNSDiagnosticsPageView: View {
+    let host: String
+    let policy: RGNetworkPolicy
+    let currentRoute: String
+
+    @ViewBuilder var body: some View {
+        if #available(iOS 14.0, *) {
+            RGDNSDiagnosticsView(host: self.host, policy: self.policy, currentRoute: self.currentRoute)
+        } else {
+            RGUnsupportedSystemView(minimumSystem: "14.0")
+        }
+    }
+}
+
 public func rgDNSDiagnosticsController(context: AccountContext, policy: RGNetworkPolicy) -> ViewController {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     let controller = LegacySwiftUIController(presentation: .navigation, theme: data.theme, strings: data.strings)
@@ -73,6 +90,6 @@ public func rgDNSDiagnosticsController(context: AccountContext, policy: RGNetwor
     let proxy = context.account.network.context.apiEnvironment.socksProxySettings
     let host = proxy?.ip ?? "telegram.org"
     let route = (proxy == nil ? "Diagnostics.Route.Direct" : proxy?.secret == nil ? "Diagnostics.Route.SOCKS5" : "Diagnostics.Route.MTProto").i18n(data.strings.rgLanguageCode)
-    let view = RGSwiftUIView(legacyController: controller, manageSafeArea: true) { RGDNSDiagnosticsView(host: host, policy: policy, currentRoute: route) }
+    let view = RGSwiftUIView(legacyController: controller, manageSafeArea: true) { RGDNSDiagnosticsPageView(host: host, policy: policy, currentRoute: route) }
     controller.bind(controller: UIHostingController(rootView: view, ignoreSafeArea: true)); return controller
 }

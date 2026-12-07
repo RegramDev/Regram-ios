@@ -42,7 +42,7 @@ private struct RGMessageFilterTestView: View {
                         }
                     }
                 }.disabled(running || text.isEmpty)
-                if running { ProgressView() }
+                if running { RGProgressView() }
             }
             ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                 if results.indices.contains(index) {
@@ -55,7 +55,7 @@ private struct RGMessageFilterTestView: View {
                     }
                 }
             }
-        }.onChange(of: text) { _ in results = [] }
+        }.rgOnChange(of: text) { _ in results = [] }
     }
 }
 

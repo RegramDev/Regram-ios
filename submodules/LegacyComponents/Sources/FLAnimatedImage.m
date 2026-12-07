@@ -9,7 +9,7 @@
 
 #import "FLAnimatedImage.h"
 #import <ImageIO/ImageIO.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <MobileCoreServices/MobileCoreServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 
 
@@ -179,8 +179,9 @@ typedef NS_ENUM(NSUInteger, FLAnimatedImageFrameCacheSize) {
         
         // Early return if not GIF!
         CFStringRef imageSourceContainerType = CGImageSourceGetType(_imageSource);
-        UTType *imageSourceUTType = imageSourceContainerType != NULL ? [UTType typeWithIdentifier:(__bridge NSString *)imageSourceContainerType] : nil;
-        BOOL isGIFData = [imageSourceUTType conformsToType:UTTypeGIF];
+        // MARK: Regram — `UTType` is iOS 14; the UTI string and kUTTypeGIF cover iOS 13.
+        NSString *imageSourceUTI = imageSourceContainerType != NULL ? (__bridge NSString *)imageSourceContainerType : nil;
+        BOOL isGIFData = [imageSourceUTI isEqualToString:(__bridge NSString *)kUTTypeGIF];
         if (!isGIFData) {
             NSLog(@"Error: Supplied data is of type %@ and doesn't seem to be GIF data %@", imageSourceContainerType, data);
             return nil;

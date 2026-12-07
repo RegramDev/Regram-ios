@@ -105,7 +105,7 @@ private struct RGRevokedMessagesView: View {
             }
             if history.peer != nil {
                 RGSettingsSection(footer: Text("\(history.scanned) " + "Revoked.Scanned".i18n(lang))) {
-                    if history.loading { ProgressView() }
+                    if history.loading { RGProgressView() }
                     else if history.hasMore { Button("Revoked.LoadMore".i18n(lang)) { history.load() } }
                     else if visible.isEmpty { Text("Revoked.Empty".i18n(lang)).rgSecondaryText() }
                     if !history.messages.isEmpty { Button("Revoked.ClearLoaded".i18n(lang), role: .destructive) { clear { history.clearLoaded() } }.disabled(history.loading) }

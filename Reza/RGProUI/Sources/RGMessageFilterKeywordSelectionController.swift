@@ -21,8 +21,11 @@ import TranslateUI
     navigation.modalPresentationStyle = .pageSheet
     navigation.overrideUserInterfaceStyle = controller.theme.overallDarkAppearance ? .dark : .light
     navigation.view.tintColor = controller.theme.list.itemAccentColor
-    navigation.sheetPresentationController?.detents = [.medium(), .large()]
-    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    // MARK: Regram — sheet detents are iOS 15; iOS 13/14 present the same controller as a page sheet.
+    if #available(iOS 15.0, *) {
+        navigation.sheetPresentationController?.detents = [.medium(), .large()]
+        navigation.sheetPresentationController?.prefersGrabberVisible = true
+    }
     presenter.present(navigation, animated: true)
 }
 
@@ -172,22 +175,41 @@ private final class RGMessageFilterKeywordSelectionController: UIViewController,
     private func updateKeywords() {
         self.keywordsLabel.text = "MessageFilter.Selection.Count".i18n(self.strings.rgLanguageCode, args: self.keywords.count, Self.keywordLimit)
         self.keywordsView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for keyword in self.keywords {
-            var configuration = UIButton.Configuration.plain()
-            configuration.title = keyword
-            configuration.titleLineBreakMode = .byTruncatingTail
-            configuration.image = UIImage(systemName: "xmark.circle")
-            configuration.imagePlacement = .trailing
-            configuration.imagePadding = 8
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
-                self?.keywords.removeAll(where: { $0 == keyword })
-                self?.updateKeywords()
-            })
+        for (index, keyword) in self.keywords.enumerated() {
+            // MARK: Regram — UIButton.Configuration and the UIAction initializer are iOS 14/15; the
+            // iOS 13 branch builds the same leading title with a trailing xmark from plain parts.
+            let button: UIButton
+            if #available(iOS 15.0, *) {
+                var configuration = UIButton.Configuration.plain()
+                configuration.title = keyword
+                configuration.titleLineBreakMode = .byTruncatingTail
+                configuration.image = UIImage(systemName: "xmark.circle")
+                configuration.imagePlacement = .trailing
+                configuration.imagePadding = 8
+                button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+                    self?.keywords.removeAll(where: { $0 == keyword })
+                    self?.updateKeywords()
+                })
+            } else {
+                button = UIButton(type: .system)
+                button.setTitle(keyword, for: .normal)
+                button.setImage(UIImage(systemName: "xmark.circle"), for: .normal)
+                button.semanticContentAttribute = .forceRightToLeft
+                button.titleEdgeInsets = UIEdgeInsets(top: 0.0, left: -8.0, bottom: 0.0, right: 8.0)
+                button.tag = index
+                button.addTarget(self, action: #selector(self.removeKeywordButton(_:)), for: .touchUpInside)
+            }
             button.contentHorizontalAlignment = .leading
             button.accessibilityLabel = "MessageFilter.Selection.Remove".i18n(self.strings.rgLanguageCode, args: keyword)
             self.keywordsView.addArrangedSubview(button)
         }
         self.updateActions()
+    }
+
+    @objc private func removeKeywordButton(_ sender: UIButton) {
+        guard self.keywords.indices.contains(sender.tag) else { return }
+        self.keywords.remove(at: sender.tag)
+        self.updateKeywords()
     }
 
     @objc private func close() {

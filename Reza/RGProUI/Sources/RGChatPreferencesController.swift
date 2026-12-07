@@ -50,12 +50,12 @@ private struct RGChatPreferencesView: View {
                         ForEach(RGSimpleSettings.DefaultOutgoingFormat.allCases, id: \.rawValue) { format in
                             Text("OutgoingFormatting.\(format.rawValue)".i18n(lang)).tag(format.rawValue)
                         }
-                    }.pickerStyle(.menu).rgSettingsLink("formatting")
+                    }.rgMenuPickerStyle().rgSettingsLink("formatting")
                     Picker("Pangu.Title".i18n(lang), selection: Binding(get: { preferences.panguSpacing.map { $0 ? "on" : "off" } ?? "inherit" }, set: { preferences.panguSpacing = $0 == "inherit" ? nil : $0 == "on" })) {
                         Text("ChatPreferences.Inherit".i18n(lang)).tag("inherit")
                         Text("ChatPreferences.On".i18n(lang)).tag("on")
                         Text("ChatPreferences.Off".i18n(lang)).tag("off")
-                    }.pickerStyle(.menu).rgSettingsLink("panguSpacing")
+                    }.rgMenuPickerStyle().rgSettingsLink("panguSpacing")
                     Button("ChatPreferences.Reset".i18n(lang)) {
                         var reset = RGChatPreferences()
                         reset.adFiltering = preferences.adFiltering
@@ -73,7 +73,7 @@ private struct RGChatPreferencesView: View {
             }
         }.onReceive(timer) { _ in
             if let peer { revealed = RGSimpleSettings.shared.temporarilyVisiblePeerIds(accountId: context.account.peerId.toInt64()).contains(peer.id.toInt64()) }
-        }.onChange(of: preferences) { value in
+        }.rgOnChange(of: preferences) { value in
             guard let peer else { return }
             RGSimpleSettings.shared.setChatPreferences(value, accountId: context.account.peerId.toInt64(), peerId: peer.id.toInt64())
         }

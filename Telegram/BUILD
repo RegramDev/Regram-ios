@@ -174,7 +174,15 @@ genrule(
     ],
 )
 
-minimum_os_version = "15.0"
+# MARK: Regram — iOS 13 baseline.
+# Telegram upstream compiled at 13.0 until 2026-08-21 (upstream 10095b48f5 raised it to 15.0 in a
+# BUILD-only change); everything below is the compatibility port back to that floor. Source files
+# must therefore guard every iOS 14/15 API — `build-system/check-ios13-compat.py` lists the sites.
+minimum_os_version = "13.0"
+# WidgetKit only exists from iOS 14, so the widget extension keeps its own floor. A nested bundle may
+# have a higher minimum than its host; the reverse (a plist below the binary's minos) is rejected by
+# App Store validation, which is why the old plist patch-down is not used here.
+widget_extension_minimum_os_version = "14.0"
 minimum_watchos_version="7.0" # MARK: Regram
 
 notificationServiceExtensionVersion = "v1"
@@ -1381,7 +1389,7 @@ ios_test_runner(
 
 ios_unit_test(
     name = "WidgetExtensionTests",
-    minimum_os_version = minimum_os_version,
+    minimum_os_version = widget_extension_minimum_os_version, # MARK: Regram — matches WidgetExtension
     runner = ":WidgetExtensionTestRunner",
     deps = [
         ":WidgetExtensionTestsLib",
@@ -1408,11 +1416,9 @@ ios_extension(
         ":BuildNumberInfoPlist",
         ":AppNameInfoPlist",
     ],
-    minimum_os_version = minimum_os_version, # maintain the same minimum OS version across extensions
-    # Deliberately NOT patched down: this used to stamp MinimumOSVersion=14.0 so a WidgetKit
-    # extension could ship while the app min was 13.0. Now that the app min is >= 14, stamping
-    # a plist minimum *below* the binary's minos makes App Store validation reject the bundle
-    # (error 90208). Same reason the other extensions' patches are commented out.
+    minimum_os_version = widget_extension_minimum_os_version, # MARK: Regram — WidgetKit starts at iOS 14
+    # The nested bundle sits above the host's 13.0 floor, which is allowed; the binary and its plist
+    # both carry 14.0, so App Store validation (error 90208) sees a consistent bundle.
     #provides_main = True,
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,

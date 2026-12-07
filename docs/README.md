@@ -51,6 +51,7 @@
 
 ## 构建与维护
 
+- [iOS 13 / iOS 14 支持](ios13-support.md)：把最低系统从上游的 15.0 改回 13.0、WidgetKit 扩展单独保持 14.0，新增 SwiftUI 兼容层与 `check-ios13-compat.py` 审计脚本，并列出 iOS 13 上的降级页面与仍需本机执行的构建验证。
 - [Telegram 13.5 上游同步](upstream-sync/13.5.md)：同步官方 Telegram 13.5（`4334a025cf` / b34667），适配 `PeerInfoData`/`PeerInfoPanes` 拆分、`NextUnseenMessage` 计数器、`ShareScreen`、`makePeerInfoController` 异步化、链上礼物与 `tinyasr` 设备端转录。
 - [相机、分组颜色与语音导入](camera-folder-colors-voice-import.md)：b34649 的相机异常边界、标签颜色持久化、本地音频作为语音草稿导入及发行包校验。
 

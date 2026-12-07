@@ -57,7 +57,8 @@ import RGSwiftUI
     }
 }
 
-@MainActor private struct LocalGiftsView: View {
+@MainActor @available(iOS 15.0, *)
+private struct LocalGiftsView: View {
     private enum InputField: Hashable { case phoneCode, phone, rating, stars, ton }
     @StateObject private var model: LocalGiftsModel
     @FocusState private var focusedField: InputField?
@@ -262,6 +263,20 @@ public func rgPresentLocalGiftPurchase(context: AccountContext, gift: StarGift, 
     }
 }
 
+// MARK: Regram — focus handling and the sheet toolbar are iOS 15; below that the page explains itself.
+@MainActor private struct LocalGiftsPageView: View {
+    let context: AccountContext
+    let showMessage: (String) -> Void
+
+    @ViewBuilder var body: some View {
+        if #available(iOS 15.0, *) {
+            LocalGiftsView(context: self.context, showMessage: self.showMessage)
+        } else {
+            RGUnsupportedSystemView(minimumSystem: "15.0")
+        }
+    }
+}
+
 public func rgLocalGiftsController(context: AccountContext, focusSetting: String? = nil) -> ViewController {
     // All Telegram navigation entry points call this synchronous factory on the main queue.
     return MainActor.assumeIsolated {
@@ -270,7 +285,7 @@ public func rgLocalGiftsController(context: AccountContext, focusSetting: String
         controller.bindAppearance(context.sharedContext.presentationData)
         controller.title = "Showroom.Title".i18n(data.strings.rgLanguageCode)
         let content = RGSwiftUIView(legacyController: controller, manageSafeArea: true, content: {
-            LocalGiftsView(context: context, showMessage: { [weak controller] text in
+            LocalGiftsPageView(context: context, showMessage: { [weak controller] text in
                 guard let controller else { return }
                 let data = context.sharedContext.currentPresentationData.with { $0 }
                 controller.present(textAlertController(context: context, title: "Showroom.Title".i18n(data.strings.rgLanguageCode), text: text,

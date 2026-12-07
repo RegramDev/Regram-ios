@@ -21,10 +21,10 @@ private struct RGRevokedMarkerView: View {
             RGSettingsSection(footer: Text("RevokedMarker.Notice".i18n(lang))) {
                 Picker("RevokedMarker.Style".i18n(lang), selection: $marker.style) {
                     ForEach(RGRevokedMarker.Style.allCases, id: \.self) { style in Text(style.titleKey.i18n(lang)).tag(style) }
-                }.pickerStyle(.menu).rgSettingsLink("style")
+                }.rgMenuPickerStyle().rgSettingsLink("style")
                 if marker.style == .text {
                     RGSettingsTextField("RevokedMarker.Text".i18n(lang), text: $marker.text, placeholder: "RevokedMarker.DefaultText".i18n(lang))
-                        .onChange(of: marker.text) { value in marker.text = RGRevokedMarker.normalizedText(value) }.rgSettingsLink("text")
+                        .rgOnChange(of: marker.text) { value in marker.text = RGRevokedMarker.normalizedText(value) }.rgSettingsLink("text")
                 }
                 if marker.style != .none {
                     RGSettingsTextField("RevokedMarker.Color".i18n(lang), text: $marker.color, placeholder: "#RRGGBB")
@@ -34,7 +34,7 @@ private struct RGRevokedMarkerView: View {
             }
             RGSettingsSection {
                 Toggle("RevokedMarker.DimMessages".i18n(lang), isOn: $dimMessages)
-                    .onChange(of: dimMessages) { RGSimpleSettings.shared.revokedMarkerDimMessages = $0 }
+                    .rgOnChange(of: dimMessages) { RGSimpleSettings.shared.revokedMarkerDimMessages = $0 }
                     .rgSettingsLink("dimMessages")
             }
             RGSettingsSection(header: Text("RevokedMarker.Preview".i18n(lang))) {

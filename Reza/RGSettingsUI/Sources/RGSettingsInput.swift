@@ -16,7 +16,7 @@ struct RGSettingsTextField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.footnote).rgSecondaryText()
-            TextField(placeholder, text: $text).accessibilityLabel(title)
+            TextField(placeholder, text: $text).rgAccessibilityLabel(title)
         }
         .padding(.vertical, 3)
     }
@@ -34,7 +34,7 @@ struct RGSettingsSecureField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.footnote).rgSecondaryText()
-            SecureField(title, text: $text).accessibilityLabel(title)
+            SecureField(title, text: $text).rgAccessibilityLabel(title)
         }
         .padding(.vertical, 3)
     }
