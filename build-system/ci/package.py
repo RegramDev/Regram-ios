@@ -80,7 +80,10 @@ def package(ipa, symbols, destination, build_number, configuration, report_path)
             raise RuntimeError('App and six extension identities must match the CI configuration')
         for bundle in bundles:
             metadata = info(bundle)
-            if str(metadata['CFBundleVersion']) != str(build_number) or metadata['MinimumOSVersion'] != '15.0':
+            # MARK: Regram — the app and its extensions ship a 13.0 floor; WidgetKit's extension is
+            # built for 14.0 because the framework does not exist below that.
+            expected_minimum = '14.0' if metadata['CFBundleIdentifier'].endswith('.Widget') else '13.4'
+            if str(metadata['CFBundleVersion']) != str(build_number) or metadata['MinimumOSVersion'] != expected_minimum:
                 raise RuntimeError('Unexpected build number or minimum iOS version')
             entitlements = plistlib.loads(run(['codesign', '-d', '--entitlements', ':-', str(bundle)]))
             verify_notification_filtering(bundle, entitlements)
@@ -161,7 +164,7 @@ def package(ipa, symbols, destination, build_number, configuration, report_path)
     Path(str(final) + '.sha256').write_text(checksum(final) + '  ' + filename + '\n')
     manifest = {
         'source_commit': run(['git', 'rev-parse', 'HEAD']).decode().strip(),
-        'build_number': str(build_number), 'version': version, 'minimum_ios': '15.0',
+        'build_number': str(build_number), 'version': version, 'minimum_ios': '13.4',
         'bundle_id': config['telegram_bundle_id'], 'app_group': 'group.' + config['telegram_bundle_id'],
         'extension_count': 6, 'macho_count': 13, 'dsym_count': 13, 'profile_count': 0,
         'signatures_and_architectures_verified': True, 'matching_debug_symbols': True,

@@ -170,7 +170,7 @@ public struct RGSwiftUIView<Content: View>: View {
             .accentColor(RGSettingsSemanticColors(theme: themeModel.value).accent)
             // MARK: Regram — list actions use the surrounding row, not iOS's filled button capsule.
             .buttonStyle(RGListActionButtonStyle(theme: themeModel.value))
-            .menuStyle(.borderlessButton)
+            .modifier(RGMenuStyleModifier())
             .modifier(RGSettingsListSurface(theme: themeModel.value))
             .font(RGSimpleSettings.shared.fontConfigurationSnapshot.usesInterface ? SwiftUI.Font(Font.regular(UIFont.preferredFont(forTextStyle: .body).pointSize)) : nil)
 //            .environment(\.containerViewLayoutUpdateCount, containerViewLayoutUpdateCount)
@@ -180,6 +180,19 @@ public struct RGSwiftUIView<Content: View>: View {
 //            }
     }
     
+}
+
+// MARK: Regram — `menuStyle(.borderlessButton)` is iOS 14; menus keep the system style below it.
+@available(iOS 13.0, *)
+public struct RGMenuStyleModifier: ViewModifier {
+    @ViewBuilder
+    public func body(content: Content) -> some View {
+        if #available(iOS 14.0, *) {
+            content.menuStyle(.borderlessButton)
+        } else {
+            content
+        }
+    }
 }
 
 @available(iOS 13.0, *)
@@ -642,16 +655,28 @@ public struct RGSettingsListSurface: ViewModifier {
     @ViewBuilder public func body(content: Content) -> some View {
         let resolvedTheme = theme ?? environmentTheme
         let colors = RGSettingsSemanticColors(theme: resolvedTheme)
-        content
+        styledList(content, colors: colors)
             // Use the same grouped-list structure on every hosted settings page.
-            .listStyle(InsetGroupedListStyle())
             .environment(\.rgPresentationTheme, resolvedTheme)
             .environment(\.rgSettingsColors, colors)
             .foregroundColor(colors.primary)
             .environment(\.defaultMinListRowHeight, 44.0)
             .modifier(RGSettingsTintModifier(color: colors.accent))
-            .toggleStyle(SwitchToggleStyle(tint: colors.switchOn))
             .modifier(RGSettingsScrollBackgroundModifier(color: colors.background))
+    }
+
+    // MARK: Regram — `InsetGroupedListStyle` and the tinted switch are iOS 14; iOS 13 keeps the
+    // grouped list and the untinted switch instead of losing the rows.
+    @ViewBuilder private func styledList(_ content: Content, colors: RGSettingsSemanticColors) -> some View {
+        if #available(iOS 14.0, *) {
+            content
+                .listStyle(InsetGroupedListStyle())
+                .toggleStyle(SwitchToggleStyle(tint: colors.switchOn))
+        } else {
+            content
+                .listStyle(GroupedListStyle())
+                .toggleStyle(SwitchToggleStyle())
+        }
     }
 }
 

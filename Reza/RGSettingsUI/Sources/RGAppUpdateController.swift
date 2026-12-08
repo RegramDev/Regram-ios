@@ -10,7 +10,8 @@ import AccountContext
 import Display
 import PresentationDataUtils
 
-@MainActor private struct RGAppUpdateView: View {
+@MainActor @available(iOS 14.0, *)
+private struct RGAppUpdateView: View {
     @ObservedObject private var updater = RGAppUpdater.shared
     @StateObject private var filePicker = RGUpdateCredentialFilePicker()
     @Environment(\.lang) private var lang
@@ -29,7 +30,7 @@ import PresentationDataUtils
                 if let release = updater.release {
                     Text(verbatim: "\(release.version) (\(release.build))").font(.headline) // MARK: Regram — no digit grouping in build numbers
                     if !release.notes.isEmpty {
-                        DisclosureGroup("AppUpdate.ReleaseNotes".i18n(lang)) { Text(release.notes).font(.footnote).textSelection(.enabled) }
+                        DisclosureGroup("AppUpdate.ReleaseNotes".i18n(lang)) { Text(release.notes).font(.footnote).rgTextSelection() }
                     }
                     updateStatus
                     if updater.hasPreparedUpdate {
@@ -45,7 +46,7 @@ import PresentationDataUtils
                     ForEach(RGUpdateInstallationMethod.allCases, id: \.rawValue) { method in Text(method.localizationKey.i18n(lang)).tag(method) }
                 }
                 // MARK: Regram — avoid pushing SwiftUI selection pages into Telegram's navigation stack.
-                .pickerStyle(.menu).rgSettingsLink("installationMethod")
+                .rgMenuPickerStyle().rgSettingsLink("installationMethod")
                 .disabled(updater.stage.isBusy || credentialBusy || filePicker.isPresented)
                 if #available(iOS 16.1, *) {
                     Toggle("AppUpdate.LiveActivity".i18n(lang), isOn: $updater.showsUpdateActivity).rgSettingsLink("liveActivity")
@@ -74,7 +75,7 @@ import PresentationDataUtils
                         Text("AppUpdate.AutomaticNode".i18n(lang)).tag("")
                         ForEach(updater.availableNodes) { node in Text(node.name).tag(node.code) }
                     }
-                    .pickerStyle(.menu)
+                    .rgMenuPickerStyle()
                     if !updater.activeNode.isEmpty { Text(updater.activeNode).foregroundColor(secondary) }
                 }.disabled(updater.stage.isBusy)
             }
@@ -86,7 +87,7 @@ import PresentationDataUtils
             Text(updater.stage.localizationKey.i18n(lang)).foregroundColor(secondary)
             if let failure = updater.failure {
                 if let bundle = failure.profileBundle { Text("AppUpdate.ProfileBundle".i18n(lang, args: bundle)).font(.footnote) }
-                if let entitlement = failure.profileEntitlement { Text("AppUpdate.ProfileEntitlement".i18n(lang, args: entitlement)).font(.footnote).textSelection(.enabled) }
+                if let entitlement = failure.profileEntitlement { Text("AppUpdate.ProfileEntitlement".i18n(lang, args: entitlement)).font(.footnote).rgTextSelection() }
             }
             if updater.stage == .downloading {
                 HStack {
@@ -94,8 +95,8 @@ import PresentationDataUtils
                     Spacer()
                     Text("\(ByteCountFormatter.string(fromByteCount: updater.downloadedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: updater.release?.size ?? 0, countStyle: .file))").font(.footnote).foregroundColor(secondary)
                 }
-                ProgressView(value: updater.progress, total: 1).progressViewStyle(.linear).frame(maxWidth: .infinity)
-            } else if updater.stage.isBusy { ProgressView().progressViewStyle(.circular) }
+                RGProgressView(value: updater.progress, total: 1).frame(maxWidth: .infinity)
+            } else if updater.stage.isBusy { RGProgressView() }
         }
     }
 
@@ -154,6 +155,20 @@ private struct LabeledContentCompat: View {
     var body: some View { HStack { Text(title); Spacer(); Text(value).foregroundColor(secondary) } }
 }
 
+// MARK: Regram — iOS 13 has no @StateObject; the update page is iOS 14+.
+@MainActor private struct RGAppUpdatePageView: View {
+    let owner: () -> ViewController?
+    let presentMessage: (String) -> Void
+
+    @ViewBuilder var body: some View {
+        if #available(iOS 14.0, *) {
+            RGAppUpdateView(owner: self.owner, presentMessage: self.presentMessage)
+        } else {
+            RGUnsupportedSystemView(minimumSystem: "14.0")
+        }
+    }
+}
+
 public func rgAppUpdateController(context: AccountContext, focusSetting: String? = nil) -> ViewController {
     let data = context.sharedContext.currentPresentationData.with { $0 }
     Task { @MainActor in RGAppUpdater.shared.setActivityLanguageCode(data.strings.rgLanguageCode) }
@@ -163,7 +178,7 @@ public func rgAppUpdateController(context: AccountContext, focusSetting: String?
     // MARK: Regram — present through Telegram's window stack. SwiftUI alerts on
     // a legacy hosted controller can receive touches behind the modal overlay.
     let content = RGSwiftUIView(legacyController: controller, manageSafeArea: true, content: {
-        RGAppUpdateView(owner: { [weak controller] in controller }, presentMessage: { [weak controller] message in
+        RGAppUpdatePageView(owner: { [weak controller] in controller }, presentMessage: { [weak controller] message in
             guard let controller else { return }
             let data = context.sharedContext.currentPresentationData.with { $0 }
             controller.present(textAlertController(context: context, title: "AppUpdate.Title".i18n(data.strings.rgLanguageCode), text: message, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]), in: .window(.root))

@@ -217,7 +217,8 @@ private final class RGLinkPreviewTableController: UITableViewController {
     override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         guard let item = setting(at: indexPath), let destination = RGSettingsDestination(page: "linkPreview", item: item) else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { _ in
-            UIMenu(children: [UIAction(title: "Settings.Link.Copy".i18n(self.language), image: UIImage(systemName: "link"), handler: { _ in UIPasteboard.general.string = destination.url.absoluteString })])
+            guard #available(iOS 14.0, *) else { return nil } // MARK: Regram — UIMenu(children:) is iOS 14
+            return UIMenu(children: [UIAction(title: "Settings.Link.Copy".i18n(self.language), image: UIImage(systemName: "link"), handler: { _ in UIPasteboard.general.string = destination.url.absoluteString })])
         })
     }
     override func viewDidAppear(_ animated: Bool) {

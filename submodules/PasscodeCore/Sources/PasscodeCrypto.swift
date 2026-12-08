@@ -192,6 +192,10 @@ public final class PasscodeSession: @unchecked Sendable {
         guard !namespace.isEmpty, !domain.isEmpty else {
             throw PasscodeError.authenticationRequired
         }
+        // MARK: Regram — CryptoKit's `HKDF` is iOS 14.0+; iOS 13.4–13.7 has no equivalent in this module.
+        guard #available(iOS 14.0, macOS 11.0, *) else {
+            throw PasscodeError.unavailable
+        }
         try self.require(scope: .resource(namespace: namespace))
         return try self.withKey { accessKey in
             let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: accessKey),

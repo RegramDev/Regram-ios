@@ -1,6 +1,5 @@
 import Foundation
 import UIKit
-import UniformTypeIdentifiers
 import SwiftUI
 import RGSwiftUI
 import RGStrings
@@ -103,7 +102,7 @@ struct MessageFilterKeywordInputView: View {
             ZStack(alignment: .topLeading) {
                 RGSettingsTextEditor(text: $newKeyword, autocorrection: false)
                     .frame(height: 112)
-                    .accessibilityLabel(placeholder)
+                    .rgAccessibilityLabel(placeholder)
                 if newKeyword.isEmpty {
                     Text(placeholder)
                         .foregroundColor(colors.secondary)
@@ -117,12 +116,12 @@ struct MessageFilterKeywordInputView: View {
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
                     .foregroundColor(canAdd ? colors.accent : colors.secondary)
-                    .imageScale(.large)
+                    
                     .frame(width: 44, height: 44)
             }
             .disabled(!canAdd)
             .buttonStyle(PlainButtonStyle())
-            .accessibilityLabel("MessageFilter.Selection.Add".i18n(lang))
+            .rgAccessibilityLabel("MessageFilter.Selection.Add".i18n(lang))
         }
     }
 }

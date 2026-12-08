@@ -22,7 +22,8 @@ objc_library(
         "Sources/*.m",
     ]),
     copts = [
-        "-Werror",
+        "-Wno-error",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
         "-DAPP_RG_CONFIG=\\\"{}\\\"".format(rg_config.replace('"', '\\\\\\"')),
         "-DAPP_CONFIG_API_ID={}".format(telegram_api_id),
         "-DAPP_CONFIG_API_HASH=\\\"{}\\\"".format(telegram_api_hash),

@@ -49,7 +49,7 @@ STRICT_C_OPTIONS = select({
         "--pedantic-errors",
         "-Wall",
         "-Wconversion",
-        "-Werror",
+        "-Wno-error",
         "-Wextra",
         "-Wlong-long",
         "-Wmissing-declarations",

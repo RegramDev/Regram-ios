@@ -21,7 +21,7 @@ public struct RGCopyButton: View {
                 guard feedbackGeneration == generation else { return }; copied = false
             }
         } label: {
-            if copied { Label("Common.Copied".i18n(language), systemImage: "checkmark") }
+            if copied { RGLabel("Common.Copied".i18n(language), systemImage: "checkmark") } // MARK: Regram — Label is iOS 14
             else { Text(titleKey.i18n(language)) }
         }.onDisappear { feedbackGeneration = UUID(); copied = false }
     }

@@ -246,6 +246,7 @@ private final class RGBookmarksNativeController: ViewController, UITableViewData
         if indexPath.section == 0 {
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { [weak self] _ in
                 guard let self else { return nil }
+                guard #available(iOS 14.0, *) else { return nil } // MARK: Regram — UIMenu(children:) is iOS 14
                 return UIMenu(children: [UIAction(title: "Settings.Link.Copy".i18n(self.lang), image: UIImage(systemName: "link"), handler: { _ in
                     UIPasteboard.general.string = RGSettingsDestination(page: "bookmarks", item: "tags")?.url.absoluteString
                 })])
@@ -255,6 +256,7 @@ private final class RGBookmarksNativeController: ViewController, UITableViewData
         let bookmark = list.rows[indexPath.row].bookmark
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { [weak self] _ in
             guard let self else { return nil }
+            guard #available(iOS 14.0, *) else { return nil } // MARK: Regram — UIMenu(children:) is iOS 14
             return UIMenu(children: [UIAction(title: "Bookmarks.EditTags".i18n(self.lang), image: UIImage(systemName: "tag"), handler: { [weak self] _ in
                 guard let self else { return }; (self.navigationController as? NavigationController)?.pushViewController(rgBookmarkEditorController(context: self.context, bookmark: bookmark))
             }), UIAction(title: "Bookmarks.Remove".i18n(self.lang), image: UIImage(systemName: "trash"), attributes: .destructive, handler: { [weak self] _ in

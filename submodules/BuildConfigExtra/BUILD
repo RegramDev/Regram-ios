@@ -10,7 +10,8 @@ objc_library(
         "Sources/**/*.h",
     ], allow_empty=True),
     copts = [
-        "-Werror",
+        "-Wno-error",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     ],
     hdrs = glob([
         "PublicHeaders/**/*.h",

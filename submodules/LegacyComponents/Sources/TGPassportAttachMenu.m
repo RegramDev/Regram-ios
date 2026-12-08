@@ -1,5 +1,5 @@
 #import <LegacyComponents/LegacyComponents.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <MobileCoreServices/MobileCoreServices.h>
 #import <LegacyComponents/TGPassportAttachMenu.h>
 
 #import "LegacyComponentsInternal.h"
@@ -386,7 +386,7 @@
         [delegate cleanup];
     }];
     
-    UIDocumentPickerViewController *controller = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeImage]];
+    UIDocumentPickerViewController *controller = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[(__bridge NSString *)kUTTypeImage] inMode:UIDocumentPickerModeImport];
     controller.view.backgroundColor = [UIColor whiteColor];
     controller.delegate = delegate;
     

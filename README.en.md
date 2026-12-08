@@ -16,7 +16,7 @@
       <img src="https://img.shields.io/github/v/release/RegramDev/Regram-ios?label=Release&color=f59e0b" alt="Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
-    <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
+    <img src="https://img.shields.io/badge/iOS-13.0%2B-000000?logo=apple&logoColor=white" alt="iOS 13.0+" />
     <a href="https://github.com/RegramDev/ReSieve">
       <img src="https://img.shields.io/badge/ReSieve-1.5.0-10b981" alt="ReSieve 1.5.0" />
     </a>

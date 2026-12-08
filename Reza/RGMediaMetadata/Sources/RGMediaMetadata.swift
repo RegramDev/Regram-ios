@@ -2,7 +2,7 @@ import Foundation
 import AVFoundation
 import CoreMedia
 import ImageIO
-import UniformTypeIdentifiers
+import MobileCoreServices
 import SwiftSignalKit
 import Display
 import Postbox
@@ -12,6 +12,25 @@ import TelegramPresentationData
 import PresentationDataUtils
 import RGSimpleSettings
 import RGStrings
+
+// MARK: Regram — `UTType` is iOS 14. MobileCoreServices answers the same two lookups on iOS 13:
+// MIME type -> UTI -> preferred filename extension, and UTI -> preferred filename extension.
+private enum RGMediaFileType {
+    static func pathExtension(forMimeType mimeType: String) -> String? {
+        if let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, mimeType as CFString, nil)?.takeRetainedValue(),
+           let tag = UTTypeCopyPreferredTagWithClass(uti, kUTTagClassFilenameExtension) {
+            return tag.takeRetainedValue() as String
+        }
+        return nil
+    }
+
+    static func filenameExtension(forUTI identifier: String) -> String? {
+        guard let tag = UTTypeCopyPreferredTagWithClass(identifier as CFString, kUTTagClassFilenameExtension) else {
+            return nil
+        }
+        return tag.takeRetainedValue() as String
+    }
+}
 
 // MARK: Regram — "Media Info" for the photo/video viewer.
 // Describes a gallery item (type, format, resolution, size, duration, frame rate, bitrate, codec)
@@ -141,7 +160,7 @@ public enum RGMediaMetadata {
                     // The media cache stores files without an extension, and AVFoundation picks the
                     // container by extension; `pathExtension` links the completed file under one,
                     // as the rest of the app does before handing it to AVFoundation.
-                    let pathExtension = UTType(mimeType: file.mimeType)?.preferredFilenameExtension ?? (isAudio && !isVideo ? "m4a" : "mp4")
+                    let pathExtension = RGMediaFileType.pathExtension(forMimeType: file.mimeType) ?? (isAudio && !isVideo ? "m4a" : "mp4")
                     self.completePath = mediaBox.completedResourcePath(file.resource, pathExtension: pathExtension)
                 } else {
                     self.completePath = mediaBox.completedResourcePath(file.resource)
@@ -253,7 +272,7 @@ public enum RGMediaMetadata {
         var result = ImageProbe()
         if let type = CGImageSourceGetType(source) {
             let identifier = type as String
-            if let ext = UTType(identifier)?.preferredFilenameExtension {
+            if let ext = RGMediaFileType.filenameExtension(forUTI: identifier) {
                 result.format = ext.uppercased()
             } else {
                 result.format = identifier

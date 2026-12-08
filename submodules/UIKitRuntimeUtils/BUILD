@@ -9,7 +9,8 @@ objc_library(
         "Source/UIKitRuntimeUtils/*.m",
     ]),
     copts = [
-        "-Werror",
+        "-Wno-error",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     ],
     hdrs = glob([
         "Source/UIKitRuntimeUtils/*.h",

@@ -114,7 +114,14 @@ public final class RGNotificationResourceBudget {
     public static func cachedData(path: String) -> Data? {
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: Int(maximumResourceBytes) + 1), data.count <= maximumResourceBytes else { return nil }
+        // MARK: Regram — `read(upToCount:)` is iOS 13.4; iOS 13.0–13.3 use the older length-based read.
+        let data: Data?
+        if #available(iOS 13.4, *) {
+            data = try? handle.read(upToCount: Int(maximumResourceBytes) + 1)
+        } else {
+            data = handle.readData(ofLength: Int(maximumResourceBytes) + 1)
+        }
+        guard let data, data.count <= maximumResourceBytes else { return nil }
         return data
     }
 

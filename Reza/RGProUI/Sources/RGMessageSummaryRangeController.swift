@@ -88,7 +88,7 @@ private struct RGSummaryRangeView: View {
                     Text("Summary.Today".i18n(lang)).tag("today")
                     Text("Summary.LastDay".i18n(lang)).tag("day")
                     Text("Summary.CustomRange".i18n(lang)).tag("custom")
-                }.pickerStyle(.menu).disabled(loader.loading)
+                }.rgMenuPickerStyle().disabled(loader.loading)
                 if preset == "custom" {
                     DatePicker("Summary.From".i18n(lang), selection: $start, in: ...Date()).disabled(loader.loading)
                     DatePicker("Summary.To".i18n(lang), selection: $end, in: ...Date()).disabled(loader.loading)
@@ -99,7 +99,7 @@ private struct RGSummaryRangeView: View {
                     let from = preset == "today" ? Calendar.current.startOfDay(for: now) : preset == "day" ? now.addingTimeInterval(-86400) : preset == "custom" ? start : now.addingTimeInterval(-3600)
                     loader.load(from: from, to: preset == "custom" ? end : now)
                 }
-                if loader.loading { ProgressView("Summary.LoadingRange".i18n(lang)) }
+                if loader.loading { RGProgressView("Summary.LoadingRange".i18n(lang)) }
                 if let key = loader.errorKey { Text(key.i18n(lang)).foregroundColor(colors.secondary) }
             }
             if !loader.messages.isEmpty {

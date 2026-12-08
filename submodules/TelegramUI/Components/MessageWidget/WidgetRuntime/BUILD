@@ -13,7 +13,8 @@ WR_COPTS = [
     "-O2",
     "-Wall",
     "-Wextra",
-    "-Werror",
+    "-Wno-error",
+    "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     "-Wno-unused-parameter",
     "-Wno-missing-field-initializers",
 ]

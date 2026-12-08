@@ -2,7 +2,6 @@
 import Foundation
 import UIKit
 import SwiftUI
-import UniformTypeIdentifiers
 import Display
 import RGAppUpdate
 

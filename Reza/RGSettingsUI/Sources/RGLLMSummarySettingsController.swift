@@ -35,7 +35,7 @@ private struct RGLLMSummarySettingsView: View {
         RGSettingsForm {
             RGSettingsSection(footer: Text("Summary.EnabledNotice".i18n(lang))) {
                 Toggle("Summary.Enabled".i18n(lang), isOn: $enabled).rgSettingsLink("enabled")
-                    .onChange(of: enabled) { RGSimpleSettings.shared.messageSummaryEnabled = $0 }
+                    .rgOnChange(of: enabled) { RGSimpleSettings.shared.messageSummaryEnabled = $0 }
             }
             connectionSection
             modelSection
@@ -50,9 +50,9 @@ private struct RGLLMSummarySettingsView: View {
                 Text("OpenAI").tag(RGLLMAPIFormat.openai.rawValue)
                 Text("Anthropic").tag(RGLLMAPIFormat.anthropic.rawValue)
             }
-            .pickerStyle(.menu)
+            .rgMenuPickerStyle()
             .rgSettingsLink("format")
-            .onChange(of: format) { newValue in
+            .rgOnChange(of: format) { newValue in
                 RGSimpleSettings.shared.summaryLLMAPIFormat = newValue
                 // Empty fields use the selected format's defaults; explicit custom URLs stay intact.
                 models = []
@@ -61,16 +61,16 @@ private struct RGLLMSummarySettingsView: View {
             }
             RGSettingsTextField("LLMTranslation.BaseURL".i18n(lang), text: $baseURL, placeholder: apiFormat.defaultBaseURL)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: baseURL) { RGSimpleSettings.shared.summaryLLMBaseURL = $0 }
+                .rgOnChange(of: baseURL) { RGSimpleSettings.shared.summaryLLMBaseURL = $0 }
                 .rgSettingsLink("baseURL")
             RGSettingsTextField("LLMTranslation.Endpoint".i18n(lang), text: $endpoint, placeholder: apiFormat.defaultTranslationEndpoint)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: endpoint) { RGSimpleSettings.shared.summaryLLMEndpoint = $0 }
+                .rgOnChange(of: endpoint) { RGSimpleSettings.shared.summaryLLMEndpoint = $0 }
                 .rgSettingsLink("endpoint")
             RGSettingsSecureField("LLMTranslation.APIKey".i18n(lang), text: $apiKey)
                 .rgSettingsLink("apiKey")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: apiKey) { value in
+                .rgOnChange(of: apiKey) { value in
                     if !RGSimpleSettings.shared.setSummaryLLMAPIKey(value) {
                         show("LLMTranslation.KeySaveFailed".i18n(lang))
                     }
@@ -82,17 +82,17 @@ private struct RGLLMSummarySettingsView: View {
         RGSettingsSection {
             RGSettingsTextField("LLMTranslation.Model".i18n(lang), text: $model)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .onChange(of: model) { RGSimpleSettings.shared.summaryLLMModel = $0 }
+                .rgOnChange(of: model) { RGSimpleSettings.shared.summaryLLMModel = $0 }
                 .rgSettingsLink("model")
             if !models.isEmpty {
                 Picker("LLMTranslation.SelectModel".i18n(lang), selection: $model) {
                     if !models.contains(model) { Text(model.isEmpty ? "LLMTranslation.SelectModel".i18n(lang) : model).tag(model) }
                     ForEach(models, id: \.self) { Text($0).tag($0) }
-                }.pickerStyle(.menu)
+                }.rgMenuPickerStyle()
             }
             Button("LLMTranslation.FetchModels".i18n(lang)) { fetchModels() }.disabled(busy).rgSettingsLink("fetchModels")
             Button("LLMTranslation.TestModel".i18n(lang)) { testModel() }.disabled(busy || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).rgSettingsLink("testModel")
-            if busy { ProgressView() }
+            if busy { RGProgressView() }
         }
     }
 
@@ -100,7 +100,7 @@ private struct RGLLMSummarySettingsView: View {
         RGSettingsSection(footer: Text("Summary.PromptNotice".i18n(lang))) {
             Text("LLMTranslation.Prompt".i18n(lang))
             RGSettingsTextEditor(text: $prompt).frame(minHeight: 110)
-                .onChange(of: prompt) { RGSimpleSettings.shared.summaryLLMPrompt = $0 }
+                .rgOnChange(of: prompt) { RGSimpleSettings.shared.summaryLLMPrompt = $0 }
                 .rgSettingsLink("prompt")
             HStack {
                 Text("LLMTranslation.Temperature".i18n(lang))
@@ -108,7 +108,7 @@ private struct RGLLMSummarySettingsView: View {
                 Text(String(format: "%.1f", temperature)).rgSecondaryText()
             }
             Slider(value: $temperature, in: 0...1, step: 0.1).rgSettingsLink("temperature")
-                .onChange(of: temperature) { RGSimpleSettings.shared.summaryLLMTemperatureTenths = Int32(($0 * 10).rounded()) }
+                .rgOnChange(of: temperature) { RGSimpleSettings.shared.summaryLLMTemperatureTenths = Int32(($0 * 10).rounded()) }
         }
     }
 

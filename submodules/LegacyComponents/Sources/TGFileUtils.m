@@ -1,17 +1,25 @@
 #import <LegacyComponents/TGFileUtils.h>
 
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+// MARK: Regram — `UTType` is iOS 14; these are the MobileCoreServices equivalents that still exist
+// on iOS 13 (deprecated since 14, which is a warning, not an error).
+#import <MobileCoreServices/MobileCoreServices.h>
 
 NSString *TGMimeTypeForFileExtension(NSString *fileExtension)
 {
     if (fileExtension == nil)
         return TGMimeTypeForFileUTI(nil);
-    return TGMimeTypeForFileUTI([UTType typeWithFilenameExtension:fileExtension].identifier);
+    CFStringRef fileUTI = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, (__bridge CFStringRef)fileExtension, NULL);
+    NSString *identifier = fileUTI != NULL ? (__bridge_transfer NSString *)fileUTI : nil;
+    return TGMimeTypeForFileUTI(identifier);
 }
 
 NSString *TGMimeTypeForFileUTI(NSString *fileUTI)
 {
-    NSString *mimeType = fileUTI != nil ? [UTType typeWithIdentifier:fileUTI].preferredMIMEType : nil;
+    NSString *mimeType = nil;
+    if (fileUTI != nil) {
+        CFStringRef tag = UTTypeCopyPreferredTagWithClass((__bridge CFStringRef)fileUTI, kUTTagClassMIMEType);
+        mimeType = tag != NULL ? (__bridge_transfer NSString *)tag : nil;
+    }
     if (mimeType == nil)
         mimeType = @"application/octet-stream";
     return mimeType;

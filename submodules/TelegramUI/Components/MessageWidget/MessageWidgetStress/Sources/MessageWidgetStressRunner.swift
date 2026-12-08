@@ -202,6 +202,8 @@ public final class MessageWidgetStressRunner {
     /// The display link's rate: the screen's maximum, which CLIENTS.md measures frames against (a link left at its
     /// default runs at 60 Hz on a ProMotion iPhone). The app's Info.plist must also carry
     /// `CADisableMinimumFrameDurationOnPhone`, as Telegram's and the widget harness's do.
+    /// MARK: Regram — `CAFrameRateRange` / `preferredFrameRateRange` are iOS 15.0+.
+    @available(iOS 15.0, *)
     public static func frameRateRange(screen: UIScreen) -> CAFrameRateRange {
         let rate = Float(screen.maximumFramesPerSecond)
         return CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)

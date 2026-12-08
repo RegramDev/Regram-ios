@@ -66,10 +66,10 @@ private struct AppBadgeSettingsView: View {
                     }
                 }
                 RGSettingsSection(header: Text("AppBadge.Choose".i18n(lang))) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: sizeCategory.isAccessibilityCategory ? 1 : 2), spacing: 8) {
-                        ForEach(RGAppBadgeNames.allNames, id: \.self) { name in
-                            self.badgeOption(name)
-                        }
+                    // MARK: Regram — LazyVGrid is iOS 14; RGNameGrid keeps the same two columns (one at
+                    // accessibility sizes) with rows of HStack below it.
+                    RGNameGrid(names: RGAppBadgeNames.allNames, columns: sizeCategory.isAccessibilityCategory ? 1 : 2, spacing: 8) { name in
+                        self.badgeOption(name)
                     }
                     .padding(.vertical, 8)
                 }

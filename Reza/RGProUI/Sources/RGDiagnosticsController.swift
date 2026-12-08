@@ -46,7 +46,7 @@ private struct RGDiagnosticsView: View {
                         }
                     }
                     Spacer()
-                    ProgressView().opacity(testing ? 1 : 0).accessibilityHidden(!testing)
+                    RGProgressView().opacity(testing ? 1 : 0).accessibilityHidden(!testing)
                 }
                 .rgSettingsLink("filter")
                 HStack {

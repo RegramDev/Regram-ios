@@ -52,9 +52,9 @@ private struct RGMessageSummaryView: View {
                 Button("Summary.Start".i18n(lang), action: start).disabled(busy || text.isEmpty || text.utf8.count > 64000)
                 if text.utf8.count > 64000 { Text("Summary.TooLarge".i18n(lang)).foregroundColor(colors.secondary) }
             }
-            if busy { RGSettingsSection { ProgressView(); Button("Common.Cancel".i18n(lang)) { request.set(nil); busy = false } } }
+            if busy { RGSettingsSection { RGProgressView(); Button("Common.Cancel".i18n(lang)) { request.set(nil); busy = false } } }
             if !errorText.isEmpty { Text(errorText).foregroundColor(colors.destructive) }
-            if !result.isEmpty { RGSettingsSection(header: Text("Summary.Result".i18n(lang))) { Text(result).textSelection(.enabled); RGCopyButton("Summary.Copy", value: { result }) } }
+            if !result.isEmpty { RGSettingsSection(header: Text("Summary.Result".i18n(lang))) { Text(result).rgTextSelection(); RGCopyButton("Summary.Copy", value: { result }) } }
         }.onDisappear { request.set(nil); busy = false }
     }
     private func start() {

@@ -2,7 +2,6 @@ import RGSettingsUI
 import Foundation
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 import RGSwiftUI
 import RGStrings
 import RGSimpleSettings
@@ -38,7 +37,7 @@ private struct RGSettingsBackupView: View {
                         }
                     }
                 }.disabled(importing).rgSettingsLink("import")
-                if importing { ProgressView() }
+                if importing { RGProgressView() }
             }
             RGSettingsSection(header: Text("Backup.Categories".i18n(lang))) {
                 ForEach(RGBackupCategory.allCases) { category in
@@ -136,7 +135,7 @@ func rgSettingsBackupController(context: AccountContext, focusSetting: String? =
             })
         }, importFile: { [weak controller] completion in
             let current = context.sharedContext.currentPresentationData.with { $0 }
-            let picker = RGFontDocumentPickerController(theme: current.theme, contentTypes: [.json, .data]) { url in
+            let picker = RGFontDocumentPickerController(theme: current.theme, contentTypes: ["public.json", "public.data"]) { url in
                 guard let url else { completion(.failure(CancellationError())); return }
                 // File-provider IO and JSON validation must not block iPad presentation/layout.
                 DispatchQueue.global(qos: .userInitiated).async {

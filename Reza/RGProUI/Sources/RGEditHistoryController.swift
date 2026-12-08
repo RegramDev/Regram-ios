@@ -76,6 +76,7 @@ private final class RGHistoryPhotoModel: ObservableObject {
     func cancel() { generation = UUID(); loading = false; dataDisposable.set(nil); fetchDisposable.set(nil) }
 }
 
+@available(iOS 15.0, *)
 private struct RGHistoryPhotoView: View {
     @StateObject private var model: RGHistoryPhotoModel
     @State private var revealed = false
@@ -96,13 +97,13 @@ private struct RGHistoryPhotoView: View {
                 } label: {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 280)
                         .blur(radius: hidden ? 15 : 0)
-                        .overlay { if hidden { Text("EditHistory.RevealPhoto".i18n(lang)).padding(10).background(.regularMaterial).cornerRadius(8) } }
+                        .overlay { if hidden { Text("EditHistory.RevealPhoto".i18n(lang)).padding(10).background(Color(.systemBackground).opacity(0.85)).cornerRadius(8) } }
                 }.buttonStyle(.plain)
-                .accessibilityLabel((hidden ? "EditHistory.RevealPhoto" : "EditHistory.ViewPhoto").i18n(lang))
-                if model.loading { ProgressView("EditHistory.LoadingPhoto".i18n(lang)) }
+                .rgAccessibilityLabel((hidden ? "EditHistory.RevealPhoto" : "EditHistory.ViewPhoto").i18n(lang))
+                if model.loading { RGProgressView("EditHistory.LoadingPhoto".i18n(lang)) }
                 else if model.needsOriginal { Button("EditHistory.LoadOriginal".i18n(lang)) { model.load(original: true) } }
                 if model.failed { Text("EditHistory.PhotoUnavailable".i18n(lang)).font(.footnote).foregroundColor(colors.secondary) }
-            } else if model.loading { ProgressView("EditHistory.LoadingPhoto".i18n(lang)) }
+            } else if model.loading { RGProgressView("EditHistory.LoadingPhoto".i18n(lang)) }
             else {
                 if model.failed { Text("EditHistory.PhotoUnavailable".i18n(lang)).font(.footnote).foregroundColor(colors.secondary) }
                 Button("EditHistory.LoadPhoto".i18n(lang)) { model.load() }
@@ -142,10 +143,17 @@ private struct RGEditHistoryView: View {
             RGSettingsSection(footer: Text("EditHistory.Notice".i18n(lang))) {
                 ForEach(versions) { version in
                     VStack(alignment: .leading, spacing: 6) {
-                        if version.image != nil { RGHistoryPhotoView(context: context, messageId: messageId, version: version, showImage: showImage) }
+                        if version.image != nil {
+                            // MARK: Regram — the photo cell uses @StateObject and material backgrounds (iOS 15).
+                            if #available(iOS 15.0, *) {
+                                RGHistoryPhotoView(context: context, messageId: messageId, version: version, showImage: showImage)
+                            } else {
+                                Text("EditHistory.PhotoUnavailable".i18n(lang)).font(.footnote).foregroundColor(colors.secondary)
+                            }
+                        }
                         if !version.text.isEmpty || version.image == nil {
                             Text(version.text.isEmpty ? "EditHistory.EmptyText".i18n(lang) : version.text)
-                                .foregroundColor(version.text.isEmpty ? colors.secondary : colors.primary).textSelection(.enabled)
+                                .foregroundColor(version.text.isEmpty ? colors.secondary : colors.primary).rgTextSelection()
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             if version.isCurrent { Text("EditHistory.Current".i18n(lang)).font(.caption.weight(.semibold)).foregroundColor(colors.accent) }

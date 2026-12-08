@@ -3,7 +3,7 @@
 
 #import "LegacyComponentsInternal.h"
 
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <MobileCoreServices/MobileCoreServices.h>
 
 @interface TGMediaAsset ()
 {
@@ -99,7 +99,7 @@
 
 - (bool)_isGif
 {
-    return [self.uniformTypeIdentifier isEqualToString:UTTypeGIF.identifier];
+    return [self.uniformTypeIdentifier isEqualToString:(__bridge NSString *)kUTTypeGIF];
 }
 
 - (bool)isFavorite

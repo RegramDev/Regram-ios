@@ -11,7 +11,7 @@ import Display
 
 private struct RGDatacenterDiagnosticsView: View {
     @Environment(\.lang) private var lang
-    @StateObject var network: RGDatacenterDiagnostics
+    @ObservedObject var network: RGDatacenterDiagnostics // MARK: Regram — iOS 13 has no @StateObject; the host owns the model
     private func milliseconds(_ value: Double?) -> String { value.map { String(format: "%.0f ms", $0) } ?? "—" }
     var body: some View {
         RGSettingsList {
@@ -30,7 +30,7 @@ private struct RGDatacenterDiagnosticsView: View {
                     RGSettingsSection(header: Text(RGDatacenterLocation.title(dc))) {
                         HStack {
                             Text("Diagnostics.DC.Average".i18n(lang)); Spacer()
-                            if network.running && !value.completed { ProgressView() }
+                            if network.running && !value.completed { RGProgressView() }
                             Text(milliseconds(value.average)).monospacedDigit()
                         }
                         HStack { Text("Diagnostics.DC.Minimum".i18n(lang)); Spacer(); Text(milliseconds(value.minimum)).monospacedDigit() }

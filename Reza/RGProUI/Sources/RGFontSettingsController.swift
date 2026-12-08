@@ -171,9 +171,9 @@ public struct RGFontSettingsView: SwiftUI.View {
                 .foregroundColor(self.primaryColor)
         }
         .accessibilityIdentifier(id)
-        .accessibilityLabel(title.i18n(self.lang))
+        .rgAccessibilityLabel(title.i18n(self.lang))
         .rgSettingsLink(id == "reza.font.messages" ? "messages" : "interface")
-        .accessibilityValue((selected.wrappedValue ? "Fonts.Selected" : "Fonts.Unselected").i18n(self.lang))
+        .rgAccessibilityValue((selected.wrappedValue ? "Fonts.Selected" : "Fonts.Unselected").i18n(self.lang))
     }
 
     private func matches(_ title: String) -> Bool {
@@ -250,8 +250,7 @@ public struct RGFontSettingsView: SwiftUI.View {
                             .monospacedDigit()
                             .foregroundColor(self.secondaryColor)
                     }
-                    ProgressView(value: self.store.progress)
-                        .tint(self.accentColor)
+                    RGProgressView(value: self.store.progress, tint: self.accentColor)
                     Button("Fonts.Cancel".i18n(self.lang)) { self.store.cancel() }
                         .foregroundColor(self.accentColor)
                 }
@@ -262,8 +261,8 @@ public struct RGFontSettingsView: SwiftUI.View {
                     Text("Fonts.Latin.Title".i18n(self.lang)).tag(0)
                     Text("Fonts.Chinese.Title".i18n(self.lang)).tag(1)
                 }
-                .pickerStyle(.segmented)
-                .tint(self.accentColor)
+                .pickerStyle(SegmentedPickerStyle())
+                .rgTint(self.accentColor)
                 .rgSettingsLink("script")
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
@@ -340,7 +339,7 @@ public struct RGFontSettingsView: SwiftUI.View {
                         }
                         Spacer()
                         if self.importing {
-                            ProgressView().tint(self.accentColor)
+                            RGProgressView().rgTint(self.accentColor)
                         } else {
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
@@ -393,12 +392,12 @@ public struct RGFontSettingsView: SwiftUI.View {
                 .accessibilityIdentifier("reza.font.reset")
             }
         }
-        .onChange(of: self.importedLatin) { RGSimpleSettings.shared.fontImportedLatin = $0 }
-        .onChange(of: self.importedChinese) { RGSimpleSettings.shared.fontImportedChinese = $0 }
-        .onChange(of: self.family) { RGSimpleSettings.shared.fontFamily = $0.rawValue }
-        .onChange(of: self.chineseFamily) { RGSimpleSettings.shared.fontChineseFamily = $0.rawValue }
-        .onChange(of: self.messages) { RGSimpleSettings.shared.fontApplyToMessages = $0 }
-        .onChange(of: self.interface) { RGSimpleSettings.shared.fontApplyToInterface = $0 }
+        .rgOnChange(of: self.importedLatin) { RGSimpleSettings.shared.fontImportedLatin = $0 }
+        .rgOnChange(of: self.importedChinese) { RGSimpleSettings.shared.fontImportedChinese = $0 }
+        .rgOnChange(of: self.family) { RGSimpleSettings.shared.fontFamily = $0.rawValue }
+        .rgOnChange(of: self.chineseFamily) { RGSimpleSettings.shared.fontChineseFamily = $0.rawValue }
+        .rgOnChange(of: self.messages) { RGSimpleSettings.shared.fontApplyToMessages = $0 }
+        .rgOnChange(of: self.interface) { RGSimpleSettings.shared.fontApplyToInterface = $0 }
     }
 }
 

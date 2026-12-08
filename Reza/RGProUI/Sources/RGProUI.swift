@@ -5,7 +5,6 @@ import RGLocalGifts
 import RGAppGroupIdentifier
 import Foundation
 import UIKit
-import UniformTypeIdentifiers
 import RGItemListUI
 import UndoUI
 import AccountContext

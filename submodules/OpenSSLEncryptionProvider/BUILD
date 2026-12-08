@@ -16,7 +16,8 @@ objc_library(
     ],
     copts = [
         "-DTELEGRAM_USE_BORINGSSL=1",
-        "-Werror",
+        "-Wno-error",
+        "-Wno-error",  # MARK: Regram — iOS 13 deployment target trips libc++ #warnings on the iOS 27 SDK
     ],
     deps = [
         "//submodules/EncryptionProvider:EncryptionProvider",

@@ -44,14 +44,21 @@ private struct RGSettingsPageModifier: ViewModifier {
     let page: String
     let focus: String?
     @State private var didScroll = false
+    // MARK: Regram — `ScrollViewReader` is iOS 14; on iOS 13 the page still opens, it just cannot
+    // scroll to the linked control.
+    @ViewBuilder
     func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
+        if #available(iOS 14.0, *) {
+            ScrollViewReader { proxy in
+                content.environment(\.rgSettingsPage, page).environment(\.rgSettingsFocus, focus)
+                    .onAppear {
+                        guard !didScroll, let focus else { return }
+                        didScroll = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { proxy.scrollTo(focus, anchor: .center) }
+                    }
+            }
+        } else {
             content.environment(\.rgSettingsPage, page).environment(\.rgSettingsFocus, focus)
-                .onAppear {
-                    guard !didScroll, let focus else { return }
-                    didScroll = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { proxy.scrollTo(focus, anchor: .center) }
-                }
         }
     }
 }
