@@ -401,22 +401,31 @@ final class ChatListV2PageData {
             archiveGroupItem = .single(nil)
         }
         let rgRowAppearanceToken = Signal<UInt64, NoError> { subscriber in
-            var version: UInt64 = 0
-            subscriber.putNext(version)
+            // MARK: Regram — atomic counter & live refresh on separator/density/swipe/remark/hide-saved settings.
+            let version = Atomic<UInt64>(value: 0)
+            subscriber.putNext(0)
             let bump: (Notification) -> Void = { _ in
-                version &+= 1
-                subscriber.putNext(version)
+                subscriber.putNext(version.modify { $0 &+ 1 })
             }
             let sepObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.chatListSeparatorSettingsDidChange, object: nil, queue: nil, using: bump)
             let remarkObserver = NotificationCenter.default.addObserver(forName: RGGroupRemarks.didChange, object: nil, queue: nil, using: bump)
+            let featureObserver = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil) { notification in
+                if let key = notification.userInfo?[RGFeaturePreferences.changedKeyUserInfoKey] as? String,
+                   key != "features.hideSavedAndArchivedMessagesInList" {
+                    return
+                }
+                bump(notification)
+            }
             return ActionDisposable {
                 NotificationCenter.default.removeObserver(sepObserver)
                 NotificationCenter.default.removeObserver(remarkObserver)
+                NotificationCenter.default.removeObserver(featureObserver)
             }
         }
         let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, showArchiveInFolders, archiveGroupItem, rgRowAppearanceToken)
 
         let animationHistory = ChatListV2AnimationHistory()
+        var rgPreviousEntries: (filterId: Int32?, entries: [ChatListNodeEntry])? // MARK: Regram
         let rowRefresh = ChatListV2RowRefresh<ChatListV2RowRefreshInputs>()
         let removingItemId = interactionHost.removingItemId
         self.disposable = (combineLatest(queue: self.queue, views, hideArchivedFolderByDefault, interactionHost.statePromise.get(), self.sideInsets.get(), chatListFilters, accountIsPremium, extras)
@@ -439,6 +448,23 @@ final class ChatListV2PageData {
                 entries.append(allThreadsEntry)
                 entries.sort()
             }
+            // MARK: Regram — keep a swiped chat stationary while its swipe action buttons are open (matches legacy ChatListNode).
+            if case .chatList = mode, let revealed = state.peerIdWithRevealedOptions, revealed.threadId == nil,
+               let previous = rgPreviousEntries, previous.filterId == viewFilter?.id {
+                let id = ChatListNodeEntryId.PeerId(revealed.peerId.toInt64())
+                if let previousEntry = previous.entries.first(where: { $0.stableId == id }),
+                   case let .index(sortIndex) = previousEntry.sortIndex,
+                   let index = entries.firstIndex(where: { $0.stableId == id }),
+                   case var .PeerEntry(entry) = entries[index], entry.hasActiveRevealControls {
+                    if entry.index != sortIndex {
+                        entry.rgRevealSortIndex = sortIndex
+                        entries.remove(at: index)
+                        let insertionIndex = entries.firstIndex(where: { $0.sortIndex > .index(sortIndex) }) ?? entries.endIndex
+                        entries.insert(.PeerEntry(entry), at: insertionIndex)
+                    }
+                }
+            }
+            rgPreviousEntries = (viewFilter?.id, entries)
             // The entries run bottom to top (ListView's index order); the list's array is top to bottom.
             let displayEntries = Array(entries.reversed())
             // The folders (their tags) and Premium changing lays every row out again (CLN's `forceAllUpdated`).

@@ -283,11 +283,17 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
                 self.deactivateSearch(animated: true)
                 return
             }
-            if case let .known(offset)? = componentView.currentOffset, offset <= ChatListV2HeaderMetrics.searchFold + 1.0, self.inlineData != nil {
+            let searchFold: CGFloat // MARK: Regram
+            if case .chatList(.root) = self.location, !RGSimpleSettings.shared.bottomBarSettings.topSearchVisible {
+                searchFold = 0.0
+            } else {
+                searchFold = ChatListV2HeaderMetrics.searchFold
+            }
+            if case let .known(offset)? = componentView.currentOffset, offset <= searchFold + 1.0, self.inlineData != nil {
                 self.setInlineChatList(location: nil, animated: true)
                 return
             }
-            if case let .known(offset)? = componentView.currentOffset, offset <= ChatListV2HeaderMetrics.searchFold + 1.0, let first = self.shared.folders?.order.first, first != self.shared.selectedFolder {
+            if case let .known(offset)? = componentView.currentOffset, offset <= searchFold + 1.0, let first = self.shared.folders?.order.first, first != self.shared.selectedFolder {
                 self.selectTab(id: first.tabEntryId)
                 return
             }
@@ -363,9 +369,23 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
                 self.headerContentUpdated(transition: .immediate)
             }
         }
+        let rgHeaderKeys: Set<String> = [
+            "features.hideTopStories",
+            "features.chatListFolderTabDisplayMode",
+            "features.hideFolderUnreadCount",
+            "features.chatListSwipeAction",
+            "allChatsTitleLengthOverride",
+            "compactFolderNames"
+        ]
         self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGTabBarLayoutPolicy.settingsChanged, object: nil, queue: nil, using: refreshFromSettings))
         self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGSimpleSettings.hideStoriesDidChangeNotification, object: nil, queue: nil, using: refreshFromSettings))
-        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil, using: refreshFromSettings))
+        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGSimpleSettings.allChatsHiddenDidChange, object: nil, queue: nil, using: refreshFromSettings))
+        self.rgSettingsObservers.append(NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil, using: { notification in
+            if let key = notification.userInfo?[RGFeaturePreferences.changedKeyUserInfoKey] as? String, !rgHeaderKeys.contains(key) {
+                return
+            }
+            refreshFromSettings(notification)
+        }))
     }
 
     func rgSettingsPressed() { // MARK: Regram

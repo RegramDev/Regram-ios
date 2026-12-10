@@ -537,7 +537,33 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
 
     /// Between the pan's `.began` and its `.ended`/`.cancelled` (the core's phase can stay `.dragging` after a release
     /// that does not decelerate, so it cannot answer this).
-    private var isDragInProgress = false
+    // MARK: Regram — keep ProMotion elevated during interactive finger drags on plain UIView hosts.
+    private final class DragRefreshProxy: NSObject {
+        @objc func tick(_ link: CADisplayLink) {}
+    }
+    private var dragRefreshLink: CADisplayLink?
+    private var isDragInProgress = false {
+        didSet {
+            if isDragInProgress != oldValue {
+                updateDragRefreshLink()
+            }
+        }
+    }
+
+    private func updateDragRefreshLink() {
+        if isDragInProgress {
+            guard dragRefreshLink == nil, #available(iOS 15.0, *) else { return }
+            let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+            guard maxFps > 61 else { return }
+            let link = CADisplayLink(target: DragRefreshProxy(), selector: #selector(DragRefreshProxy.tick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+            link.add(to: .main, forMode: .common)
+            dragRefreshLink = link
+        } else {
+            dragRefreshLink?.invalidate()
+            dragRefreshLink = nil
+        }
+    }
 
     /// An interactive catch (a touch on moving content) braked a flight: the braked flight, on the same begin time
     /// (its path cut at the stop), fired BEFORE `onFlightChanged(nil)`. A host that baked followers from the flight
@@ -1867,8 +1893,13 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     private func startSamplingLink() {
         stopDisplayLink()
         let link = CADisplayLink(target: self, selector: #selector(sampleTick(_:)))
-        if #available(iOS 15.0, *), Self.pinsSamplingLinkRate, let r = maxRefreshRange() {
-            link.preferredFrameRateRange = r        // hold the ProMotion rate (residual-hitch fix)
+        if #available(iOS 15.0, *) {
+            if Self.pinsSamplingLinkRate, let r = maxRefreshRange() {
+                link.preferredFrameRateRange = r        // hold the ProMotion rate (residual-hitch fix)
+            } else if UIScreen.main.maximumFramesPerSecond > 61 {
+                // MARK: Regram — keep main-thread sampling at 60Hz while the render server plays the 120Hz flight.
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
+            }
         }
         link.add(to: .main, forMode: .common)
         displayLink = link
@@ -1904,7 +1935,7 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     /// Separate from `pinsMaximumRefreshRate` because the two were conflated: unpinning BOTH gave up
     /// the animation's rate guarantee — the hitch the pinning was introduced to fix — while only
     /// incidentally reducing sampler load, so the combination read as worse.
-    static var pinsSamplingLinkRate = true
+    static var pinsSamplingLinkRate = false // MARK: Regram — avoid 120Hz main-thread sampler saturation during render-server flights.
 
     /// Whether `launchFlight` runs UIScrollView's release hand-off at all (see
     /// `PhysicsScrollCore.applyDecelerationHandOff`).
@@ -1931,7 +1962,8 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         guard Self.pinsMaximumRefreshRate else { return nil }
         let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
         guard maxFps > 61 else { return nil }   // no-op on ≤60Hz (incl. Simulator)
-        return CAFrameRateRange(minimum: maxFps, maximum: maxFps, preferred: maxFps)
+        // MARK: Regram — adaptive 80..maxFps range lets ProMotion stay at 120Hz without collapsing under thermal pressure.
+        return CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
     }
 
     /// One display frame in ms, for the release hand-off. Falls back to 60Hz.
@@ -1972,9 +2004,15 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         dissolveLinkedPairForHalt()
         if flight != nil { catchFlight() }
         stopDisplayLink()
+        dragRefreshLink?.invalidate()
+        dragRefreshLink = nil
+        isDragInProgress = false
     }
 
-    deinit { displayLink?.invalidate() }
+    deinit {
+        displayLink?.invalidate()
+        dragRefreshLink?.invalidate()
+    }
 }
 
 extension PhysicsScrollEngine: UIGestureRecognizerDelegate {

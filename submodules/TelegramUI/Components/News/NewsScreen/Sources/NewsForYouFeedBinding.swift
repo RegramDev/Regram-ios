@@ -47,6 +47,7 @@ final class NewsForYouFeedBinding {
     private var holdingSnapshot: [EngineForYouItem]?
     /// The last reveal: its posts and time, until `NewsFreshBlock.lifetime` later.
     private var freshReveal: (keys: Set<AnyHashable>, time: Double)?
+    private let rgAdWork: RGAdFilterWorkScope // MARK: Regram
     var onPullRefreshEnded: ((NewsRefreshOutcome) -> Void)?
 
     /// What the list starts with is known: the cached feed is read, with its messages (the observer takes no state
@@ -63,13 +64,14 @@ final class NewsForYouFeedBinding {
         // Held until News is first shown (`releaseRequests()`): loading News sends nothing.
         self.feed = context.engine.feed.forYouFeedContext(requestsHeld: true)
         self.ads = NewsFeedAdsModel(engine: context.engine, feed: .forYou)
+        self.rgAdWork = RGAdFilterWorkScope(session: RGAdFilterSession.get(context), scope: .historyView(UUID())) // MARK: Regram
         let engine = context.engine
         let state = self.feed.state
         let ids = state
         |> map { state -> [EngineMessage.Id] in
             return newsForYouMessageIds(state.items)
         }
-        self.stateDisposable = (combineLatest(state, newsFeedMessages(engine: engine, ids: ids))
+        self.stateDisposable = (combineLatest(state, newsFeedMessages(engine: engine, ids: ids, adScope: self.rgAdWork.scope))
         |> deliverOnMainQueue).start(next: { [weak self] state, loaded in
             guard let self else {
                 return
@@ -398,6 +400,7 @@ final class NewsForYouFeedBinding {
             #endif
             return nil
         })
+        let rgFilterPass = RGNewsFilterPass(context: environment.context, messages: self.messages, adWork: self.rgAdWork) // MARK: Regram
         for (index, row) in rows.enumerated() {
             switch row {
             case let .post(entry):
@@ -407,7 +410,7 @@ final class NewsForYouFeedBinding {
                 }
                 // An ad after this post stands between it and the interests block, and draws that separator instead.
                 let ad = adsAfterPost[newsPostIdentity(entry)]
-                if let postItem = newsPostItem(entry: entry, messages: self.messages, environment: environment, fresh: segments[index], separatorFromEdge: aboveInterests && ad == nil), usedIdentities.insert(postItem.identity).inserted {
+                if let postItem = newsPostItem(entry: entry, messages: self.messages, environment: environment, filterPass: rgFilterPass, fresh: segments[index], separatorFromEdge: aboveInterests && ad == nil), usedIdentities.insert(postItem.identity).inserted {
                     result.append(postItem)
                     hasPosts = true
                     if let ad, let adItem = newsAdItem(ad: ad, environment: environment, separatorFromEdge: aboveInterests), usedIdentities.insert(adItem.identity).inserted {

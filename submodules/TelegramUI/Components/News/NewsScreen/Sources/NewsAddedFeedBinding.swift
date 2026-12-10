@@ -53,6 +53,7 @@ final class NewsAddedFeedBinding {
     private(set) var jump: Jump?
     private let jumpGeneration = NewsGeneration()
     private var stateDisposable: Disposable?
+    private let rgAdWork: RGAdFilterWorkScope // MARK: Regram
     /// A pull to refresh in flight: the window's top when it began, and its request.
     private var pullRefresh: (top: EngineFeedPosition, request: NewsAddedPullRequest)?
     /// Posts a pull brought, kept out of the rows until the drop lands (spec §1.5).
@@ -77,13 +78,14 @@ final class NewsAddedFeedBinding {
         // Held until News is first shown (`releaseRequests()`): loading News sends nothing.
         self.feed = context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: true)
         self.ads = NewsFeedAdsModel(engine: context.engine, feed: .added)
+        self.rgAdWork = RGAdFilterWorkScope(session: RGAdFilterSession.get(context), scope: .historyView(UUID())) // MARK: Regram
         let engine = context.engine
         let state = self.feed.state
         let ids = state
         |> map { state -> [EngineMessage.Id] in
             return state.entries.flatMap(\.messageIds)
         }
-        self.stateDisposable = (combineLatest(state, newsFeedMessages(engine: engine, ids: ids))
+        self.stateDisposable = (combineLatest(state, newsFeedMessages(engine: engine, ids: ids, adScope: self.rgAdWork.scope))
         |> deliverOnMainQueue).start(next: { [weak self] state, loaded in
             guard let self else {
                 return
@@ -286,8 +288,9 @@ final class NewsAddedFeedBinding {
             #endif
             return nil
         })
+        let rgFilterPass = RGNewsFilterPass(context: environment.context, messages: self.messages, adWork: self.rgAdWork) // MARK: Regram
         for (entryIndex, entry) in entries.enumerated() {
-            if let item = newsPostItem(entry: entry, messages: self.messages, environment: environment, fresh: segments[entryIndex]), usedIdentities.insert(item.identity).inserted {
+            if let item = newsPostItem(entry: entry, messages: self.messages, environment: environment, filterPass: rgFilterPass, fresh: segments[entryIndex]), usedIdentities.insert(item.identity).inserted {
                 if entryIndex == firstUnreadEntryIndex {
                     firstUnreadItemIndex = items.count
                 }

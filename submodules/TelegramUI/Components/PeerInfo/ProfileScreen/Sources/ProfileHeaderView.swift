@@ -16,6 +16,8 @@ import AppBundle
 import TelegramStringFormatting
 import ImageBlur
 import PeerInfoPaneNode
+import RGProfileBadge // MARK: Regram
+import RGStrings // MARK: Regram
 
 final class ProfileHeaderView: UIView {
     struct Colors: Equatable {
@@ -190,6 +192,10 @@ final class ProfileHeaderView: UIView {
     private var statusColorTransition: ComponentTransition = .immediate
     /// The name's badge was tapped (a Premium star or an emoji status), with the badge's view.
     var onBadgeTap: ((UIView) -> Void)?
+    // MARK: Regram — profile role badge (Developer / Core Tester / Sponsor).
+    private let rgBadgeView = RGProfileBadgeView()
+    private var rgBadge: RGProfileBadge?
+    var onRGBadgeTap: ((UIView, RGProfileBadge) -> Void)?
     var onLevelTap: (() -> Void)?
     var onStatusBadgeTap: (() -> Void)?
     /// A forum topic's subtitle pill (slice 5d): the group's chat.
@@ -240,7 +246,7 @@ final class ProfileHeaderView: UIView {
 
     /// The views beside the name and the status that move with them (the badge, the level).
     var nameFollowers: [UIView] {
-        return [self.verificationMark.view, self.statusMark.view, self.badge.view].compactMap { view in
+        return [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView].compactMap { view in
             guard let view, !view.isHidden else {
                 return nil
             }
@@ -318,6 +324,8 @@ final class ProfileHeaderView: UIView {
         self.paneStatusLabel.alpha = 0.0
         self.statusContainer.addSubview(self.paneStatusLabel)
         self.addSubview(self.statusContainer)
+        // MARK: Regram
+        self.rgBadgeView.addTarget(self, action: #selector(self.rgBadgePressed), for: .touchUpInside)
     }
 
     /// The header lies over the page's buttons and cards: only its controls take touches (a pan that starts on the name
@@ -349,6 +357,11 @@ final class ProfileHeaderView: UIView {
 
     @objc private func statusPillTapped() {
         self.onStatusTap?()
+    }
+
+    @objc private func rgBadgePressed() { // MARK: Regram
+        guard let rgBadge = self.rgBadge else { return }
+        self.onRGBadgeTap?(self.rgBadgeView, rgBadge)
     }
 
     @objc private func statusLongPressed(_ recognizer: UILongPressGestureRecognizer) {
@@ -717,6 +730,7 @@ final class ProfileHeaderView: UIView {
         }
 
         // The credibility mark, after the emoji status (or 6 pt after the last line).
+        var rgBadgeMinX = credibilityMinX // MARK: Regram
         if let badge = snapshot.badge {
             let content: EmojiStatusComponent.Content
             switch badge {
@@ -769,6 +783,7 @@ final class ProfileHeaderView: UIView {
                 let badgeFrame = CGRect(x: credibilityMinX, y: lastLineCenterY - size.height / 2.0, width: size.width, height: size.height)
                 transition.setFrame(view: badgeView, frame: badgeFrame)
                 self.rest.markCenters[ObjectIdentifier(badgeView)] = CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)
+                rgBadgeMinX = badgeFrame.maxX + 4.0 // MARK: Regram
             }
         } else {
             // MARK: Regram — clear stale badge content before hiding so an old star/status cannot resurrect.
@@ -789,6 +804,33 @@ final class ProfileHeaderView: UIView {
                 )
             }
             self.badge.view?.isHidden = true
+        }
+
+        // MARK: Regram — profile role badge right after the credibility mark.
+        let resolvedRGBadge: RGProfileBadge?
+        if case let .user(user)? = peer {
+            resolvedRGBadge = rgProfileBadge(userId: user.id.id._internalGetInt64Value())
+        } else {
+            resolvedRGBadge = nil
+        }
+        self.rgBadge = resolvedRGBadge
+        if let resolvedRGBadge {
+            let rgSize = self.rgBadgeView.update(
+                title: resolvedRGBadge.title(language: strings.rgLanguageCode),
+                fillColor: colors.premiumBadge.withAlphaComponent(0.18),
+                foregroundColor: colors.premiumBadge
+            )
+            if self.rgBadgeView.superview == nil {
+                self.addSubview(self.rgBadgeView)
+            }
+            self.rgBadgeView.transform = .identity
+            self.rgBadgeView.alpha = 1.0
+            let rgFrame = CGRect(x: rgBadgeMinX, y: lastLineCenterY - rgSize.height / 2.0, width: rgSize.width, height: rgSize.height)
+            transition.setFrame(view: self.rgBadgeView, frame: rgFrame)
+            self.rest.markCenters[ObjectIdentifier(self.rgBadgeView)] = CGPoint(x: rgFrame.midX, y: rgFrame.midY)
+        } else {
+            _ = self.rgBadgeView.update(title: nil, fillColor: .clear, foregroundColor: .clear)
+            self.rest.markCenters[ObjectIdentifier(self.rgBadgeView)] = nil // MARK: Regram
         }
 
         // Status, shifted right of the band centre when a level badge sits left of it (and left when "when?" follows it).
@@ -1066,7 +1108,7 @@ final class ProfileHeaderView: UIView {
         writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - titles.nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titles.titleLineScale, y: titles.titleLineScale))
         writer.alpha(self.titleLineLabel, titles.titleLineAlpha)
-        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view] {
+        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView] { // MARK: Regram
             guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
                 continue
             }

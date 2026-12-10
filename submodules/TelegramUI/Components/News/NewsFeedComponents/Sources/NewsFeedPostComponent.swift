@@ -18,6 +18,8 @@ import EmojiStatusComponent
 import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import AsyncDisplayKit
+import LocalizedPeerData // MARK: Regram
+import RGSimpleSettings // MARK: Regram
 import ItemListUI
 import CoreList
 import CoreListComponentHost
@@ -83,9 +85,32 @@ private func newsPostText(component: NewsFeedPostComponent, maxLength: Int) -> N
         }
         let prefix = newsPreviewTextPrefix(source.text, entities: source.entities, maxLength: maxLength)
         // One character for one, so the entity ranges stay valid.
-        let text = prefix.text.replacingOccurrences(of: "\n", with: " ")
+        var text = prefix.text.replacingOccurrences(of: "\n", with: " ")
+        var displayEntities = prefix.entities
+        // MARK: Regram — honor "Pangu on Receiving" in News Feed compact previews while protecting URLs/mentions/code.
+        if RGSimpleSettings.shared.enablePanguOnReceiving {
+            let detected = generateTextEntities(text, enabledTypes: .all, currentEntities: displayEntities)
+            let protectedRanges = detected.compactMap { entity -> Range<Int>? in
+                switch entity.type {
+                case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+                    return entity.range
+                case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+                    return nil
+                }
+            }
+            let transformed = RGFeaturePangu.transform(text, protectedUtf16Ranges: protectedRanges)
+            if !transformed.insertedUtf16Offsets.isEmpty {
+                text = transformed.text
+                displayEntities = displayEntities.map { entity in
+                    MessageTextEntity(
+                        range: RGFeaturePangu.transformRange(entity.range, insertedUtf16Offsets: transformed.insertedUtf16Offsets),
+                        type: entity.type
+                    )
+                }
+            }
+        }
         // Secondary: a compact row's text is a preview, read in full once the post is expanded.
-        let result = NSMutableAttributedString(attributedString: chatListPreviewAttributedString(text, entities: prefix.entities, strings: component.strings, dateTimeFormat: component.dateTimeFormat, font: font, italicFont: font, textColor: theme.list.itemSecondaryTextColor, message: message._asMessage()))
+        let result = NSMutableAttributedString(attributedString: chatListPreviewAttributedString(text, entities: displayEntities, strings: component.strings, dateTimeFormat: component.dateTimeFormat, font: font, italicFont: font, textColor: theme.list.itemSecondaryTextColor, message: message._asMessage()))
         if startsLater {
             result.insert(NSAttributedString(string: "\u{2026}", font: font, textColor: theme.list.itemSecondaryTextColor), at: 0)
         }
@@ -106,7 +131,8 @@ private func newsPostText(component: NewsFeedPostComponent, maxLength: Int) -> N
     }
     // A rich message keeps its text in the attribute, so it arrives here as a preview: text, not a label.
     let (summary, _, _) = descriptionStringForMessage(contentSettings: component.context.currentContentSettings.with { $0 }, message: message, strings: component.strings, nameDisplayOrder: component.nameDisplayOrder, dateTimeFormat: component.dateTimeFormat, accountPeerId: component.context.account.peerId)
-    return NSAttributedString(string: summary.string, font: font, textColor: theme.list.itemSecondaryTextColor)
+    let summaryText = RGSimpleSettings.shared.enablePanguOnReceiving ? RGFeaturePangu.transform(summary.string).text : summary.string // MARK: Regram
+    return NSAttributedString(string: summaryText, font: font, textColor: theme.list.itemSecondaryTextColor)
 }
 
 /// Whether a post's preview text has a spoiler (`TelegramTextAttributes.Spoiler`, the entity's attribute).
@@ -1180,10 +1206,11 @@ public final class NewsFeedPostComponent: Component {
                 )
             }
 
+            let rgPeerTitle = component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64()) // MARK: Regram
             let titleSize = self.title.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
-                    text: .plain(NSAttributedString(string: component.peer.compactDisplayTitle, font: Font.semibold(15.0), textColor: theme.list.itemPrimaryTextColor)),
+                    text: .plain(NSAttributedString(string: rgPeerTitle, font: Font.semibold(15.0), textColor: theme.list.itemPrimaryTextColor)),
                     maximumNumberOfLines: 1
                 )),
                 environment: {},
@@ -1193,7 +1220,7 @@ public final class NewsFeedPostComponent: Component {
             // Three lines hold under one character per point of width (the narrowest glyphs are 3.5 pt wide); twice
             // the width leaves room for characters of several UTF-16 units.
             let postText = newsPostText(component: component, maxLength: Int(textWidth * 2.0))
-            let postTextHasSpoiler = newsTextHasSpoiler(postText)
+            let postTextHasSpoiler = newsTextHasSpoiler(postText) && !RGSimpleSettings.shared.automaticallyRevealSpoilers // MARK: Regram
             let textSize = self.text.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextWithEntitiesComponent(
@@ -1321,7 +1348,7 @@ public final class NewsFeedPostComponent: Component {
                 case let .video(file):
                     engineMedia = .file(file)
                 }
-                let isConcealed = component.spoilerReveals?.isMediaConcealed(messageId: message.id, hasSpoiler: message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })) ?? false
+                let isConcealed = !RGSimpleSettings.shared.automaticallyRevealSpoilers && (component.spoilerReveals?.isMediaConcealed(messageId: message.id, hasSpoiler: message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })) ?? false) // MARK: Regram
                 self.updateThumbnailSpoiler(isConcealed: isConcealed, context: component.context, message: message, media: engineMedia, dimensions: dimensions)
 
                 if let videoDuration {
@@ -1431,7 +1458,7 @@ public final class NewsFeedPostComponent: Component {
             let titleSize = self.title.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
-                    text: .plain(NSAttributedString(string: component.peer.compactDisplayTitle, font: Font.semibold(14.0), textColor: titleColor)),
+                    text: .plain(NSAttributedString(string: component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64()), font: Font.semibold(14.0), textColor: titleColor)), // MARK: Regram
                     maximumNumberOfLines: 1
                 )),
                 environment: {},
@@ -2014,7 +2041,7 @@ public final class NewsFeedPostComponent: Component {
             }
             self.lensView.frame = self.contentView.bounds
 
-            self.accessibilityLabel = component.peer.compactDisplayTitle
+            self.accessibilityLabel = component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64()) // MARK: Regram
             if component.isAd {
                 // "Ad" where a post reads its time; the badge's menu as an action (the row is one element).
                 let adTitle = component.strings.Chat_BotAd_Title

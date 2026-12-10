@@ -53,7 +53,8 @@ final class CoreAnimationCompiler {
         // stress oracle keep an EXACT model↔CA clock check with no commit and no test-only path.
         animation.setValue(track.startTime, forKey: "CoreListAnimation.startTime")
         animation.setValue(preservesPhase, forKey: "CoreListAnimation.preservesPhase")
-        if property == .viewportOffset || property == .positionX || property == .positionY {
+        // MARK: Regram — include size transitions so row expansions also run at ProMotion rate.
+        if property == .viewportOffset || property == .positionX || property == .positionY || property == .width || property == .height {
             animation.preferHighRefreshRate()
         }
         return animation

@@ -228,7 +228,7 @@ private final class RGBookmarksNativeController: ViewController, UITableViewData
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard indexPath.section == 1, list.rows.indices.contains(indexPath.row) else { return nil }
         let row = list.rows[indexPath.row]
-        let removeAction = UIContextualAction(style: .destructive, title: "Bookmarks.Remove".i18n(lang), handler: { [weak self] _, _, finish in guard let self else { finish(false); return }; RGMessageBookmarks.shared.remove(accountId: self.context.account.peerId.toInt64(), messageId: row.id); finish(true) })
+        let removeAction = UIContextualAction(style: .normal, title: "Bookmarks.Remove".i18n(lang), handler: { [weak self] _, _, finish in guard let self else { finish(false); return }; RGMessageBookmarks.shared.remove(accountId: self.context.account.peerId.toInt64(), messageId: row.id); finish(true) })
         removeAction.backgroundColor = rgSettingsSwipeActionColor(data.theme.list.itemDestructiveColor)
         let editAction = UIContextualAction(style: .normal, title: "Bookmarks.EditTags".i18n(lang), handler: { [weak self] _, _, finish in
             guard let self else { finish(false); return }; (self.navigationController as? NavigationController)?.pushViewController(rgBookmarkEditorController(context: self.context, bookmark: row.bookmark)); finish(true)

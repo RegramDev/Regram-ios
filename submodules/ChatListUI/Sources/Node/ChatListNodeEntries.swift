@@ -188,7 +188,7 @@ public enum ChatListNodeEntry: Comparable, Identifiable {
         
         /// The chat side list's "All Messages" row (`ChatListItemContent.PeerData.isSideListAllThreadsItem`).
         public internal(set) var isSideListAllThreadsItem: Bool = false
-        var rgRevealSortIndex: EngineChatList.Item.Index? // MARK: Regram
+        public var rgRevealSortIndex: EngineChatList.Item.Index? // MARK: Regram
         
         /// A picker's row listed first to keep it at hand (its Saved Messages, chats picked from search while selecting
         /// several): its pinning index only orders it, and this says whether the chat itself is pinned. Nil: the index says.

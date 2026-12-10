@@ -12,6 +12,34 @@ private struct LocalAppearance: Codable {
     let replyFileId: Int64?
     let backgroundFileId: Int64?
     let emojiStatus: PeerEmojiStatus?
+
+    private final class DecodeCache {
+        private let lock = NSLock()
+        private var cachedData: Data?
+        private var cachedAppearance: LocalAppearance?
+
+        func decode(_ data: Data) -> LocalAppearance? {
+            self.lock.lock()
+            if self.cachedData == data {
+                let value = self.cachedAppearance
+                self.lock.unlock()
+                return value
+            }
+            self.lock.unlock()
+            let decoded = try? JSONDecoder().decode(LocalAppearance.self, from: data)
+            self.lock.lock()
+            self.cachedData = data
+            self.cachedAppearance = decoded
+            self.lock.unlock()
+            return decoded
+        }
+    }
+
+    private static let decodeCache = DecodeCache()
+
+    static func decode(_ data: Data) -> LocalAppearance? {
+        return Self.decodeCache.decode(data)
+    }
 }
 
 public func rgSaveLocalGiftAppearance(context: AccountContext, nameColor: PeerColor, profileColor: PeerNameColor?, replyFileId: Int64?, backgroundFileId: Int64?, emojiStatus: PeerEmojiStatus?) -> Bool {
@@ -68,7 +96,7 @@ public func rgLocalAppearanceState(context: AccountContext, peerId: EnginePeer.I
 public func rgLocalAppearancePeer(context: AccountContext, peer: EnginePeer, localState: RGLocalGiftsState? = nil) -> EnginePeer {
     guard peer.id == context.account.peerId, case let .user(user) = peer else { return peer }
     let state = localState ?? RGLocalGiftsStore.shared.state(account: rgLocalGiftsAccount(context))
-    guard state.enabled, let data = state.appearance, let appearance = try? JSONDecoder().decode(LocalAppearance.self, from: data) else { return peer }
+    guard state.enabled, let data = state.appearance, let appearance = LocalAppearance.decode(data) else { return peer }
     // Rebind negative model/pattern IDs when reading purchases made by older app builds.
     var emojiStatus = appearance.emojiStatus
     var nameColor = appearance.nameCollectible.map(PeerColor.collectible) ?? appearance.namePreset.map(PeerNameColor.init(rawValue:)).map(PeerColor.preset)

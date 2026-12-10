@@ -1426,12 +1426,21 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> mapToSignal { sharedApplicationContext -> Signal<Int64, NoError> in
             return sharedApplicationContext.sharedContext.activeAccountContexts
             |> take(1)
-            |> deliverOn(Queue.concurrentBackgroundQueue())
             |> mapToSignal { _, accountContexts, _ -> Signal<Int64, NoError> in
-                for (_, accountContext, _) in accountContexts {
-                    cleanupGroupCallLogs(account: accountContext.account)
+                // MARK: Regram — avoid concurrent next/completion race from deliverOn(concurrentBackgroundQueue()) after take(1).
+                return Signal { subscriber in
+                    Queue.concurrentBackgroundQueue().async {
+                        for (_, accountContext, _) in accountContexts {
+                            cleanupGroupCallLogs(account: accountContext.account)
+                        }
+                        subscriber.putNext(Void())
+                        subscriber.putCompletion()
+                    }
+                    return EmptyDisposable
                 }
-                return chatMediaSendRemoveStaleConvertedMedia(engines: accountContexts.map { $0.1.engine })
+                |> mapToSignal { _ -> Signal<Int64, NoError> in
+                    return chatMediaSendRemoveStaleConvertedMedia(engines: accountContexts.map { $0.1.engine })
+                }
             }
         }).startStandalone(next: { removedSize in
             if removedSize != 0 {

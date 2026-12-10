@@ -11,6 +11,7 @@ import PeerAllowedReactionsScreen
 import StatisticsUI
 import PremiumUI
 import ProfileModel
+import RGJoinedChatFolderPicker // MARK: Regram
 
 /// A broadcast channel's own flows (slices 6a-6c): its direct messages from the Message button of a viewer without
 /// `manageDirect` (today's `PeerInfoScreenPerformButtonAction.swift:25-41`; the card opens them as a personal channel).
@@ -172,6 +173,10 @@ final class ProfileChannelHandler: ProfileActionHandler {
             switch result {
             case .joined:
                 environment.present(UndoOverlayController(presentationData: presentationData, content: .succeed(text: presentationData.strings.Chat_SimilarChannels_JoinedChannel(peer.compactDisplayTitle).string, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }))
+                // MARK: Regram — offer folder picker after joining a similar channel.
+                rgPresentFolderPickerAfterJoining(context: context, peerId: peer.id, present: { [weak self] controller in
+                    self?.environment.present(controller)
+                })
             case let .webView(webView):
                 if let controller = environment.controller {
                     context.sharedContext.openJoinChatWebView(context: context, parentController: controller, updatedPresentationData: environment.updatedPresentationData, webView: webView, chatTitle: peer.compactDisplayTitle)

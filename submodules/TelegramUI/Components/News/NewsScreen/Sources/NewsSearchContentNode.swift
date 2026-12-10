@@ -42,6 +42,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
     private let emptyResultsAnimation = ComponentView<Empty>()
     private let emptyResultsTitle = ComponentView<Empty>()
     private let emptyResultsText = ComponentView<Empty>()
+    private let rgAdWork: RGAdFilterWorkScope // MARK: Regram
     /// A drag of the results began.
     var willBeginDragging: (() -> Void)?
 
@@ -53,6 +54,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
         self.context = context
         self.presentationData = presentationData
         self.itemEnvironment = itemEnvironment
+        self.rgAdWork = RGAdFilterWorkScope(session: RGAdFilterSession.get(context), scope: .historyView(UUID())) // MARK: Regram
 
         super.init()
 
@@ -122,6 +124,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
         }
         self.isSearchingPromise.set(true)
         let engine = self.context.engine
+        let adScope = self.rgAdWork.scope // MARK: Regram — avoid retaining self in search signal.
         // The delay comes before the request, so a query replaced while typing is never sent.
         let signal: Signal<Results, NoError> = (Signal<[EngineFeedEntry]?, NoError>.complete()
         |> delay(newsSearchDelay, queue: .mainQueue())
@@ -134,7 +137,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
                 return .single(.posts(entries: [], messages: [:]))
             }
             // Kept live, so a post edited or deleted meanwhile updates its row.
-            return newsFeedMessages(engine: engine, ids: .single(entries.flatMap(\.messageIds)))
+            return newsFeedMessages(engine: engine, ids: .single(entries.flatMap(\.messageIds)), adScope: adScope)
             |> map { loaded -> Results in
                 return .posts(entries: entries, messages: loaded.messages)
             }
@@ -186,9 +189,10 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
                 if let environment = self.itemEnvironment(self.listView) {
                     // CoreList rejects a repeated identity with a precondition failure; never hand it one.
                     var usedIdentities = Set<AnyHashable>()
+                    let rgFilterPass = RGNewsFilterPass(context: environment.context, messages: messages, adWork: self.rgAdWork) // MARK: Regram
                     for entry in newsResolvedEntries(entries, availableMessageIds: Set(messages.keys)) {
                         // Highlighted: the query these results answer (the field may hold a newer one, still waiting).
-                        if let item = newsPostItem(entry: entry, messages: messages, environment: environment, searchQuery: resultsQuery), usedIdentities.insert(item.identity).inserted {
+                        if let item = newsPostItem(entry: entry, messages: messages, environment: environment, filterPass: rgFilterPass, searchQuery: resultsQuery), usedIdentities.insert(item.identity).inserted {
                             items.append(item)
                         }
                     }

@@ -32,6 +32,8 @@ public struct ProfileGroupMenuInput: Equatable {
     public var searchInMore: Bool = false
     /// A linked discussion group the row has no Discuss for (PBA:464-480).
     public var showsViewDiscussion: Bool = false
+    /// MARK: Regram — expose Recent Actions (for admins/owners) and Administrators (for supergroups) in More menu.
+    public var showAdminShortcuts: Bool = false
 
     public init(isLegacy: Bool, isOwner: Bool, isAdmin: Bool, isMember: Bool, hasCachedData: Bool, canEditStories: Bool, canViewStats: Bool, translationHidden: Bool, canSetAutoDelete: Bool, autoDeleteSeconds: Int32?, canClearForMe: Bool, canClearForEveryone: Bool, leaveInHeader: Bool, canDeleteHistory: Bool) {
         self.isLegacy = isLegacy
@@ -132,6 +134,8 @@ public func profileGroupMoreMenu(_ input: ProfileGroupMenuInput) -> [ProfileMenu
         }
         if !input.isAdmin && !input.isOwner {
             items.append(groupEntry(.report, .report))
+        } else if input.showAdminShortcuts { // MARK: Regram
+            items.append(groupEntry(.recentActions, .openGroupRecentActions))
         }
         if input.canSetAutoDelete {
             items.append(autoDelete)
@@ -161,6 +165,11 @@ public func profileGroupMoreMenu(_ input: ProfileGroupMenuInput) -> [ProfileMenu
     }
     if !input.isAdmin && !input.isOwner {
         items.append(groupEntry(.report, .report))
+    } else if input.showAdminShortcuts { // MARK: Regram
+        items.append(groupEntry(.recentActions, .openGroupRecentActions))
+    }
+    if input.showAdminShortcuts { // MARK: Regram
+        items.append(groupEntry(.administrators, .openGroupAdmins))
     }
     if input.canSetAutoDelete {
         items.append(autoDelete)

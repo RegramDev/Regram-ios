@@ -5,6 +5,7 @@ import SwiftSignalKit
 import ComponentFlow
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences // MARK: Regram
 import AccountContext
 import RGSimpleSettings // MARK: Regram
 import RGStrings // MARK: Regram
@@ -42,16 +43,50 @@ extension ChatListV2Screen {
                 return (count, items)
             }
         }
+        // MARK: Regram — refresh folder tabs live when Hide All Chats or folder-tab layout settings change.
+        let rgFolderSettingsSignal = Signal<UInt64, NoError> { subscriber in
+            let version = Atomic<UInt64>(value: 0)
+            subscriber.putNext(0)
+            let bump: (Notification) -> Void = { _ in
+                subscriber.putNext(version.modify { $0 &+ 1 })
+            }
+            let allChatsObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.allChatsHiddenDidChange, object: nil, queue: nil, using: bump)
+            let folderTabKeys: Set<String> = [
+                "compactFolderNames",
+                "allChatsTitleLengthOverride",
+                "features.chatListFolderTabDisplayMode",
+                "features.hideFolderUnreadCount"
+            ]
+            let featureObserver = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: nil) { notification in
+                if let key = notification.userInfo?[RGFeaturePreferences.changedKeyUserInfoKey] as? String, !folderTabKeys.contains(key) {
+                    return
+                }
+                bump(notification)
+            }
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(allChatsObserver)
+                NotificationCenter.default.removeObserver(featureObserver)
+            }
+        }
+        let rgFoldersAtBottomSignal = self.context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.experimentalUISettings])
+        |> map { sharedData -> Bool in
+            let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.experimentalUISettings]?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
+            return settings.foldersTabAtBottom
+        }
+        |> distinctUntilChanged
         return (combineLatest(queue: .mainQueue(),
             filterItems,
             self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId)),
             self.context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false)),
-            rgLocalPremiumStateSignal() // MARK: Regram
+            rgLocalPremiumStateSignal(), // MARK: Regram
+            rgFolderSettingsSignal, // MARK: Regram
+            rgFoldersAtBottomSignal // MARK: Regram
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] countAndFilterItems, accountPeer, limits, _ in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] countAndFilterItems, accountPeer, limits, _, _, foldersAtBottom in
             guard let self else {
                 return
             }
+            self.shared.rgFoldersTabAtBottom = foldersAtBottom // MARK: Regram
             let emissionToken = self.folderEmissionTokens.take()
             let isPremium = accountPeer?.isPremium
             self.isPremium = isPremium ?? false
@@ -81,12 +116,15 @@ extension ChatListV2Screen {
                         tabEntries.append(.all(unreadCount: 0))
                     }
                     items.append(.all)
+                    folderIcons[.all] = "💬" // MARK: Regram — default All Chats icon matching legacy ChatListController.
                 case let .filter(id, title, emoticon, _):
                     tabEntries.append(.filter(id: id, text: title, unread: ChatListFilterTabEntryUnreadCount(value: unreadCount, hasUnmuted: hasUnmutedUnread)))
                     items.append(.filter(id))
                     filters[id] = filter
                     if let emoticon, !emoticon.isEmpty {
                         folderIcons[.filter(id)] = emoticon
+                    } else {
+                        folderIcons[.filter(id)] = "📁" // MARK: Regram — default folder icon fallback matching legacy ChatListController.
                     }
                 }
             }
@@ -159,8 +197,8 @@ extension ChatListV2Screen {
     }
 
     /// The header's panels (`ChatListControllerNode.updateNavigationBar`, CLCN:1619-1783): the folder tabs when there is
-    /// more than one folder.
-    func headerPanels(isTablet: Bool) -> AnyComponent<Empty>? {
+    /// more than one folder. Returns bottom tabs separately when `foldersTabAtBottom` is enabled (MARK: Regram).
+    func headerPanels(isTablet: Bool) -> (header: AnyComponent<Empty>?, bottomTabs: AnyComponent<Empty>?) {
         let presentationData = self.presentationData
         // The notice, the player and live locations (CLCN:1519-1617), on every list.
         var panels: [HeaderPanelContainerComponent.Panel] = []
@@ -267,13 +305,13 @@ extension ChatListV2Screen {
 
         guard let folders = self.shared.folders, folders.tabEntries.count > 1 else {
             if panels.isEmpty {
-                return nil
+                return (nil, nil)
             }
-            return AnyComponent(HeaderPanelContainerComponent(
+            return (AnyComponent(HeaderPanelContainerComponent(
                 theme: presentationData.theme,
                 tabs: nil,
                 panels: panels
-            ))
+            )), nil)
         }
         let selectedTab: HorizontalTabsComponent.Tab.Id
         switch self.shared.selectedFolder {
@@ -378,11 +416,25 @@ extension ChatListV2Screen {
                 ))
             ), at: 0)
         }
-        return AnyComponent(HeaderPanelContainerComponent(
+        // MARK: Regram — route folder tabs to the bottom floating bar when foldersTabAtBottom is enabled.
+        if self.shared.rgFoldersTabAtBottom {
+            let headerComponent: AnyComponent<Empty>? = panels.isEmpty ? nil : AnyComponent(HeaderPanelContainerComponent(
+                theme: presentationData.theme,
+                tabs: nil,
+                panels: panels
+            ))
+            let bottomComponent = AnyComponent(HeaderPanelContainerComponent(
+                theme: presentationData.theme,
+                tabs: tabs,
+                panels: []
+            ))
+            return (headerComponent, bottomComponent)
+        }
+        return (AnyComponent(HeaderPanelContainerComponent(
             theme: presentationData.theme,
             tabs: tabs,
             panels: panels
-        ))
+        )), nil)
     }
 
     /// As `ChatListControllerImpl.selectTab`: the Chats tab comes forward; the selected folder scrolls to top, another
@@ -501,7 +553,7 @@ extension ChatListV2Screen {
             return false
         }
         var reorderedFilterIds: [Int32]?
-        if let reorderedItemIds = self.componentView?.headerHost?.tabsView?.reorderedItemIds {
+        if let reorderedItemIds = self.componentView?.activeTabsView?.reorderedItemIds { // MARK: Regram
             reorderedFilterIds = reorderedItemIds.compactMap { item -> Int32? in
                 guard let value = item.base as? Int32 else {
                     return nil

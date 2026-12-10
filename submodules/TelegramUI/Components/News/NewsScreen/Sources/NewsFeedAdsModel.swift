@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import NewsFeedSupport
+import RGSimpleSettings // MARK: Regram
 
 /// One feed's sponsored posts on this screen (layer 236, the design of 2026-11-30), shared by For you's and Added's
 /// bindings: the feed's ads context's latest answer, the ads the user has seen (`markShown`), which keep their posts
@@ -21,6 +22,8 @@ final class NewsFeedAdsModel {
     /// The ads the last pass placed, by row identity.
     private(set) var placedAds: [NewsAdIdentity: NewsFeedAd] = [:]
     private var stateDisposable: Disposable?
+    private var rgRequestsReleased = false // MARK: Regram
+    private var rgAdsSettingObserver: NSObjectProtocol? // MARK: Regram
     /// A new answer (or the first): the rows need a pass.
     var updated: (() -> Void)?
 
@@ -32,6 +35,15 @@ final class NewsFeedAdsModel {
             guard let self else {
                 return
             }
+            if RGSimpleSettings.shared.disableAllAds { // MARK: Regram
+                self.answer = []
+                self.known.removeAll()
+                self.shown.removeAll()
+                self.lastPlacements = []
+                self.placedAds = [:]
+                self.updated?()
+                return
+            }
             self.slots = NewsAdSlots(firstAfterPosts: state.firstAfterPosts, postsBetween: state.postsBetween)
             self.answer = state.messages.map { NewsFeedAd(message: $0, isDebugFixture: false) }
             for ad in self.answer {
@@ -41,18 +53,47 @@ final class NewsFeedAdsModel {
             }
             self.updated?()
         })
+        // MARK: Regram — clear already-shown sponsored posts immediately when disableAllAds toggles ON, and resume fetches if toggled OFF.
+        self.rgAdsSettingObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.contentFiltersDidChangeNotification, object: nil, queue: .main) { [weak self] notification in
+            guard let self else {
+                return
+            }
+            if notification.userInfo?["rgAdInferenceOnly"] as? Bool == true {
+                return
+            }
+            if RGSimpleSettings.shared.disableAllAds {
+                self.answer = []
+                self.known.removeAll()
+                self.shown.removeAll()
+                self.lastPlacements = []
+                self.placedAds = [:]
+                self.updated?()
+            } else if self.rgRequestsReleased {
+                self.context.releaseRequests()
+            }
+        }
     }
 
     deinit {
         self.stateDisposable?.dispose()
+        if let observer = self.rgAdsSettingObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     func releaseRequests() {
+        self.rgRequestsReleased = true
+        guard !RGSimpleSettings.shared.disableAllAds else { // MARK: Regram
+            return
+        }
         self.context.releaseRequests()
     }
 
     /// The feed refreshed (or reloaded): its ads are asked for again.
     func refresh() {
+        guard !RGSimpleSettings.shared.disableAllAds else { // MARK: Regram
+            return
+        }
         self.context.refresh()
     }
 
@@ -84,6 +125,15 @@ final class NewsFeedAdsModel {
     /// The ad after each post for one pass of a list's rows (`posts`: the post rows' identities, in order).
     /// `debugFixture`: with `TG_NEWS_DEBUG_ADS=1` and no ad from the server, the fixture's ad, after the second post.
     func ads(posts: [AnyHashable], debugFixture: () -> NewsFeedAd?) -> [AnyHashable: NewsFeedAd] {
+        // MARK: Regram — never place sponsored News posts (including debug fixtures or previously seen ads) when disableAllAds is ON.
+        if RGSimpleSettings.shared.disableAllAds {
+            self.shown.removeAll()
+            self.known.removeAll()
+            self.lastPlacements = []
+            self.lastPosts = posts
+            self.placedAds = [:]
+            return [:]
+        }
         var answer = self.answer.filter { ad in
             return ad.attribute.map { !self.removedAdIds.contains($0.opaqueId) } ?? false
         }

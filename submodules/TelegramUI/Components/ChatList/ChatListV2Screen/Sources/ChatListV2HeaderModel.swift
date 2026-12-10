@@ -44,6 +44,8 @@ final class ChatListV2HeaderModel {
     var rightButton: NavigationBarComponent.Button?
     private var rgSettingsEditing = false // MARK: Regram
     private var rgSettingsReordering = false
+    private static let rgSettingsGearImage: UIImage = UIImage(systemName: "gearshape", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)) ?? UIImage()
+    private static let rgSettingsGearTemplateImage: UIImage = rgSettingsGearImage.withRenderingMode(.alwaysTemplate)
     // MARK: Regram — expose Settings gear button (and account switcher long-press) when the bottom tab bar is hidden.
     var settingsButton: NavigationBarComponent.Button? {
         let isRoot: Bool
@@ -52,11 +54,10 @@ final class ChatListV2HeaderModel {
             return nil
         }
         let title = self.context.sharedContext.currentPresentationData.with { $0 }.strings.Settings_Title
-        let image = UIImage(systemName: "gearshape", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)) ?? UIImage()
         return NavigationBarComponent.Button(
             id: "rgSettings",
-            content: .image(image.withRenderingMode(.alwaysTemplate)),
-            overflow: NavigationBarComponent.OverflowInfo(title: title, iconName: nil, priority: nil, image: image),
+            content: .image(Self.rgSettingsGearTemplateImage),
+            overflow: NavigationBarComponent.OverflowInfo(title: title, iconName: nil, priority: nil, image: Self.rgSettingsGearImage),
             action: { [weak self] _ in
                 self?.screen?.rgSettingsPressed()
             },
@@ -80,7 +81,8 @@ final class ChatListV2HeaderModel {
         }
         // No story button on Mac Catalyst, as on the old screen (`ChatListLocationContext.rightButtons`).
         #if !targetEnvironment(macCatalyst)
-        if let storyButton = self.storyButton, !RGSimpleSettings.shared.hideStories, !RGSimpleSettings.shared.hideTopStories {
+        // MARK: Regram — only global hideStories hides the camera button (hideTopStories keeps it, matching legacy ChatListController).
+        if let storyButton = self.storyButton, !RGSimpleSettings.shared.hideStories {
             result.append(storyButton)
         }
         #endif
@@ -194,7 +196,7 @@ final class ChatListV2HeaderModel {
 
         let presentationDataSignal = context.sharedContext.presentationData
         // The current page's state (`ChatListContainerNode.currentItemState`), with its folder.
-        let stateAndFilterId = currentHost
+        let rawStateAndFilterId: Signal<(state: ChatListNodeState, filterId: Int32?), NoError> = currentHost
         |> mapToSignal { host -> Signal<(state: ChatListNodeState, filterId: Int32?), NoError> in
             let filterId = host.chatListFilter?.id
             return host.statePromise.get()
@@ -202,6 +204,14 @@ final class ChatListV2HeaderModel {
                 return (state, filterId)
             }
         }
+        // MARK: Regram — avoid re-rendering the entire ChatListV2 header/screen on unrelated ChatListNodeState updates.
+        let stateAndFilterId: Signal<(state: ChatListNodeState, filterId: Int32?), NoError> = rawStateAndFilterId
+        |> distinctUntilChanged(isEqual: { (lhs: (state: ChatListNodeState, filterId: Int32?), rhs: (state: ChatListNodeState, filterId: Int32?)) -> Bool in
+            return lhs.filterId == rhs.filterId
+                && lhs.state.editing == rhs.state.editing
+                && lhs.state.selectedPeerIds == rhs.state.selectedPeerIds
+                && lhs.state.selectedThreadIds == rhs.state.selectedThreadIds
+        })
 
         switch location {
         case .chatList:
@@ -341,16 +351,17 @@ final class ChatListV2HeaderModel {
         }
 
         // The selection toolbar (CLC:7349-7492): Read (All), Archive, Delete while chats are selected.
-        let peerIdsAndOptions: Signal<(ChatListSelectionOptions, Set<EnginePeer.Id>, Set<Int64>)?, NoError> = stateAndFilterId
-        |> map { state, filterId -> (Set<EnginePeer.Id>, Set<Int64>, Int32?)? in
-            if !state.editing {
+        let selectedPeerState: Signal<(Set<EnginePeer.Id>, Set<Int64>, Int32?)?, NoError> = stateAndFilterId
+        |> map { (item: (state: ChatListNodeState, filterId: Int32?)) -> (Set<EnginePeer.Id>, Set<Int64>, Int32?)? in
+            if !item.state.editing {
                 return nil
             }
-            return (state.selectedPeerIds, state.selectedThreadIds, filterId)
+            return (item.state.selectedPeerIds, item.state.selectedThreadIds, item.filterId)
         }
-        |> distinctUntilChanged(isEqual: { lhs, rhs in
+        |> distinctUntilChanged(isEqual: { (lhs: (Set<EnginePeer.Id>, Set<Int64>, Int32?)?, rhs: (Set<EnginePeer.Id>, Set<Int64>, Int32?)?) -> Bool in
             return lhs?.0 == rhs?.0 && lhs?.1 == rhs?.1 && lhs?.2 == rhs?.2
         })
+        let peerIdsAndOptions: Signal<(ChatListSelectionOptions, Set<EnginePeer.Id>, Set<Int64>)?, NoError> = selectedPeerState
         |> mapToSignal { selected -> Signal<(ChatListSelectionOptions, Set<EnginePeer.Id>, Set<Int64>)?, NoError> in
             guard let (selectedPeerIds, selectedThreadIds, filterId) = selected else {
                 return .single(nil)

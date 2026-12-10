@@ -200,7 +200,7 @@ private final class PendingSwitchToChatLocation {
 
 /// Add the selected style only to text sent from the composer. The attributed input state is
 /// left untouched, so drafts and manually applied formatting keep their original appearance.
-private func rgApplyDefaultOutgoingFormatting(_ text: NSAttributedString, format: RGSimpleSettings.DefaultOutgoingFormat) -> NSAttributedString {
+func rgApplyDefaultOutgoingFormatting(_ text: NSAttributedString, format: RGSimpleSettings.DefaultOutgoingFormat) -> NSAttributedString {
     let key: NSAttributedString.Key
     switch format {
     case .none:
@@ -229,6 +229,279 @@ private func rgApplyDefaultOutgoingFormatting(_ text: NSAttributedString, format
         }
     }
     return result
+}
+
+// MARK: Regram — apply Pangu spacing and default outgoing formatting to rich ChatInputContent before sending/editing.
+private func rgProtectedPanguRanges(in text: String) -> [Range<Int>] {
+    return generateTextEntities(text, enabledTypes: .all).compactMap { entity -> Range<Int>? in
+        switch entity.type {
+        case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+            return entity.range
+        case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+            return nil
+        }
+    }
+}
+
+private func rgTransformChatInputRuns(_ runs: [ChatInputRun], applyPangu: Bool, defaultFormat: RGSimpleSettings.DefaultOutgoingFormat) -> [ChatInputRun] {
+    guard !runs.isEmpty, applyPangu || defaultFormat != .none else {
+        return runs
+    }
+    var updated = runs
+    if applyPangu {
+        var joined = ""
+        var runRanges: [Range<Int>] = []
+        runRanges.reserveCapacity(updated.count)
+        var protectedRanges: [Range<Int>] = []
+        var cursor = 0
+        for run in updated {
+            let len = run.text.utf16.count
+            let range = cursor ..< (cursor + len)
+            runRanges.append(range)
+            joined.append(run.text)
+            if run.attributes.monospace || run.attributes.formula != nil || run.attributes.entity != nil {
+                protectedRanges.append(range)
+            }
+            cursor += len
+        }
+        if !joined.isEmpty {
+            protectedRanges.append(contentsOf: rgProtectedPanguRanges(in: joined))
+            let transform = RGFeaturePangu.transform(joined, protectedUtf16Ranges: protectedRanges)
+            if !transform.insertedUtf16Offsets.isEmpty {
+                var insertionsByRun: [Int: [Int]] = [:]
+                for offset in transform.insertedUtf16Offsets {
+                    // Place the space at the end of the preceding non-protected run, or at the start of the following run.
+                    if let runIndex = runRanges.firstIndex(where: { offset > $0.lowerBound && offset <= $0.upperBound }) {
+                        insertionsByRun[runIndex, default: []].append(offset - runRanges[runIndex].lowerBound)
+                    }
+                }
+                for (runIndex, localOffsets) in insertionsByRun {
+                    let nsText = NSMutableString(string: updated[runIndex].text)
+                    for localOffset in localOffsets.sorted(by: >) {
+                        if localOffset >= 0 && localOffset <= nsText.length {
+                            nsText.insert(" ", at: localOffset)
+                        }
+                    }
+                    updated[runIndex].text = nsText as String
+                }
+            }
+        }
+    }
+    if defaultFormat != .none {
+        for index in updated.indices {
+            let attrs = updated[index].attributes
+            if attrs.monospace || attrs.formula != nil {
+                continue
+            }
+            if let entity = attrs.entity {
+                switch entity {
+                case .customEmoji, .button:
+                    continue
+                case .mention, .url, .date:
+                    break
+                }
+            }
+            switch defaultFormat {
+            case .none:
+                break
+            case .bold:
+                updated[index].attributes.bold = true
+            case .italic:
+                updated[index].attributes.italic = true
+            case .underline:
+                updated[index].attributes.underline = true
+            case .strikethrough:
+                updated[index].attributes.strikethrough = true
+            case .spoiler:
+                updated[index].attributes.spoiler = true
+            }
+        }
+    }
+    return updated
+}
+
+func rgTransformChatInputContent(_ content: ChatInputContent, applyPangu: Bool, defaultFormat: RGSimpleSettings.DefaultOutgoingFormat) -> ChatInputContent {
+    guard applyPangu || defaultFormat != .none else {
+        return content
+    }
+    var result = content
+    result.blocks = content.blocks.map { block in
+        switch block {
+        case var .paragraph(paragraph):
+            paragraph.runs = rgTransformChatInputRuns(paragraph.runs, applyPangu: applyPangu, defaultFormat: defaultFormat)
+            return .paragraph(paragraph)
+        case .code:
+            return block
+        case var .pullQuote(pullQuote):
+            pullQuote.runs = rgTransformChatInputRuns(pullQuote.runs, applyPangu: applyPangu, defaultFormat: defaultFormat)
+            pullQuote.author = rgTransformChatInputRuns(pullQuote.author, applyPangu: applyPangu, defaultFormat: .none)
+            return .pullQuote(pullQuote)
+        case var .blockQuote(blockQuote):
+            blockQuote.content = rgTransformChatInputContent(blockQuote.content, applyPangu: applyPangu, defaultFormat: .none)
+            blockQuote.author = rgTransformChatInputRuns(blockQuote.author, applyPangu: applyPangu, defaultFormat: .none)
+            return .blockQuote(blockQuote)
+        case var .media(media):
+            media.caption = rgTransformChatInputRuns(media.caption, applyPangu: applyPangu, defaultFormat: defaultFormat)
+            return .media(media)
+        case var .table(table):
+            table.rows = table.rows.map { row in
+                var updatedRow = row
+                updatedRow.cells = row.cells.map { cell in
+                    var updatedCell = cell
+                    updatedCell.runs = rgTransformChatInputRuns(cell.runs, applyPangu: applyPangu, defaultFormat: defaultFormat)
+                    return updatedCell
+                }
+                return updatedRow
+            }
+            return .table(table)
+        case var .details(details):
+            details.title = rgTransformChatInputRuns(details.title, applyPangu: applyPangu, defaultFormat: .none)
+            details.content = rgTransformChatInputContent(details.content, applyPangu: applyPangu, defaultFormat: defaultFormat)
+            return .details(details)
+        case .buttonRow:
+            return block
+        }
+    }
+    return result
+}
+
+private func rgWrapRichText(_ text: RichText, format: RGSimpleSettings.DefaultOutgoingFormat) -> RichText {
+    switch format {
+    case .none:
+        return text
+    case .bold:
+        return .bold(text)
+    case .italic:
+        return .italic(text)
+    case .underline:
+        return .underline(text)
+    case .strikethrough:
+        return .strikethrough(text)
+    case .spoiler:
+        return .textSpoiler(text: text)
+    }
+}
+
+private func rgTransformRichText(_ text: RichText, applyPangu: Bool, defaultFormat: RGSimpleSettings.DefaultOutgoingFormat) -> RichText {
+    switch text {
+    case .empty, .fixed, .formula, .image, .textCustomEmoji, .textButton, .email, .phone, .anchor, .textAutoEmail, .textAutoPhone, .textAutoUrl, .textBankCard, .textTonAddress, .textBotCommand, .textCashtag, .textHashtag, .textMention:
+        return text
+    case let .plain(string):
+        var updatedString = string
+        if applyPangu, !updatedString.isEmpty {
+            updatedString = RGFeaturePangu.transform(updatedString, protectedUtf16Ranges: rgProtectedPanguRanges(in: updatedString)).text
+        }
+        let leaf: RichText = .plain(updatedString)
+        return updatedString.isEmpty ? leaf : rgWrapRichText(leaf, format: defaultFormat)
+    case let .bold(inner):
+        return .bold(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat == .bold ? .none : defaultFormat))
+    case let .italic(inner):
+        return .italic(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat == .italic ? .none : defaultFormat))
+    case let .underline(inner):
+        return .underline(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat == .underline ? .none : defaultFormat))
+    case let .strikethrough(inner):
+        return .strikethrough(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat == .strikethrough ? .none : defaultFormat))
+    case let .subscript(inner):
+        return .subscript(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat))
+    case let .superscript(inner):
+        return .superscript(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat))
+    case let .marked(inner):
+        return .marked(rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat))
+    case let .textSpoiler(inner):
+        return .textSpoiler(text: rgTransformRichText(inner, applyPangu: applyPangu, defaultFormat: defaultFormat == .spoiler ? .none : defaultFormat))
+    case let .url(inner, url, webpageId):
+        return .url(text: rgTransformRichText(inner, applyPangu: false, defaultFormat: defaultFormat), url: url, webpageId: webpageId)
+    case let .textMentionName(inner, peerId):
+        return .textMentionName(text: rgTransformRichText(inner, applyPangu: false, defaultFormat: defaultFormat), peerId: peerId)
+    case let .textDate(inner, date, format):
+        return .textDate(text: rgTransformRichText(inner, applyPangu: false, defaultFormat: defaultFormat), date: date, format: format)
+    case let .concat(parts):
+        return .concat(parts.map { rgTransformRichText($0, applyPangu: applyPangu, defaultFormat: defaultFormat) })
+    }
+}
+
+private func rgTransformInstantPageBlocks(_ blocks: [InstantPageBlock], applyPangu: Bool, defaultFormat: RGSimpleSettings.DefaultOutgoingFormat) -> [InstantPageBlock] {
+    return blocks.map { block in
+        switch block {
+        case let .title(t):
+            return .title(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .subtitle(t):
+            return .subtitle(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .header(t):
+            return .header(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .subheader(t):
+            return .subheader(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .heading(text, level):
+            return .heading(text: rgTransformRichText(text, applyPangu: applyPangu, defaultFormat: defaultFormat), level: level)
+        case let .paragraph(t):
+            return .paragraph(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .footer(t):
+            return .footer(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .kicker(t):
+            return .kicker(rgTransformRichText(t, applyPangu: applyPangu, defaultFormat: defaultFormat))
+        case let .pullQuote(text, caption):
+            return .pullQuote(text: rgTransformRichText(text, applyPangu: applyPangu, defaultFormat: defaultFormat), caption: rgTransformRichText(caption, applyPangu: applyPangu, defaultFormat: .none))
+        case let .blockQuote(innerBlocks, caption, collapsed):
+            return .blockQuote(blocks: rgTransformInstantPageBlocks(innerBlocks, applyPangu: applyPangu, defaultFormat: .none), caption: rgTransformRichText(caption, applyPangu: applyPangu, defaultFormat: .none), collapsed: collapsed)
+        case let .list(items, ordered):
+            let mappedItems: [InstantPageListItem] = items.map { item in
+                switch item {
+                case .unknown:
+                    return .unknown
+                case let .text(text, num, checked):
+                    return .text(rgTransformRichText(text, applyPangu: applyPangu, defaultFormat: defaultFormat), num, checked)
+                case let .blocks(innerBlocks, num, checked):
+                    return .blocks(rgTransformInstantPageBlocks(innerBlocks, applyPangu: applyPangu, defaultFormat: defaultFormat), num, checked)
+                }
+            }
+            return .list(items: mappedItems, ordered: ordered)
+        case let .details(title, innerBlocks, expanded):
+            return .details(title: rgTransformRichText(title, applyPangu: applyPangu, defaultFormat: .none), blocks: rgTransformInstantPageBlocks(innerBlocks, applyPangu: applyPangu, defaultFormat: defaultFormat), expanded: expanded)
+        case let .table(title, rows, bordered, striped, compact):
+            let mappedRows = rows.map { row in
+                InstantPageTableRow(cells: row.cells.map { cell in
+                    InstantPageTableCell(
+                        text: cell.text.map { rgTransformRichText($0, applyPangu: applyPangu, defaultFormat: defaultFormat) },
+                        header: cell.header,
+                        alignment: cell.alignment,
+                        verticalAlignment: cell.verticalAlignment,
+                        colspan: cell.colspan,
+                        rowspan: cell.rowspan
+                    )
+                })
+            }
+            return .table(title: rgTransformRichText(title, applyPangu: applyPangu, defaultFormat: .none), rows: mappedRows, bordered: bordered, striped: striped, compact: compact)
+        case let .image(id, caption, url, webpageId, spoiler):
+            return .image(id: id, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit), url: url, webpageId: webpageId, spoiler: spoiler)
+        case let .video(id, caption, autoplay, loop, spoiler):
+            return .video(id: id, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit), autoplay: autoplay, loop: loop, spoiler: spoiler)
+        case let .audio(id, caption):
+            return .audio(id: id, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit))
+        case let .document(id, caption):
+            return .document(id: id, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit))
+        case let .collage(items, caption):
+            return .collage(items: items, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit))
+        case let .slideshow(items, caption):
+            return .slideshow(items: items, caption: InstantPageCaption(text: rgTransformRichText(caption.text, applyPangu: applyPangu, defaultFormat: defaultFormat), credit: caption.credit))
+        default:
+            return block
+        }
+    }
+}
+
+func rgTransformInstantPage(_ page: InstantPage, applyPangu: Bool, defaultFormat: RGSimpleSettings.DefaultOutgoingFormat) -> InstantPage {
+    guard applyPangu || defaultFormat != .none else {
+        return page
+    }
+    return InstantPage(
+        blocks: rgTransformInstantPageBlocks(page.blocks, applyPangu: applyPangu, defaultFormat: defaultFormat),
+        media: page.media,
+        isComplete: page.isComplete,
+        rtl: page.rtl,
+        url: page.url,
+        views: page.views,
+        noAnimatePaths: page.noAnimatePaths
+    )
 }
 
 class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
@@ -5831,7 +6104,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 }
                 
                 if sendAsRichMessage {
-                    var attributes: [MessageAttribute] = [RichTextMessageAttribute(instantPage: instantPage(from: composeContent), fullInstantPage: nil)]
+                    // MARK: Regram — honor panguSpacing and defaultOutgoingFormat on rich messages.
+                    let defaultFormatting: RGSimpleSettings.DefaultOutgoingFormat = sendWithoutFormatting ? .none : RGSimpleSettings.shared.defaultOutgoingFormat(accountId: self.context.account.peerId.toInt64(), peerId: self.chatLocation.peerId?.toInt64() ?? 0)
+                    let transformedContent = rgTransformChatInputContent(composeContent, applyPangu: applyPanguSpacing, defaultFormat: defaultFormatting)
+                    var attributes: [MessageAttribute] = [RichTextMessageAttribute(instantPage: instantPage(from: transformedContent), fullInstantPage: nil)]
 
                     // url-preview attribute parity (duplicated, not shared, to keep the text loop byte-identical)
                     if RGSimpleSettings.shared.disableLinkPreview {

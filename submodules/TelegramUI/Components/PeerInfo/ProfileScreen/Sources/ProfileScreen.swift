@@ -104,9 +104,12 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     private var widgetAvailabilityObserver: NSObjectProtocol?
     // MARK: Regram — live Profile v2 refresh on remark/filter/anti-revoke updates.
     private var rgRevision: Int = 0
+    var rgNearestChatParticipant: (String?, Int32?) = (nil, nil)
+    private var rgNearestChatParticipantDisposable: Disposable?
     private var rgGroupRemarkObserver: NSObjectProtocol?
     private var rgContentFiltersObserver: NSObjectProtocol?
     private var rgRevokedMarkerObserver: NSObjectProtocol?
+    private var rgFeaturePreferencesObserver: NSObjectProtocol?
     private var lastLayout: ContainerViewLayout?
     /// The initial data's, until the data subscription's first value: the replay of the data init applied.
     private var initialDataReplay: PeerInfoScreenData?
@@ -807,9 +810,11 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             NotificationCenter.default.removeObserver(observer)
         }
         // MARK: Regram
+        self.rgNearestChatParticipantDisposable?.dispose()
         if let observer = self.rgGroupRemarkObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgContentFiltersObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgRevokedMarkerObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgFeaturePreferencesObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
     /// `animated`: the bar's 0.2 s switch over the expanded photo (slice 2b).
@@ -1009,6 +1014,25 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         }
         self.rgRevokedMarkerObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.revokedMarkerDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.rgRefreshRezaSections()
+        }
+        self.rgFeaturePreferencesObserver = NotificationCenter.default.addObserver(forName: RGFeaturePreferences.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgRefreshRezaSections()
+        }
+        if self.peerId.namespace == Namespaces.Peer.CloudUser, let navigationController = self.navigationController as? NavigationController {
+            for controller in navigationController.viewControllers.reversed() {
+                if let chatController = controller as? ChatController, let chatPeerId = chatController.chatLocation.peerId, [Namespaces.Peer.CloudGroup, Namespaces.Peer.CloudChannel].contains(chatPeerId.namespace) {
+                    let chatTitle = chatController.overlayTitle
+                    self.rgNearestChatParticipantDisposable = (self.context.engine.peers.fetchChannelParticipant(peerId: chatPeerId, participantId: self.peerId)
+                    |> deliverOnMainQueue).startStrict(next: { [weak self] participant in
+                        guard let self, let participant, case let .member(_, invitedAt, _, _, _, _) = participant else { return }
+                        if self.rgNearestChatParticipant.0 != chatTitle || self.rgNearestChatParticipant.1 != invitedAt {
+                            self.rgNearestChatParticipant = (chatTitle, invitedAt)
+                            self.rgRefreshRezaSections()
+                        }
+                    })
+                    break
+                }
+            }
         }
         self.updateWidgetPage()
     }

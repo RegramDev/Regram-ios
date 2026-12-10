@@ -11,6 +11,7 @@ import TextFormat
 import ImageCompression
 import LocalMediaResources
 import MediaEditor
+import RGSimpleSettings // MARK: Regram
 
 public struct ChatMediaEditorResult {
     public enum Media {
@@ -33,7 +34,10 @@ public struct ChatMediaEditorResult {
     }
 }
 
-public let chatMediaEditorSendsForceHd = false
+// MARK: Regram — honor "Send Large Photos" (2560px HD) in ChatMediaEditorScreen & ChatMediaSend.
+public var chatMediaEditorSendsForceHd: Bool {
+    return RGSimpleSettings.shared.sendLargePhotos
+}
 
 public func chatMediaEditorImageMaxSide(forceHd: Bool) -> CGFloat {
     return forceHd ? 2560.0 : 1280.0

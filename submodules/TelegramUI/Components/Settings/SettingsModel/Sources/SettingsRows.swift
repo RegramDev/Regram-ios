@@ -103,6 +103,7 @@ public enum SettingsRow: Equatable {
     case profileColor
     case photo(hasPhoto: Bool)
     case setUsername
+    case profileId(String) // MARK: Regram
     /// The suggestion's card: its text and its actions.
     case suggestion(SettingsSuggestion)
     case account(SettingsAccount)
@@ -175,6 +176,8 @@ public struct SettingsFacts: Equatable {
     public var showContactsRow: Bool? = nil
     public var showRecentCallsRow: Bool = true
     public var hideSendGift: Bool = false
+    public var profileIdText: String? = nil
+    public var alwaysShowAddAccount: Bool = false
 
     public init() {
     }
@@ -198,12 +201,15 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     if !f.hasUsername {
         edit.append(.setUsername)
     }
+    if let profileIdText = f.profileIdText { // MARK: Regram
+        edit.append(.profileId(profileIdText))
+    }
     rows[.edit] = edit
 
     if let suggestion = f.suggestion {
         rows[.phone] = [.suggestion(suggestion)]
     }
-    if !f.otherAccounts.isEmpty {
+    if !f.otherAccounts.isEmpty || f.alwaysShowAddAccount { // MARK: Regram
         rows[.accounts] = f.otherAccounts.map(SettingsRow.account) + [.addAccount]
     }
     rows[.myProfile] = [.myProfile]

@@ -31,13 +31,19 @@ extension PeerNameColor: Codable {
  public init(from decoder: Decoder) throws { self.init(rawValue: try decoder.singleValueContainer().decode(Int32.self)) }
  public func encode(to encoder: Encoder) throws { var values=encoder.singleValueContainer(); try values.encode(self.rawValue) }
 }
-struct FilterData: Codable, Equatable { var color: PeerNameColor? }
+struct FilterData: Codable, Equatable { var color: PeerNameColor?; var includePeers: [PeerId] = [] }
 enum ChatListFilter: Codable, Equatable {
  case allChats
  case filter(id: Int32, title: String, emoticon: String?, data: FilterData)
  var id: Int32 { if case let .filter(id,_,_,_) = self { return id }; return 0 }
  var data: FilterData? { if case let .filter(_,_,_,data) = self { return data }; return nil }
  func withLocalOnlyPeers(from filter: ChatListFilter?) -> ChatListFilter { self }
+ func rgWithoutColor() -> ChatListFilter {
+  guard case let .filter(id, title, emoticon, data) = self else { return self }
+  var updated = data
+  updated.color = nil
+  return .filter(id: id, title: title, emoticon: emoticon, data: updated)
+ }
 }
 struct StringCodingKey: CodingKey, ExpressibleByStringLiteral {
  let stringValue: String; var intValue: Int? { Int(stringValue) }
@@ -45,7 +51,7 @@ struct StringCodingKey: CodingKey, ExpressibleByStringLiteral {
  init?(stringValue: String) { self.stringValue=stringValue }
  init?(intValue: Int) { stringValue=String(intValue) }
 }
-func folder(_ id: Int32, _ color: PeerNameColor?, title: String="folder") -> ChatListFilter { .filter(id:id,title:title,emoticon:nil,data:FilterData(color:color)) }
+func folder(_ id: Int32, _ color: PeerNameColor?, title: String="folder", peers: [PeerId]=[]) -> ChatListFilter { .filter(id:id,title:title,emoticon:nil,data:FilterData(color:color, includePeers: peers)) }
 '''
 tests = r'''
 @main struct Tests {
@@ -98,6 +104,32 @@ tests = r'''
   var other=ChatListFiltersState.default
   applyRemote(&other,[folder(2,.blue)],false)
   check(other.filters[0].data?.color == .blue && other.localDisplayTags==nil,"same folder id is isolated by account state")
+  // Issue #46: local tag color overlay must not make an unchanged folder look locally modified vs remoteFilters.
+  var synced = ChatListFiltersState.default
+  synced.displayTags = true; synced.localDisplayTags = true
+  edit(&synced, [.allChats, folder(2, .red, peers: [10, 20])])
+  applyRemote(&synced, [.allChats, folder(2, nil, peers: [10, 20])], false)
+  check(synced.remoteFilters?[1].data?.color == nil, "remote base stores server color")
+  check(synced.filters[1].data?.color == .red, "local filter overlays chosen color")
+  check(synced.matchesIgnoringLocalTagColor(synced.filters[1], synced.remoteFilters![1]), "unchanged colored folder matches server base during 13.5 sync and live push")
+  // Real local peer addition must still register as a real structural diff vs base.
+  edit(&synced, [.allChats, folder(2, .red, peers: [10, 20, 30])])
+  check(!synced.matchesIgnoringLocalTagColor(synced.filters[1], synced.remoteFilters![1]), "structural chat addition is still detected despite local color")
+  // Pre-fix broken 13.5 state (missing regramFilterSyncVersion) decodes with version 0 for safe one-time pull recovery.
+  let brokenObject: [String: Any] = [
+   "filters": try JSONSerialization.jsonObject(with: encoder.encode([folder(2, .red, peers: [10, 20])])),
+   "remoteFilters": try JSONSerialization.jsonObject(with: encoder.encode([folder(2, nil, peers: [10, 20, 30, 40])])),
+   "displayTags": true,
+   "remoteDisplayTags": false,
+   "regramDisplayTags": true,
+   "regramTagColors": try JSONSerialization.jsonObject(with: encoder.encode([Int32(2): PeerNameColor.red.rawValue])),
+  ]
+  var broken = try decoder.decode(ChatListFiltersState.self, from: JSONSerialization.data(withJSONObject: brokenObject))
+  check(broken.rgFilterSyncVersion == 0, "pre-fix persisted state decodes as sync version 0")
+  applyRemote(&broken, [folder(2, nil, peers: [10, 20, 30, 40])], false)
+  check(broken.rgFilterSyncVersion == 1, "recovery pull advances sync version to 1")
+  check(broken.filters[0].data?.includePeers == [10, 20, 30, 40], "recovery pull restores all server folder chats")
+  check(broken.filters[0].data?.color == .red, "recovery pull preserves local folder tag color")
   print("Folder tags: \(count) persistence and sync checks passed")
  }
 }

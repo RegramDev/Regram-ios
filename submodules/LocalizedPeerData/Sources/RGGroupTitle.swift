@@ -24,4 +24,11 @@ public extension EnginePeer {
         }
         return displayTitle(strings: strings, displayOrder: displayOrder)
     }
+
+    func rgGroupCompactDisplayTitle(accountId: Int64) -> String {
+        if rgCanSetGroupRemark, let name = RGGroupRemarks.shared.name(accountId: accountId, peerId: id.toInt64()) {
+            return name
+        }
+        return compactDisplayTitle
+    }
 }

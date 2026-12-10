@@ -20,6 +20,8 @@ public struct ProfileChannelSnapshot: Equatable {
     public var showsBalance: Bool
     /// The owner or any admin: Channel Settings (PIT:857-866).
     public var showsSettings: Bool
+    /// MARK: Regram — direct Recent Actions row on channel profile for admins/owner.
+    public var showsRecentActions: Bool = false
     /// `manageDirect` on a channel with direct messages and their data loaded (PIT:869-882).
     public var showsDirectMessagesCard: Bool
     /// The More menu's facts (slice 6b).
@@ -74,6 +76,9 @@ func profileChannelContent(_ s: ProfileSnapshot, channel: ProfileChannelSnapshot
             if channel.requestCount > 0 {
                 memberRows.append(.memberRequests(count: channel.requestCount))
             }
+        }
+        if channel.showsRecentActions { // MARK: Regram
+            memberRows.append(.channelRecentActions)
         }
         if channel.showsBalance {
             memberRows.append(.peerBalance)

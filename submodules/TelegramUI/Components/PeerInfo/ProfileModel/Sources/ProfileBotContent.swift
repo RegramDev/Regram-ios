@@ -206,6 +206,8 @@ public func profileSectionRowInteraction(_ row: ProfileSectionRow) -> ProfileRow
         return ProfileRowInteraction(tap: .perform(.openGroupMembersList), menu: [])
     case .memberRequests:
         return ProfileRowInteraction(tap: .perform(.openGroupMemberRequests), menu: [])
+    case .channelRecentActions: // MARK: Regram
+        return ProfileRowInteraction(tap: .perform(.openGroupRecentActions), menu: [])
     case .channelSettings:
         // Today's Channel Settings enters edit mode (`PeerInfoProfileItems.swift:864`).
         return ProfileRowInteraction(tap: .perform(.editProfile), menu: [])

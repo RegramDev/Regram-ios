@@ -255,6 +255,7 @@ extension ProfileSnapshot {
                 leaveInHeader: buttonKeys.contains(.leave),
                 canDeleteHistory: canDeleteHistory
             )
+            menu?.showAdminShortcuts = true // MARK: Regram
         default:
             break
         }

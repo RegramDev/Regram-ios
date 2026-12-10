@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Display // MARK: Regram
 import TelegramCore
 import RichTextEditorCore
 import TextFormat
@@ -120,7 +121,7 @@ enum ComposerDocumentBridge {
     static func attributedString(from document: Document, baseFontSize: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let marker = true as NSNumber
-        let baseFont = UIFont.systemFont(ofSize: baseFontSize)
+        let baseFont = Font.with(size: baseFontSize, design: .regular, weight: .regular, traits: [], area: .messages) // MARK: Regram
         var isFirstParagraph = true
         for block in document.blocks {
             if case let .code(code) = block {

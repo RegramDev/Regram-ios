@@ -32,18 +32,24 @@ public func chatMediaSendRemoveStaleConvertedMedia(engines: [TelegramEngine]) ->
         |> map { $0.flatMap { $0 } }
         |> take(1)
     }
+    // MARK: Regram — run cleanup in one background async block so putNext always precedes putCompletion (avoiding deliverOn(concurrentBackgroundQueue) race).
     return resources
-    |> deliverOn(Queue.concurrentBackgroundQueue())
-    |> map { resources -> Int64 in
-        var keptPaths: [String] = []
-        for resource in resources {
-            if let resource = resource._asResource() as? LocalFileVideoMediaResource {
-                keptPaths.append(contentsOf: resource.paths)
-            } else if let resource = resource._asResource() as? LocalFileReferenceMediaResource {
-                keptPaths.append(resource.localFilePath)
+    |> mapToSignal { resources -> Signal<Int64, NoError> in
+        return Signal { subscriber in
+            Queue.concurrentBackgroundQueue().async {
+                var keptPaths: [String] = []
+                for resource in resources {
+                    if let resource = resource._asResource() as? LocalFileVideoMediaResource {
+                        keptPaths.append(contentsOf: resource.paths)
+                    } else if let resource = resource._asResource() as? LocalFileReferenceMediaResource {
+                        keptPaths.append(resource.localFilePath)
+                    }
+                }
+                subscriber.putNext(chatMediaSendRemoveStaleConvertedMedia(keepingPaths: keptPaths))
+                subscriber.putCompletion()
             }
+            return EmptyDisposable
         }
-        return chatMediaSendRemoveStaleConvertedMedia(keepingPaths: keptPaths)
     }
 }
 

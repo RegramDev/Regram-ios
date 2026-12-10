@@ -13,6 +13,7 @@ import AccountContext
 import MultilineTextComponent
 import AvatarNode
 import Markdown
+import LocalizedPeerData // MARK: Regram
 import LottieComponent
 import PlainButtonComponent
 
@@ -228,7 +229,7 @@ private final class QuickShareToastScreenComponent: Component {
                 overrideImage = .savedMessagesIcon
                 animationName = "anim_savedmessages"
             } else {
-                tooltipText = environment.strings.Conversation_ForwardTooltip_Chat_One(component.peer.compactDisplayTitle).string
+                tooltipText = environment.strings.Conversation_ForwardTooltip_Chat_One(component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64())).string // MARK: Regram
             }
             
             let actionButtonSize = self.actionButton.update(

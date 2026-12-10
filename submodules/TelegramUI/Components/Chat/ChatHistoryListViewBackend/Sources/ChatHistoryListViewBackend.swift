@@ -249,6 +249,8 @@ public protocol ChatHistoryListViewBackend: ASDisplayNode {
 
     func forEachItemNode(_ f: (ASDisplayNode) -> Void)
     func forEachVisibleItemNode(_ f: (ASDisplayNode) -> Void)
+    // MARK: Regram — avoids O(K^2) per-row frame lookups on CoreList scroll frames.
+    func forEachVisibleItemNodeWithFrame(_ f: (ASDisplayNode, CGRect) -> Void)
     func enumerateItemNodes(_ f: (ASDisplayNode) -> Bool)
     func forEachItemHeaderNode(_ f: (ListViewItemHeaderNode) -> Void)
 
@@ -468,5 +470,11 @@ extension ListViewImpl: ChatHistoryListViewBackend {
             updateOpaqueState: updateOpaqueState,
             completion: wrappedCompletion
         )
+    }
+
+    public func forEachVisibleItemNodeWithFrame(_ f: (ASDisplayNode, CGRect) -> Void) { // MARK: Regram
+        self.forEachVisibleItemNode { node in
+            f(node, node.frame)
+        }
     }
 }

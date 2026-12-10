@@ -13,6 +13,7 @@ import ChatControllerInteraction
 import DirectMediaImageCache
 import SparseItemGrid
 import TelegramNotices
+import RGSimpleSettings // MARK: Regram
 import TelegramStringFormatting
 import PeerInfoPaneNode
 import MediaGrid
@@ -236,7 +237,7 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
             return nil
         }
         let rawMessage = message._asMessage()
-        var hasSpoiler = rawMessage.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) && !self.revealedSpoilerMessageIds.contains(message.id)
+        var hasSpoiler = rawMessage.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) && !self.revealedSpoilerMessageIds.contains(message.id) && !RGSimpleSettings.shared.automaticallyRevealSpoilers // MARK: Regram
         if rawMessage.isSensitiveContent(platform: "ios", contentSettings: self.context.currentContentSettings.with { $0 }) {
             hasSpoiler = true
         }

@@ -14,6 +14,8 @@ import RGSimpleSettings
 import RGStrings
 import RGSettingsUI
 import RGRegDateScheme
+import RGProfileBadge
+import TooltipUI
 
 struct RGProfileRezaSectionsResult {
     var sections: [ProfileSectionStackView.Section]
@@ -178,6 +180,15 @@ func rgBuildProfileRezaSections(
         let createdLabel = rawTemplate.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":：")))
         infoRows.append(infoRow(id: "rg.created", label: createdLabel.isEmpty ? "Created" : createdLabel, value: creationDateString, onTap: { _ in
             copyToPasteboard(creationDateString)
+        }))
+    }
+
+    // MARK: Regram — show group join date when opening a member profile from a group/supergroup chat.
+    if let nearest = controller?.rgNearestChatParticipant, let invitedAt = nearest.1 {
+        let joinedDateString = stringForDate(timestamp: invitedAt, strings: strings)
+        let joinedLabel = i18n("Chat.JoinedDateTitle", lang, nearest.0 ?? "chat")
+        infoRows.append(infoRow(id: "rg.joinedDate", label: joinedLabel, value: joinedDateString, onTap: { _ in
+            copyToPasteboard(joinedDateString)
         }))
     }
 
@@ -364,4 +375,70 @@ func rgBuildProfileRezaSections(
     }
 
     return RGProfileRezaSectionsResult(sections: sections, tapActions: tapActions)
+}
+
+// MARK: Regram — map ProfileEditRow to user-selectable Group Profile management items.
+func rgGroupProfileSettingItem(for row: ProfileEditRow) -> RGFeatureGroupProfileSettingItem? {
+    switch row {
+    case .groupType:
+        return .groupType
+    case .groupChatHistory:
+        return .history
+    case .groupInviteLinks:
+        return .inviteLinks
+    case .groupLinkedChannel:
+        return .linkedChannel
+    case .groupReactions:
+        return .reactions
+    case .groupAppearance:
+        return .appearance
+    case .groupTopics:
+        return .topics
+    case .groupMembers:
+        return .members
+    case .groupPermissions:
+        return .permissions
+    case .groupAdmins:
+        return .admins
+    case .groupMemberRequests:
+        return .memberRequests
+    case .groupRemovedUsers:
+        return .removedUsers
+    case .groupRecentActions:
+        return .recentActions
+    case .groupCommunity, .groupAddToCommunity, .groupRemoveFromCommunity:
+        return .community
+    case .deleteGroup:
+        return .deleteGroup
+    case .groupWelcomeMessages:
+        return .other
+    default:
+        return nil
+    }
+}
+
+// MARK: Regram — role badge tooltip shared by Profile v2 and Settings v2.
+func rgPresentProfileBadgeTooltip(context: AccountContext, controller: ViewController, sourceView: UIView, badge: RGProfileBadge, presentationData: PresentationData) {
+    let language = presentationData.strings.rgLanguageCode
+    let text = NSMutableAttributedString(string: badge.title(language: language), attributes: [
+        .font: Font.semibold(13.0),
+        .foregroundColor: UIColor.white
+    ])
+    text.append(NSAttributedString(string: "\n\(badge.info(language: language))", attributes: [
+        .font: Font.regular(13.0),
+        .foregroundColor: UIColor.white.withAlphaComponent(0.86)
+    ]))
+    let sourceRect = sourceView.convert(sourceView.bounds, to: controller.view)
+    controller.present(TooltipScreen(
+        context: context,
+        account: context.account,
+        sharedContext: context.sharedContext,
+        text: .attributedString(text: text),
+        style: .customBlur(UIColor(rgb: 0x000000, alpha: 0.65), -4.0),
+        arrowStyle: .small,
+        location: .point(sourceRect, .bottom),
+        isShimmering: true,
+        cornerRadius: 10.0,
+        shouldDismissOnTouch: { _, _ in .dismiss(consume: false) }
+    ), in: .current)
 }

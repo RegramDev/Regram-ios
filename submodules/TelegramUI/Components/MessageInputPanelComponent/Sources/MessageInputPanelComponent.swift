@@ -1096,7 +1096,8 @@ public final class MessageInputPanelComponent: Component {
                     }
                 }
                 
-                let sendAsConfiguration = component.sendAsConfiguration.flatMap { value in
+                // MARK: Regram — honor disableSendAsButton in MessageInputPanelComponent.
+                let sendAsConfiguration = RGSimpleSettings.shared.disableSendAsButton ? nil : component.sendAsConfiguration.flatMap { value in
                     return ChatTextInputPanelComponent.SendAsConfiguration(
                         currentPeer: value.currentPeer,
                         subscriberCount: value.subscriberCount,
@@ -1331,7 +1332,8 @@ public final class MessageInputPanelComponent: Component {
             self.textField.parentState = state
 
             // A sending style's Return sends, unless the caller keeps sending to its own button and Return types a new line.
-            let returnKeySends = [.videoChat, .gift].contains(component.style) && !component.returnKeyInsertsNewline
+            // MARK: Regram — honor sendWithReturnKey in MessageInputPanelComponent unless the host explicitly requires Return to insert a newline.
+            let returnKeySends = ([.videoChat, .gift].contains(component.style) || RGSimpleSettings.shared.sendWithReturnKey) && !component.returnKeyInsertsNewline
             let returnKeyType = component.returnKeyType ?? (returnKeySends ? UIReturnKeyType.send : UIReturnKeyType.default)
             let returnKeyAction: (() -> Void)?
             if let customReturnKeyAction = component.returnKeyAction {
@@ -2155,6 +2157,8 @@ public final class MessageInputPanelComponent: Component {
                         }
                     } else if !isEditing && component.forwardAction != nil {
                         inputActionButtonMode = .forward
+                    } else if RGSimpleSettings.shared.hideRecordingButton { // MARK: Regram — hide voice/video recording button when disabled in Reza settings.
+                        inputActionButtonMode = .send
                     } else {
                         if component.areVoiceMessagesAvailable {
                             inputActionButtonMode = self.currentMediaInputIsVoice ? .voiceInput : .videoInput

@@ -7,6 +7,7 @@ import TelegramPresentationData
 import ViewControllerComponent
 import PeerListItemComponent
 import MultilineTextComponent
+import LocalizedPeerData // MARK: Regram
 
 // Shared renderer for the main grid and independently retained folder pages.
 // Vertical scrolling and visible-item allocation remain owned by the sheet.
@@ -97,12 +98,13 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
             } else {
                 communityChats = peer.flatMap { model.selection.topicPeers[$0.id] }.map { [$0] } ?? []
             }
+            let accountId = model.context.account.peerId.toInt64() // MARK: Regram
             let title: String
             if story { title = strings.Share_RepostToStory }
             else if peer?.id == model.context.account.peerId { title = strings.DialogList_SavedMessages }
-            else if communityChats.count == 1 { title = communityChats[0].compactDisplayTitle }
+            else if communityChats.count == 1 { title = communityChats[0].rgGroupCompactDisplayTitle(accountId: accountId) }
             else if communityChats.count > 1 { title = strings.FolderLinkPreview_TextAddChatsCount(Int32(clamping: communityChats.count)) }
-            else { title = peer.map { model.displayPeer($0).compactDisplayTitle } ?? "" }
+            else { title = peer.map { model.displayPeer($0).rgGroupCompactDisplayTitle(accountId: accountId) } ?? "" }
             var online = false
             if let peer, let presence = model.presences[peer.id], case let .present(until) = presence.status {
                 online = until > Int32(Date().timeIntervalSince1970)
@@ -191,9 +193,12 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
                     subtitle = nil
                     presence = nil
                 }
+                let accountId = model.context.account.peerId.toInt64() // MARK: Regram
+                let displayOrder = model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder }
+                let rowTitle = peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayPeer(peer).rgGroupDisplayTitle(accountId: accountId, strings: strings, displayOrder: displayOrder)
                 let _ = item.update(transition: itemTransition, component: AnyComponent(ShareScreenRestrictedRowComponent(content: AnyComponent(PeerListItemComponent(
                     context: model.context, theme: theme, strings: strings, style: .share, sideInset: 12.0,
-                    title: peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayPeer(peer).displayTitle(strings: strings, displayOrder: model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder }),
+                    title: rowTitle,
                     titleColor: peer.id.namespace == Namespaces.Peer.SecretChat ? theme.chatList.secretTitleColor : nil,
                     peer: peer, avatarPeer: model.displayPeer(peer), avatarOverrideImage: peer.id == model.context.account.peerId ? .savedMessagesIcon : nil, subtitle: subtitle, subtitleAccessory: .none, presence: presence,
                     rightAccessory: (isCommunity || peer._asPeer().isForumOrMonoForum) && !model.selection.contains(peer.id) ? .disclosure : .none,
@@ -207,7 +212,7 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
                         view.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
                     }
                     view.isAccessibilityElement = true
-                    view.accessibilityLabel = peer.displayTitle(strings: strings, displayOrder: model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
+                    view.accessibilityLabel = peer.rgGroupDisplayTitle(accountId: accountId, strings: strings, displayOrder: displayOrder)
                     view.accessibilityTraits = model.selection.contains(peer.id) ? [.button, .selected] : .button
 
                 }

@@ -401,6 +401,7 @@ public func makeChatListFilterPredicate(filter: ChatListFilterData, accountPeerI
         messageCounterKind: messageCounterKind,
         includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds,
         include: { peer, isMuted, isUnread, isContact, messageCounterResult in
+            let isContact = isContact || peer.id == accountPeerId
             if filter.excludeRead {
                 var effectiveUnread = isUnread
                 if messageCounterResult == true {
@@ -422,7 +423,7 @@ public func makeChatListFilterPredicate(filter: ChatListFilterData, accountPeerI
                     return false
                 }
             }
-            if !filter.categories.contains(.nonContacts) && !isContact && peer.id != accountPeerId {
+            if !filter.categories.contains(.nonContacts) && !isContact {
                 if let user = peer as? TelegramUser {
                     if user.botInfo == nil {
                         return false
@@ -430,9 +431,6 @@ public func makeChatListFilterPredicate(filter: ChatListFilterData, accountPeerI
                 } else if peer is TelegramSecretChat {
                     return false
                 }
-            }
-            if filter.categories.contains(.nonContacts) && peer.id == accountPeerId {
-                return false
             }
             if !filter.categories.contains(.bots), let user = peer as? TelegramUser {
                 if user.botInfo != nil || user.flags.contains(.isSupport) {
@@ -599,23 +597,36 @@ extension ChatListFilter {
         return apiInputPeer(peer)
     }
 
-    func apiFilter(transaction: Transaction) -> Api.DialogFilter? {
+    // MARK: Regram — strip locally-overlaid folder colors before uploading on non-real-Premium accounts.
+    func rgWithoutColor() -> ChatListFilter {
+        switch self {
+        case .allChats:
+            return .allChats
+        case let .filter(id, title, emoticon, data):
+            var updatedData = data
+            updatedData.color = nil
+            return .filter(id: id, title: title, emoticon: emoticon, data: updatedData)
+        }
+    }
+
+    func apiFilter(transaction: Transaction, stripColor: Bool = false) -> Api.DialogFilter? {
         switch self {
         case .allChats:
             return nil
         case let .filter(id, title, emoticon, data):
+            let effectiveColor = stripColor ? nil : data.color // MARK: Regram
             if data.isShared {
                 var flags: Int32 = 0
                 if emoticon != nil {
                     flags |= 1 << 25
                 }
-                if data.color != nil {
+                if effectiveColor != nil {
                     flags |= 1 << 27
                 }
                 if !title.enableAnimations {
                     flags |= 1 << 28
                 }
-                return .dialogFilterChatlist(.init(flags: flags, id: id, title: .textWithEntities(.init(text: title.text, entities: apiEntitiesFromMessageTextEntities(title.entities, associatedPeers: SimpleDictionary()))), emoticon: emoticon, color: data.color?.rawValue, pinnedPeers: data.includePeers.pinnedPeers.compactMap { peerId -> Api.InputPeer? in
+                return .dialogFilterChatlist(.init(flags: flags, id: id, title: .textWithEntities(.init(text: title.text, entities: apiEntitiesFromMessageTextEntities(title.entities, associatedPeers: SimpleDictionary()))), emoticon: emoticon, color: effectiveColor?.rawValue, pinnedPeers: data.includePeers.pinnedPeers.compactMap { peerId -> Api.InputPeer? in
                     return self.apiInputPeerForIncludedFilterPeer(peerId: peerId, transaction: transaction)
                 }, includePeers: data.includePeers.peers.compactMap { peerId -> Api.InputPeer? in
                     if data.includePeers.pinnedPeers.contains(peerId) {
@@ -638,13 +649,13 @@ extension ChatListFilter {
                 if emoticon != nil {
                     flags |= 1 << 25
                 }
-                if data.color != nil {
+                if effectiveColor != nil {
                     flags |= 1 << 27
                 }
                 if !title.enableAnimations {
                     flags |= 1 << 28
                 }
-                return .dialogFilter(.init(flags: flags, id: id, title: .textWithEntities(.init(text: title.text, entities: apiEntitiesFromMessageTextEntities(title.entities, associatedPeers: SimpleDictionary()))), emoticon: emoticon, color: data.color?.rawValue, pinnedPeers: data.includePeers.pinnedPeers.compactMap { peerId -> Api.InputPeer? in
+                return .dialogFilter(.init(flags: flags, id: id, title: .textWithEntities(.init(text: title.text, entities: apiEntitiesFromMessageTextEntities(title.entities, associatedPeers: SimpleDictionary()))), emoticon: emoticon, color: effectiveColor?.rawValue, pinnedPeers: data.includePeers.pinnedPeers.compactMap { peerId -> Api.InputPeer? in
                     return self.apiInputPeerForIncludedFilterPeer(peerId: peerId, transaction: transaction)
                 }, includePeers: data.includePeers.peers.compactMap { peerId -> Api.InputPeer? in
                     if data.includePeers.pinnedPeers.contains(peerId) {
@@ -665,9 +676,9 @@ public enum RequestUpdateChatListFilterError {
 
 /// `retryingTransientErrors`: the folders' sync asks a transient error again with the account's backoff, so only a
 /// definite answer fails it (M6's O-6); an interactive call fails on any error, as before.
-func _internal_requestUpdateChatListFilter(postbox: Postbox, network: Network, id: Int32, filter: ChatListFilter?, retryingTransientErrors: Bool = false, once: SyncCoreOutboxAttempt? = nil) -> Signal<Never, RequestUpdateChatListFilterError> {
+func _internal_requestUpdateChatListFilter(postbox: Postbox, network: Network, id: Int32, filter: ChatListFilter?, retryingTransientErrors: Bool = false, once: SyncCoreOutboxAttempt? = nil, stripColor: Bool = false) -> Signal<Never, RequestUpdateChatListFilterError> {
     return postbox.transaction { transaction -> Api.DialogFilter? in
-        return filter?.apiFilter(transaction: transaction)
+        return filter?.apiFilter(transaction: transaction, stripColor: stripColor)
     }
     |> castError(RequestUpdateChatListFilterError.self)
     |> mapToSignal { inputFilter -> Signal<Never, RequestUpdateChatListFilterError> in
@@ -759,7 +770,8 @@ private func requestChatListFilters(accountPeerId: PeerId, postbox: Postbox, net
                             }
                         }
 
-                        for peer in pinnedPeers {
+                        // MARK: Regram — fetch missing dialogs for explicitly included folder peers too, not only pinned peers.
+                        for peer in pinnedPeers + includePeers {
                             var peerId: PeerId?
                             switch peer {
                             case let .inputPeerUser(inputPeerUserData):
@@ -806,7 +818,8 @@ private func requestChatListFilters(accountPeerId: PeerId, postbox: Postbox, net
                             }
                         }
 
-                        for peer in pinnedPeers {
+                        // MARK: Regram — fetch missing dialogs for explicitly included folder peers too, not only pinned peers.
+                        for peer in pinnedPeers + includePeers {
                             var peerId: PeerId?
                             switch peer {
                             case let .inputPeerUser(inputPeerUserData):
@@ -966,6 +979,18 @@ private func requestChatListFilters(accountPeerId: PeerId, postbox: Postbox, net
 // MARK: Regram — community expansion reuses dialog loading without overwriting concurrent archive changes.
 func loadAndStorePeerChatInfos(accountPeerId: PeerId, postbox: Postbox, network: Network, peers: [Api.InputPeer], onlyRestoreMissing: Bool = false) -> Signal<Never, NoError> {
     if peers.isEmpty { return .complete() }
+    // MARK: Regram — batch large folder dialog lookups so messages.getPeerDialogs stays within server limits.
+    if peers.count > 50 {
+        var signal: Signal<Never, NoError> = .complete()
+        var index = 0
+        while index < peers.count {
+            let end = min(peers.count, index + 50)
+            let batch = Array(peers[index ..< end])
+            signal = signal |> then(loadAndStorePeerChatInfos(accountPeerId: accountPeerId, postbox: postbox, network: network, peers: batch, onlyRestoreMissing: onlyRestoreMissing))
+            index = end
+        }
+        return signal
+    }
     // The counter changes noted before the request goes out: a key changed since takes nothing from the answer.
     let counterMark = Atomic<Int64?>(value: nil)
     return postbox.transaction { transaction -> [Api.InputDialogPeer] in
@@ -1184,6 +1209,8 @@ struct ChatListFiltersState: Codable, Equatable {
     var localDisplayTags: Bool? = nil
     // MARK: Regram — the server may reject local Premium colors; -1 means an explicit no-tag choice.
     var localTagColors: [Int32: Int32] = [:]
+    // MARK: Regram — schema marker so pre-fix 13.5 states whose localTagColors blocked folder sync recover once on pull.
+    var rgFilterSyncVersion: Int32 = 1
     
     static var `default` = ChatListFiltersState(filters: [], remoteFilters: nil, updates: [], remoteDisplayTags: nil, displayTags: false)
     
@@ -1209,6 +1236,7 @@ struct ChatListFiltersState: Codable, Equatable {
             guard case let .filter(id, _, _, data) = filter, let color = data.color else { return nil }
             return (id, color.rawValue)
         }, uniquingKeysWith: { _, value in value })
+        self.rgFilterSyncVersion = try container.decodeIfPresent(Int32.self, forKey: "regramFilterSyncVersion") ?? 0
         self.restoreLocalTagColors()
     }
     
@@ -1222,6 +1250,7 @@ struct ChatListFiltersState: Codable, Equatable {
         try container.encode(self.displayTags, forKey: "displayTags")
         try container.encodeIfPresent(self.localDisplayTags, forKey: "regramDisplayTags")
         try container.encode(self.localTagColors, forKey: "regramTagColors")
+        try container.encode(self.rgFilterSyncVersion, forKey: "regramFilterSyncVersion")
     }
     
     // MARK: Regram — record only user edits, then overlay them on every server update.
@@ -1240,15 +1269,24 @@ struct ChatListFiltersState: Codable, Equatable {
         }
     }
 
-    mutating func restoreLocalTagColors() {
-        self.filters = self.filters.map { filter in
-            guard case let .filter(id, title, emoticon, data) = filter, let color = self.localTagColors[id] else {
-                return filter
-            }
-            var updatedData = data
-            updatedData.color = color == -1 ? nil : PeerNameColor(rawValue: color)
-            return .filter(id: id, title: title, emoticon: emoticon, data: updatedData)
+    func applyingLocalTagColor(to filter: ChatListFilter) -> ChatListFilter {
+        guard case let .filter(id, title, emoticon, data) = filter, let color = self.localTagColors[id] else {
+            return filter
         }
+        var updatedData = data
+        updatedData.color = color == -1 ? nil : PeerNameColor(rawValue: color)
+        return .filter(id: id, title: title, emoticon: emoticon, data: updatedData)
+    }
+
+    func matchesIgnoringLocalTagColor(_ lhs: ChatListFilter, _ rhs: ChatListFilter) -> Bool {
+        if lhs == rhs {
+            return true
+        }
+        return self.applyingLocalTagColor(to: lhs) == self.applyingLocalTagColor(to: rhs)
+    }
+
+    mutating func restoreLocalTagColors() {
+        self.filters = self.filters.map { self.applyingLocalTagColor(to: $0) }
     }
 
     mutating func normalize() {
@@ -1858,6 +1896,10 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
     switch operation.content {
     case .sync:
         let settings = transaction.getPreferencesEntry(key: PreferencesKeys.chatListFilters)?.get(ChatListFiltersState.self) ?? ChatListFiltersState.default
+        let isKnownNonPremium = (transaction.getPeer(accountPeerId) as? TelegramUser).map { !$0.rgIsRealPremium } ?? false // MARK: Regram
+        let ignoreLocalTagColorDiff = !settings.localTagColors.isEmpty && (isKnownNonPremium || operation.isPull) // MARK: Regram
+        let localOnlyDisplayTags = settings.localDisplayTags != nil && isKnownNonPremium // MARK: Regram
+        let needsBrokenTagColorRecovery = operation.isPull && settings.rgFilterSyncVersion < 1 && (!settings.localTagColors.isEmpty || settings.localDisplayTags != nil) // MARK: Regram
         let localFilters = settings.filters
         let locallyKnownRemoteFilters = settings.remoteFilters ?? []
         let localDisplayTags = settings.displayTags
@@ -1868,7 +1910,11 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
             return .complete()
         }
         |> mapToSignal { remoteFilters, remoteTagsEnabled -> Signal<Never, NoError> in
-            if localFilters == locallyKnownRemoteFilters && localDisplayTags == locallyKnownRemoteDisplayTags {
+            let foldersMatchBase = needsBrokenTagColorRecovery || (localFilters.count == locallyKnownRemoteFilters.count && zip(localFilters, locallyKnownRemoteFilters).allSatisfy { local, base in
+                ignoreLocalTagColorDiff ? settings.matchesIgnoringLocalTagColor(local, base) : (local == base)
+            })
+            let displayTagsMatchBase = needsBrokenTagColorRecovery || localOnlyDisplayTags || (localDisplayTags == locallyKnownRemoteDisplayTags)
+            if foldersMatchBase && displayTagsMatchBase {
                 return postbox.transaction { transaction -> Void in
                     let _ = updateChatListFiltersState(transaction: transaction, { state in
                         var state = state
@@ -1882,6 +1928,7 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
                         // MARK: Regram — keep the user's local tag display choice on restart.
                         state.displayTags = state.localDisplayTags ?? remoteTagsEnabled
                         state.remoteDisplayTags = remoteTagsEnabled
+                        state.rgFilterSyncVersion = 1
                         return state
                     })
                 }
@@ -1918,7 +1965,9 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
             // sync of any local change sent the app's stale copy of every folder and order changed elsewhere.
             for index in mergedFilters.indices {
                 let filter = mergedFilters[index]
-                if let base = locallyKnownRemoteFilters.first(where: { $0.id == filter.id }), base == filter, let remote = remoteFilters.first(where: { $0.id == filter.id }) {
+                if let base = locallyKnownRemoteFilters.first(where: { $0.id == filter.id }),
+                   (ignoreLocalTagColorDiff ? settings.matchesIgnoringLocalTagColor(filter, base) : (base == filter)), // MARK: Regram
+                   let remote = remoteFilters.first(where: { $0.id == filter.id }) {
                     mergedFilters[index] = remote.withLocalOnlyPeers(from: filter)
                 }
             }
@@ -1986,25 +2035,27 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
             for filter in mergedFilters {
                 let updated: Bool
                 if let index = remoteFilters.firstIndex(where: { $0.id == filter.id }) {
-                    updated = remoteFilters[index].withLocalOnlyPeers(from: filter) != filter
+                    let remoteWithLocal = remoteFilters[index].withLocalOnlyPeers(from: filter)
+                    updated = ignoreLocalTagColorDiff ? !settings.matchesIgnoringLocalTagColor(remoteWithLocal, filter) : (remoteWithLocal != filter) // MARK: Regram
                 } else {
                     updated = true
                 }
                 if updated {
                     let id = filter.id
+                    let serverStoredFilter = isKnownNonPremium ? filter.rgWithoutColor() : filter // MARK: Regram
                     updatedIds.insert(id)
                     addSignals = addSignals
                     |> then(
-                        _internal_requestUpdateChatListFilter(postbox: postbox, network: network, id: filter.id, filter: filter, retryingTransientErrors: true, once: once)
+                        _internal_requestUpdateChatListFilter(postbox: postbox, network: network, id: filter.id, filter: filter, retryingTransientErrors: true, once: once, stripColor: isKnownNonPremium) // MARK: Regram
                         |> afterCompleted {
                             let _ = succeededUpdates.modify { $0.union([id]) }
                         }
                         |> then(storeAnswered({ state in
                             var base = state.remoteFilters ?? []
                             if let index = base.firstIndex(where: { $0.id == id }) {
-                                base[index] = filter
+                                base[index] = serverStoredFilter
                             } else {
-                                base.append(filter)
+                                base.append(serverStoredFilter)
                             }
                             state.remoteFilters = base
                         }) |> castError(RequestUpdateChatListFilterError.self))
@@ -2050,7 +2101,7 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
             }
             
             let updateTagsEnabled: Signal<Never, NoError>
-            let tagsNeeded = localDisplayTags != remoteTagsEnabled
+            let tagsNeeded = !localOnlyDisplayTags && (localDisplayTags != remoteTagsEnabled) // MARK: Regram
             if tagsNeeded {
                 updateTagsEnabled = requestRetryingTransientErrors(network.request(Api.functions.messages.toggleDialogFilterTags(enabled: localDisplayTags ? .boolTrue : .boolFalse)), once: once, logTag: "SynchronizeChatListFilters", describe: { "messages.toggleDialogFilterTags" })
                 |> ignoreValues
@@ -2076,13 +2127,18 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
                 state.filters = chatListFiltersMergedOntoCurrent(current: state.filters, read: localFilters, merged: mergedFilters)
                 var base = state.remoteFilters ?? []
                 for remoteFilter in remoteFilters {
-                    guard let merged = mergedFilters.first(where: { $0.id == remoteFilter.id }), remoteFilter.withLocalOnlyPeers(from: merged) == merged else {
+                    guard let merged = mergedFilters.first(where: { $0.id == remoteFilter.id }) else {
+                        continue
+                    }
+                    let remoteWithLocal = remoteFilter.withLocalOnlyPeers(from: merged)
+                    let matchesServer = ignoreLocalTagColorDiff ? settings.matchesIgnoringLocalTagColor(remoteWithLocal, merged) : (remoteWithLocal == merged) // MARK: Regram
+                    guard matchesServer else {
                         continue
                     }
                     if let index = base.firstIndex(where: { $0.id == remoteFilter.id }) {
-                        base[index] = merged
+                        base[index] = remoteWithLocal
                     } else {
-                        base.append(merged)
+                        base.append(remoteWithLocal)
                     }
                 }
                 base.removeAll(where: { filter in !remoteFilterIds.contains(filter.id) && !mergedFilterIds.contains(filter.id) })
@@ -2121,20 +2177,24 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
                         var state = state
                         state.filters = chatListFiltersMergedOntoCurrent(current: state.filters, read: localFilters, merged: mergedFilters)
                         state.restoreLocalTagColors() // MARK: Regram — includes edits made while syncing.
+                        let mergedFiltersForRemoteBase = isKnownNonPremium ? mergedFilters.map { $0.rgWithoutColor() } : mergedFilters // MARK: Regram
                         state.remoteFilters = chatListFiltersKnownToServer(
                             remoteFilters: remoteFilters,
-                            mergedFilters: mergedFilters,
+                            mergedFilters: mergedFiltersForRemoteBase,
                             deletedIds: deletedIds,
                             succeededDeletions: succeededDeletions.with { $0 },
                             updatedIds: updatedIds,
                             succeededUpdates: succeededUpdates.with { $0 },
                             reordered: !reorderNeeded || reorderSucceeded.with { $0 }
                         )
-                        if !tagsNeeded || tagsSucceeded.with({ $0 }) {
+                        if localOnlyDisplayTags {
+                            state.remoteDisplayTags = remoteTagsEnabled
+                        } else if !tagsNeeded || tagsSucceeded.with({ $0 }) {
                             state.remoteDisplayTags = state.displayTags
                         } else {
                             state.remoteDisplayTags = remoteTagsEnabled
                         }
+                        state.rgFilterSyncVersion = 1
                         return state
                     })
                 }

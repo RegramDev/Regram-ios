@@ -29,6 +29,7 @@ import GlassBackgroundComponent
 import ComponentFlow
 import ComponentDisplayAdapters
 import RGMediaMetadata // MARK: Regram
+import RGStrings // MARK: Regram
 
 /// Upper bound on the pixel dimensions a full-screen photo is decoded and rasterized at.
 /// Photos larger than this are downscaled to fit; smaller ones are left untouched.
@@ -462,12 +463,15 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     fileprivate func setMessage(_ message: Message, mediaSubject: GalleryMediaSubject?, displayInfo: Bool, translateToLanguage: String?, peerIsCopyProtected: Bool, isSecret: Bool, location: MessageHistoryEntryLocation?) {
+        let previousMessageId = self.message?.id // MARK: Regram
         self.message = message
         self.mediaSubject = mediaSubject
         self.displayInfo = displayInfo
         self.translateToLanguage = translateToLanguage
         self.peerIsCopyProtected = peerIsCopyProtected
-        self.rgCopyDisposable.set(nil)
+        if previousMessageId != message.id { // MARK: Regram — metadata updates for the same message must not cancel an in-flight copy.
+            self.rgCopyDisposable.set(nil)
+        }
         self.isSecret = isSecret
         self.imageNode.captureProtected = message.id.peerId.namespace == Namespaces.Peer.SecretChat || message.isCopyProtected() || peerIsCopyProtected || isSecret || message.paidContent != nil
         self.updateFooter(animated: false)
@@ -751,25 +755,57 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
                         }, action: { [weak self] _, f in
                             f(.default)
                             guard let self else { return }
-                            let progress = OverlayStatusController(theme: self.presentationData.theme, type: .loading(cancelled: { [weak self] in self?.rgCopyDisposable.set(nil) }))
-                            self.galleryController()?.present(progress, in: .window(.root))
+                            let progressSignal = Signal<Never, NoError> { [weak self] _ in
+                                let progress = OverlayStatusController(theme: self?.presentationData.theme ?? defaultDarkColorPresentationTheme, type: .loading(cancelled: { [weak self] in self?.rgCopyDisposable.set(nil) }))
+                                self?.galleryController()?.present(progress, in: .window(.root))
+                                return ActionDisposable { [weak progress] in
+                                    Queue.mainQueue().async {
+                                        progress?.dismiss()
+                                    }
+                                }
+                            }
+                            |> runOn(Queue.mainQueue())
+                            |> delay(0.15, queue: Queue.mainQueue())
+                            let progressDisposable = progressSignal.start()
                             self.rgCopyDisposable.set((fetchMediaData(context: context, userLocation: .peer(message.id.peerId), mediaReference: media)
                             |> filter { value, isImage in
                                 if case let .data(data) = value { return data.isComplete && isImage }
                                 return false
                             }
                             |> take(1)
-                            |> deliverOn(Queue.concurrentDefaultQueue())
-                            |> map { value, _ -> UIImage? in
-                                guard case let .data(data) = value else { return nil }
-                                return UIImage(contentsOfFile: data.path)
+                            |> mapToSignal { value, _ -> Signal<UIImage?, NoError> in
+                                // Decode off the main thread in one async block so putNext precedes putCompletion
+                                // (deliverOn(Queue.concurrentDefaultQueue()) dispatches next & completion concurrently).
+                                return Signal { subscriber in
+                                    Queue.concurrentDefaultQueue().async {
+                                        var image: UIImage?
+                                        if case let .data(data) = value {
+                                            if let rawData = data.read() {
+                                                image = UIImage(data: rawData)
+                                            } else {
+                                                image = UIImage(contentsOfFile: data.path)
+                                            }
+                                        }
+                                        subscriber.putNext(image)
+                                        subscriber.putCompletion()
+                                    }
+                                    return EmptyDisposable
+                                }
                             }
                             |> timeout(30.0, queue: Queue.mainQueue(), alternate: .single(nil))
-                            |> afterDisposed { Queue.mainQueue().async { progress.dismiss() } }
+                            |> afterDisposed {
+                                Queue.mainQueue().async {
+                                    progressDisposable.dispose()
+                                }
+                            }
                             |> deliverOnMainQueue).start(next: { [weak self] image in
-                                guard let self, let image else { return }
-                                UIPasteboard.general.image = image
-                                self.galleryController()?.present(UndoOverlayController(presentationData: self.presentationData, content: .copy(text: self.presentationData.strings.Conversation_ImageCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in false }), in: .window(.root))
+                                guard let self else { return }
+                                if let image {
+                                    UIPasteboard.general.image = image
+                                    self.galleryController()?.present(UndoOverlayController(presentationData: self.presentationData, content: .copy(text: self.presentationData.strings.Conversation_ImageCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in false }), in: .window(.root))
+                                } else {
+                                    self.galleryController()?.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: self.presentationData.strings.Login_UnknownError, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in false }), in: .window(.root))
+                                }
                             }))
                         })))
                     }
@@ -778,9 +814,28 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
                         guard let self else {
                             return
                         }
+                        // MARK: Regram — take(1) and decode image off the main thread so Create Sticker never opens twice or stalls UI.
                         let _ = (fetchMediaData(context: context, userLocation: .other, mediaReference: media)
-                        |> deliverOnMainQueue).start(next: { [weak self] (value, isImage) in
-                            guard let self, case let .data(data) = value, data.isComplete, isImage, let image = UIImage(contentsOfFile: data.path) else {
+                        |> filter { value, isImage in
+                            if case let .data(data) = value { return data.isComplete && isImage }
+                            return false
+                        }
+                        |> take(1)
+                        |> mapToSignal { value, _ -> Signal<UIImage?, NoError> in
+                            return Signal { subscriber in
+                                Queue.concurrentDefaultQueue().async {
+                                    var image: UIImage?
+                                    if case let .data(data) = value {
+                                        image = data.read().flatMap { UIImage(data: $0) } ?? UIImage(contentsOfFile: data.path)
+                                    }
+                                    subscriber.putNext(image)
+                                    subscriber.putCompletion()
+                                }
+                                return EmptyDisposable
+                            }
+                        }
+                        |> deliverOnMainQueue).start(next: { [weak self] image in
+                            guard let self, let image else {
                                 return
                             }
                             let sendSticker = self.sendSticker
@@ -804,8 +859,15 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
                     items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.Gallery_SaveImage, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { [weak self] _, f in
                         f(.default)
                                                 
-                        let _ = (SaveToCameraRoll.saveToCameraRoll(context: context, userLocation: .peer(message.id.peerId), mediaReference: media)
-                        |> deliverOnMainQueue).start(completed: { [weak self] in
+                        // MARK: Regram — report PhotoKit errors instead of falsely showing "Image Saved" on failure or denied permission.
+                        let _ = (SaveToCameraRoll.saveToCameraRollWithError(context: context, userLocation: .peer(message.id.peerId), mediaReference: media)
+                        |> deliverOnMainQueue).start(error: { [weak self] error in
+                            guard let strongSelf = self, case .generic = error, let controller = strongSelf.galleryController() else {
+                                return
+                            }
+                            let failureText = "MediaSave.Failed".i18n(strongSelf.presentationData.strings.rgLanguageCode)
+                            controller.present(UndoOverlayController(presentationData: strongSelf.presentationData, content: .info(title: nil, text: failureText, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .window(.root))
+                        }, completed: { [weak self] in
                             guard let strongSelf = self else {
                                 return
                             }

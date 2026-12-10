@@ -102,8 +102,9 @@ final class ProfileMusicIslandView: UIView, UIGestureRecognizerDelegate {
 
     /// The text's attributes: title semibold 12, " - artist" regular 12 at 65 % (system font, standard kerning).
     private static func text(_ content: Content, ink: UIColor) -> NSAttributedString {
-        let string = NSMutableAttributedString(string: content.title, attributes: [.font: UIFont.systemFont(ofSize: ProfileMusicIslandMetrics.fontSize, weight: .semibold), .foregroundColor: ink])
-        string.append(NSAttributedString(string: " - " + content.artist, attributes: [.font: UIFont.systemFont(ofSize: ProfileMusicIslandMetrics.fontSize), .foregroundColor: ink.withAlphaComponent(0.65)]))
+        // MARK: Regram — honor RGTypography interface font settings.
+        let string = NSMutableAttributedString(string: content.title, attributes: [.font: Font.semibold(ProfileMusicIslandMetrics.fontSize), .foregroundColor: ink])
+        string.append(NSAttributedString(string: " - " + content.artist, attributes: [.font: Font.regular(ProfileMusicIslandMetrics.fontSize), .foregroundColor: ink.withAlphaComponent(0.65)]))
         return string
     }
 

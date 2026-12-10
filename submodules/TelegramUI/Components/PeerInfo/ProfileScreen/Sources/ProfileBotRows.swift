@@ -127,6 +127,8 @@ extension ProfileScreenComponent {
             return (ProfileScreenComponent.disclosureRow(id: "channelSubscribers", icon: PresentationResourcesSettings.subscribers, title: strings.Channel_Info_Subscribers, value: .text(count.map { ProfileScreenComponent.formattedCount($0, rowsContext: c) } ?? ""), rowsContext: c, contents: &contents), interaction)
         case let .memberRequests(count):
             return (ProfileScreenComponent.disclosureRow(id: "memberRequests", icon: PresentationResourcesSettings.groupRequests, title: strings.GroupInfo_MemberRequests, value: .roundBadge(ProfileScreenComponent.formattedCount(count, rowsContext: c), c.theme.list.itemAccentColor), rowsContext: c, contents: &contents), interaction)
+        case .channelRecentActions: // MARK: Regram
+            return (ProfileScreenComponent.disclosureRow(id: "channelRecentActions", icon: PresentationResourcesSettings.recentActions, title: strings.Group_Info_AdminLog, value: .none, rowsContext: c, contents: &contents), interaction)
         case .channelSettings:
             return (ProfileScreenComponent.disclosureRow(id: "channelSettings", icon: PresentationResourcesSettings.settings, title: strings.Channel_Info_Settings, value: .none, rowsContext: c, contents: &contents), interaction)
         case .directMessagesCard:

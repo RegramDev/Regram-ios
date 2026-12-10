@@ -9,6 +9,7 @@ import AvatarComponent
 import MultilineTextComponent
 import GlassBackgroundComponent
 import NewsFeedSupport
+import LocalizedPeerData // MARK: Regram
 
 /// A pressable area: dims and shrinks a little while pressed (Feed3 `PressScale`).
 private final class NewsFeedbackPressableView: UIControl {
@@ -197,7 +198,7 @@ public final class NewsPostFeedbackPanelComponent: Component {
             self.component = component
             let theme = component.theme
             let strings = component.strings
-            let channelTitle = component.peer.compactDisplayTitle
+            let channelTitle = component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64()) // MARK: Regram
             let choices = NewsPostFeedbackPanelComponent.choices(tab: component.tab)
 
             // Feed3 `FeedbackPanel`: card inset 16/8, padding 12, header 4 pt in, choices 42 tall and 8 apart.

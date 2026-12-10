@@ -14,6 +14,7 @@ swift_library(
     deps = [
         "//Reza/RGSimpleSettings", # MARK: Regram
         "//Reza/RGStrings", # MARK: Regram
+        "//submodules/LocalizedPeerData", # MARK: Regram
         "//submodules/AsyncDisplayKit",
         "//submodules/ContextUI",
         "//submodules/TelegramUI/Components/AuthConfirmationScreen",

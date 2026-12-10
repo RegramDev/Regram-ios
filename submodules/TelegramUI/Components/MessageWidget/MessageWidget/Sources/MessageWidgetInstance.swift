@@ -851,6 +851,11 @@ public final class MessageWidgetInstance {
         let wanted = self.wantsFrames
         if wanted, self.displayLink == nil {
             let link = CADisplayLink(target: DisplayLinkTarget(instance: self), selector: #selector(DisplayLinkTarget.tick(_:)))
+            // MARK: Regram
+            if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+                let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+            }
             link.add(to: .main, forMode: .common)
             self.displayLink = link
         } else if !wanted, let link = self.displayLink {

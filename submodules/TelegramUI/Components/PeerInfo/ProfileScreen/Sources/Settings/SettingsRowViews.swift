@@ -24,6 +24,7 @@ enum SettingsRowAction {
     case switchAccount(AccountRecordId)
     case dismissSuggestion(ServerProvidedSuggestion)
     case openBot(AttachMenuBot)
+    case copyProfileId(String) // MARK: Regram
 }
 
 /// The Settings rows as card rows (`ProfileSectionStackView`), with today's titles, icons and labels
@@ -94,6 +95,8 @@ enum SettingsRowBuilder {
                     cardRows.append(action("edit.photo", title: hasPhoto ? strings.Settings_ChangeProfilePhoto : strings.Settings_SetProfilePhotoOrVideo, image: UIImage(bundleImageName: "Settings/SetAvatar"), destination: .avatar))
                 case .setUsername:
                     cardRows.append(action("edit.username", title: strings.Settings_SetUsername, image: UIImage(bundleImageName: "Settings/SetUsername"), destination: .username))
+                case let .profileId(idText): // MARK: Regram
+                    cardRows.append(actionRow("edit.profileId", title: "ID: \(idText)", image: nil, action: .copyProfileId(idText)))
                 case let .suggestion(suggestion):
                     // Today's notices (`PeerInfoSettingsItems.swift:86-121`), the grace period's strings in English as
                     // today's.
@@ -329,6 +332,10 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureS
     f.showContactsRow = !rgVisibleTabs.contains(.contacts) || f.newsFeedEnabled
     f.showRecentCallsRow = !(rgFeatureShowCallsTab && rgVisibleTabs.contains(.calls))
     f.hideSendGift = !appConfiguration.rgWebSettings.global.canGrant
+    if RGSimpleSettings.shared.showProfileId, let peer = data.peer {
+        f.profileIdText = String(peer.id.id._internalGetInt64Value())
+    }
+    f.alwaysShowAddAccount = true
     #if DEBUG
     // `SIMCTL_CHILD_TG_SETTINGS_V2_FAKE_ROWS=1`: a password check's notice and this account again as another account (its
     // actions only log), to see those rows on a simulator with one account and no suggestion.
@@ -369,6 +376,8 @@ struct SettingsRowsKey: Equatable {
             return "setEmojiStatus"
         case .photo:
             return "photo"
+        case .profileId: // MARK: Regram
+            return "profileId"
         case .wallet:
             return "wallet"
         case .proxy:

@@ -37,9 +37,12 @@ public func rgPresentChatFolderPicker(context: AccountContext, peerId: EnginePee
             TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
             TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: peerId),
             TelegramEngine.EngineData.Item.NotificationSettings.Global()
+        ),
+        context.engine.data.get(
+            TelegramEngine.EngineData.Item.Peer.IsContact(id: peerId)
         )
     )
-    |> deliverOnMainQueue).startStandalone(next: { filters, values in
+    |> deliverOnMainQueue).startStandalone(next: { filters, values, isContact in
         let (accountPeer, limits, premiumLimits, peer, notificationSettings, globalNotificationSettings) = values
         guard let peer else {
             return
@@ -52,7 +55,7 @@ public func rgPresentChatFolderPicker(context: AccountContext, peerId: EnginePee
 
         var candidates: [(id: Int32, title: ChatFolderTitle)] = []
         for case let .filter(id, title, _, data) in filters {
-            if rgFolderAlreadyShows(data: data, peer: peer, isMuted: isMuted) {
+            if rgFolderAlreadyShows(data: data, peer: peer, isMuted: isMuted, isContact: isContact) {
                 continue
             }
             if data.includePeers.peers.count >= limit {
@@ -73,7 +76,7 @@ public func rgPresentChatFolderPicker(context: AccountContext, peerId: EnginePee
 
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let lang = presentationData.strings.rgLanguageCode
-        let chatTitle = peer.compactDisplayTitle
+        let chatTitle = peer.rgGroupCompactDisplayTitle(accountId: context.account.peerId.toInt64())
 
         let controller = ActionSheetController(presentationData: presentationData)
         var items: [ActionSheetItem] = [
@@ -172,7 +175,7 @@ private func rgJoinedPeerIsMuted(peer: EnginePeer, notificationSettings: EngineP
 // The category half is the part of chatListFilterPredicate (ChatListUI) that applies to a group or
 // channel that was just joined (in the main list, not archived); a folder that hides read chats is
 // treated as not showing it, since a joined chat with nothing unread drops out of it.
-private func rgFolderAlreadyShows(data: ChatListFilterData, peer: EnginePeer, isMuted: Bool) -> Bool {
+private func rgFolderAlreadyShows(data: ChatListFilterData, peer: EnginePeer, isMuted: Bool, isContact: Bool) -> Bool {
     if data.includePeers.peers.contains(peer.id) || data.includePeers.pinnedPeers.contains(peer.id) {
         return true
     }
@@ -195,7 +198,12 @@ private func rgFolderAlreadyShows(data: ChatListFilterData, peer: EnginePeer, is
         case .broadcast:
             return data.categories.contains(.channels)
         }
-    case .user, .secretChat:
+    case let .user(user):
+        if user.botInfo != nil {
+            return data.categories.contains(.bots)
+        }
+        return data.categories.contains(isContact ? .contacts : .nonContacts)
+    case .secretChat:
         return false
     }
 }

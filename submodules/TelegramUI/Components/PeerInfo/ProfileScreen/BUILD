@@ -55,6 +55,7 @@ swift_library(
         ":ProfileScreenBundle",
     ],
     deps = [
+        "//Reza/RGProfileBadge:RGProfileBadge", # MARK: Regram
         "//Reza/RGLocalGifts", # MARK: Regram
         "//Reza/RGCommonGroupMessagesUI:RGCommonGroupMessagesUI", # MARK: Regram
         "//Reza/RGJoinedChatFolderPicker:RGJoinedChatFolderPicker", # MARK: Regram

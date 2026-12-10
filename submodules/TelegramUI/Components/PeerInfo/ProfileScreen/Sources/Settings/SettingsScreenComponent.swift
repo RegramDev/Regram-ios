@@ -20,6 +20,7 @@ import AsyncDisplayKit
 import EdgeEffect
 import RGSimpleSettings // MARK: Regram
 import RGLocalGifts // MARK: Regram
+import RGProfileBadge // MARK: Regram
 
 /// The Settings tab's page (Settings v2): the page core's header (My Profile's, with the "+phone • @username" status
 /// line) over the Settings cards, on CoreList's engine. Hosts `ProfilePageCore` as the profile's view does, without tabs,
@@ -116,6 +117,11 @@ final class SettingsScreenComponent: Component {
             }
             self.core.headerView.onBadgeTap = { [weak self] badgeView in
                 self?.controller?.openEmojiStatusPicker(sourceView: badgeView)
+            }
+            // MARK: Regram — profile role badge tooltip on Settings v2 header.
+            self.core.headerView.onRGBadgeTap = { [weak self] sourceView, badge in
+                guard let self, let component = self.component, let controller = self.controller else { return }
+                rgPresentProfileBadgeTooltip(context: component.context, controller: controller, sourceView: sourceView, badge: badge, presentationData: component.presentationData)
             }
             // The rating's level (today's `starRating` → `ProfileLevelInfoScreen`).
             self.core.headerView.onLevelTap = { [weak self] in

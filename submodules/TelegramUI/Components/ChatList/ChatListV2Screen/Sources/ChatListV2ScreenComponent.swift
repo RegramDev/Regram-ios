@@ -15,6 +15,8 @@ import ChatListV2Model
 import ChatListV2ListHost
 import MotionBake
 import ChatListHeaderComponent
+import HeaderPanelContainerComponent // MARK: Regram
+import HorizontalTabsComponent // MARK: Regram
 import ListViewItemCoreListHost
 import GlassControls
 import RGSimpleSettings // MARK: Regram
@@ -51,6 +53,7 @@ final class ChatListV2ScreenShared {
 
     /// The root's folders (`ChatListControllerImpl.tabContainerData`); nil until the first update, and elsewhere.
     private(set) var folders: ChatListV2FolderState?
+    var rgFoldersTabAtBottom = false // MARK: Regram
     private(set) var selectedFolder: ChatListV2FolderId = .all
     private var folderPageData: [ChatListV2FolderId: ChatListV2PageData] = [:]
     /// The current page's interaction host (the header model's state and toolbar follow it).
@@ -227,7 +230,18 @@ final class ChatListV2ScreenComponent: Component {
         /// (`ChatListControllerNode.containerLayoutUpdated`, CLCN:2026-2125).
         var toolbarData: Toolbar?
         private var toolbar: ComponentView<Empty>?
+        private let rgBottomFoldersView = ComponentView<Empty>() // MARK: Regram
         private let pendingSwitchDisposable = MetaDisposable()
+
+        // MARK: Regram — route tab-switch and reorder queries to bottom folder bar when active.
+        var activeTabsView: HorizontalTabsComponent.View? {
+            if let panelsView = self.rgBottomFoldersView.view as? HeaderPanelContainerComponent.View,
+               panelsView.superview != nil,
+               let tabsView = panelsView.tabs as? HorizontalTabsComponent.View {
+                return tabsView
+            }
+            return self.headerHost?.tabsView
+        }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -519,7 +533,9 @@ final class ChatListV2ScreenComponent: Component {
             } else {
                 headerHost.sideColumn = nil
             }
-            let headerPanels = (environment.controller() as? ChatListV2Screen)?.headerPanels(isTablet: environment.deviceMetrics.type == .tablet)
+            let panelsResult = (environment.controller() as? ChatListV2Screen)?.headerPanels(isTablet: environment.deviceMetrics.type == .tablet)
+            let headerPanels = panelsResult?.header
+            let rgBottomTabsComponent = panelsResult?.bottomTabs
             let searchAccessory = (environment.controller() as? ChatListV2Screen)?.sideListSearchAccessory()
             // The search's results start below the tags when they show (CLCN:1786-1789).
             ((environment.controller() as? ChatListV2Screen)?.v2SearchDisplayController?.contentNode as? ChatListSearchContainerNode)?.additionalTopInset = searchAccessory == nil ? 0.0 : ChatListTopicIconTagsComponent.slotHeight
@@ -540,7 +556,37 @@ final class ChatListV2ScreenComponent: Component {
                 }
             }
 
-            let insets = UIEdgeInsets(top: headerHeight, left: environment.safeInsets.left, bottom: environment.safeInsets.bottom, right: environment.safeInsets.right)
+            // MARK: Regram — update bottom floating folder tabs when foldersTabAtBottom is enabled.
+            let isEditingChats = component.shared.currentPageData.interactionHost.currentState.editing
+            let rgShowBottomFolders = rgBottomTabsComponent != nil && self.activeSearch == nil && !isEditingChats && self.toolbarData == nil && self.inlinePage == nil
+            var rgBottomFoldersHeight: CGFloat = 0.0
+            if let rgBottomTabsComponent, rgShowBottomFolders {
+                let foldersSize = self.rgBottomFoldersView.update(
+                    transition: transition,
+                    component: rgBottomTabsComponent,
+                    environment: {},
+                    containerSize: CGSize(width: availableSize.width, height: 100.0)
+                )
+                rgBottomFoldersHeight = foldersSize.height
+                if let foldersView = self.rgBottomFoldersView.view {
+                    foldersView.layer.removeAnimation(forKey: "opacity")
+                    foldersView.alpha = 1.0
+                    if foldersView.superview == nil {
+                        self.addSubview(foldersView)
+                    }
+                    let bottomInset = (environment.controller() as? ChatListV2Screen)?.currentContainerLayout?.insets(options: []).bottom ?? environment.safeInsets.bottom
+                    transition.setFrame(view: foldersView, frame: CGRect(origin: CGPoint(x: 0.0, y: availableSize.height - bottomInset - foldersSize.height - 16.0), size: foldersSize))
+                }
+            } else if let foldersView = self.rgBottomFoldersView.view, foldersView.superview != nil {
+                transition.setAlpha(view: foldersView, alpha: 0.0, completion: { [weak foldersView] completed in
+                    if completed {
+                        foldersView?.removeFromSuperview()
+                    }
+                })
+            }
+
+            let bottomInset = environment.safeInsets.bottom + (rgBottomFoldersHeight > 0.0 ? rgBottomFoldersHeight + 24.0 : 0.0)
+            let insets = UIEdgeInsets(top: headerHeight, left: environment.safeInsets.left, bottom: bottomInset, right: environment.safeInsets.right)
             self.layoutState = (availableSize, insets)
             self.pagesContainer.frame = CGRect(origin: CGPoint(), size: availableSize)
             // Folder reorder dims the pages and takes their touches (`ChatListContainerNode.update`).
@@ -606,6 +652,7 @@ final class ChatListV2ScreenComponent: Component {
                 return page
             }
             let page = ChatListV2PageView(data: data, preloadMargin: ChatListV2ScreenComponent.rootPreloadMargin)
+            page.listView.searchFold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold // MARK: Regram
             page.onFirstContent = { [weak self, weak page] in
                 guard let self, let page else {
                     return
@@ -662,7 +709,9 @@ final class ChatListV2ScreenComponent: Component {
         }
 
         private func layoutPages(size: CGSize, insets: UIEdgeInsets, transition: ComponentTransition) {
+            let searchFold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold // MARK: Regram
             for (id, page) in self.pages {
+                page.listView.searchFold = searchFold
                 transition.setFrame(view: page, frame: self.pageFrame(id: id, size: size))
                 // VoiceOver reads the current page only (`ChatListContainerNode.applyItemNodeAsCurrent`, CLCN:189-192).
                 page.accessibilityElementsHidden = page !== self.page
@@ -711,7 +760,7 @@ final class ChatListV2ScreenComponent: Component {
             }
             let previous = explicitPrevious ?? self.page
             if let bake = self.headerHost?.bake, bake.isBaked, let previous {
-                bake.end(at: chatListV2HeaderInput(previous.listView.offset))
+                bake.end(at: chatListV2HeaderInput(previous.listView.offset, searchFold: self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold))
             }
             previous?.selectionRecognizer.cancel()
             previous?.setIsShown(false)
@@ -826,7 +875,7 @@ final class ChatListV2ScreenComponent: Component {
                 })
             }
             self.requestUpdate(transition: transition)
-            self.headerHost?.tabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: transition)
+            self.activeTabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: transition)
             self.pinnedFractionMaybeChanged(transition: transition)
         }
 
@@ -852,6 +901,7 @@ final class ChatListV2ScreenComponent: Component {
             }
             if let data {
                 let page = ChatListV2PageView(data: data, preloadMargin: ChatListV2ScreenComponent.rootPreloadMargin)
+            page.listView.searchFold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold // MARK: Regram
                 // The header follows this list each frame (no recording for it).
                 page.listView.coreList.physicsScrollEngine?.decelerationMode = .stepped
                 page.backgroundColor = self.environment?.theme.chatList.backgroundColor
@@ -861,7 +911,8 @@ final class ChatListV2ScreenComponent: Component {
                         return
                     }
                     // At the header's fold as it is (CLCN:2596-2600).
-                    let headerOffset = self.page.flatMap { chatListV2HeaderInput($0.listView.offset) } ?? ChatListV2HeaderMetrics.searchFold
+                    let fold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold
+                    let headerOffset = self.page.flatMap { chatListV2HeaderInput($0.listView.offset, searchFold: fold) } ?? fold
                     page.listView.scroll(toOffset: max(0.0, headerOffset), transition: .immediate)
                 }
                 self.wireInline(page)
@@ -927,8 +978,9 @@ final class ChatListV2ScreenComponent: Component {
             guard let inlinePage = self.inlinePage, let page = self.page else {
                 return
             }
-            let mainOffset = chatListV2HeaderInput(page.listView.offset)
-            let inlineOffset = chatListV2HeaderInput(inlinePage.listView.offset)
+            let fold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold
+            let mainOffset = chatListV2HeaderInput(page.listView.offset, searchFold: fold)
+            let inlineOffset = chatListV2HeaderInput(inlinePage.listView.offset, searchFold: fold)
             let offset = mainOffset * (1.0 - self.inlineFraction) + inlineOffset * self.inlineFraction
             self.headerHost?.apply(offset: .known(offset), transition: transition)
         }
@@ -1104,7 +1156,7 @@ final class ChatListV2ScreenComponent: Component {
                 self.pagerFraction = self.pagerFractionOffset
                 self.isPagerDragging = true
                 self.layoutPages(size: size, insets: insets, transition: .immediate)
-                self.headerHost?.tabsView?.updateTabSwitchFraction(fraction: self.pagerFraction, isDragging: true, transition: .immediate)
+                self.activeTabsView?.updateTabSwitchFraction(fraction: self.pagerFraction, isDragging: true, transition: .immediate)
             case .changed:
                 #if DEBUG
                 let changedStart = CACurrentMediaTime()
@@ -1150,7 +1202,7 @@ final class ChatListV2ScreenComponent: Component {
                 // On every change: a neighbour's rows can load or move at any point of the swipe.
                 self.matchNeighbours()
                 self.movePages(size: size, transition: transition)
-                self.headerHost?.tabsView?.updateTabSwitchFraction(fraction: self.pagerFraction, isDragging: true, transition: transition)
+                self.activeTabsView?.updateTabSwitchFraction(fraction: self.pagerFraction, isDragging: true, transition: transition)
                 self.pinnedFractionMaybeChanged(transition: transition)
             case .ended, .cancelled:
                 let translation = recognizer.translation(in: self).x
@@ -1167,7 +1219,7 @@ final class ChatListV2ScreenComponent: Component {
                     let cancelled = recognizer.state == .cancelled
                     screen.storyCameraPanGestureEnded(transitionFraction: cancelled ? 0.0 : translation / size.width, velocity: cancelled ? 0.0 : velocity)
                     if wasDragging {
-                        self.headerHost?.tabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: .immediate)
+                        self.activeTabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: .immediate)
                         self.pinnedFractionMaybeChanged(transition: .immediate)
                     }
                     return
@@ -1185,7 +1237,7 @@ final class ChatListV2ScreenComponent: Component {
                 self.pagerFractionOffset = 0.0
                 let transition = ComponentTransition(animation: .curve(duration: 0.45, curve: .spring))
                 self.requestUpdate(transition: transition)
-                self.headerHost?.tabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: transition)
+                self.activeTabsView?.updateTabSwitchFraction(fraction: 0.0, isDragging: false, transition: transition)
                 self.pinnedFractionMaybeChanged(transition: transition)
             default:
                 break
@@ -1249,7 +1301,8 @@ final class ChatListV2ScreenComponent: Component {
                 guard let self, let listView, self.inlinePage == nil else {
                     return false
                 }
-                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset)
+                let fold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold // MARK: Regram
+                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset, searchFold: fold)
             }
             listView.onScrollingEnded = { [weak self, weak listView] in
                 // The next turn: a flight's end is reported before the header's recording settles on it.
@@ -1262,7 +1315,7 @@ final class ChatListV2ScreenComponent: Component {
                         listView.coreList.physicsScrollEngine?.decelerationMode = .keyframe
                     }
                     // Nor does it snap to the header's folds under the inline forum (CLCN:2475-2479).
-                    if self.inlinePage == nil, let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: headerHost.storiesUnlocked) {
+                    if self.inlinePage == nil, let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: headerHost.storiesUnlocked, searchFold: headerHost.searchFold) {
                         if listView.coreList.physicsScrollEngine?.decelerationMode == .stepped {
                             // The pull is on: the header follows each frame, and the stories strip animates only so (it
                             // drops a pass's transition and jumped while the rows slid). The engine's animated scroll
@@ -1294,7 +1347,7 @@ final class ChatListV2ScreenComponent: Component {
                 // Not while a hidden row waits to be revealed: the pull reveals it first (CLCN:2454-2462).
                 self.allowOverscrollStoryExpansion = !page.hasItemsToBeRevealed()
                 if let bake = self.headerHost?.bake, bake.isBaked {
-                    bake.end(at: chatListV2HeaderInput(listView.offset))
+                    bake.end(at: chatListV2HeaderInput(listView.offset, searchFold: self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold))
                 }
             }
             listView.onDragEnded = { [weak self] in
@@ -1324,16 +1377,17 @@ final class ChatListV2ScreenComponent: Component {
                 guard let bake = self.headerHost?.bake else {
                     return
                 }
+                let fold = self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold
                 if let flight {
                     if let timeline = listView.referenceTimeline(flight.timeline) {
                         bake.bake(timeline, clock: listView.flightClock)
                         self.logBake(bake)
                     } else {
                         // The first row is not loaded: the whole flight is past the header, which stays folded.
-                        bake.end(at: chatListV2HeaderInput(.unknown))
+                        bake.end(at: chatListV2HeaderInput(.unknown, searchFold: fold))
                     }
                 } else {
-                    bake.settle(at: chatListV2HeaderInput(listView.offset))
+                    bake.settle(at: chatListV2HeaderInput(listView.offset, searchFold: fold))
                 }
             }
             listView.onFlightBraked = { [weak self, weak listView] braked in
@@ -1673,7 +1727,7 @@ final class ChatListV2ScreenComponent: Component {
             bake.bake(MotionTimeline(beginTime: listView.flightClock.convertTime(CACurrentMediaTime(), from: nil), vertices: vertices), clock: listView.flightClock)
             self.logBake(bake)
             headerHost.allowsAvatarsExpansion = wasAllowing
-            bake.end(at: chatListV2HeaderInput(listView.offset))
+            bake.end(at: chatListV2HeaderInput(listView.offset, searchFold: headerHost.searchFold))
         }
     }
 
