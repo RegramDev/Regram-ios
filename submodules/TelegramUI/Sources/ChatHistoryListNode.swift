@@ -2,6 +2,7 @@
 import RGTranscription
 import RGSimpleSettings
 import RGLocalGifts // MARK: Regram
+import LocalizedPeerData // MARK: Regram
 import Foundation
 import UIKit
 import SwiftSignalKit
@@ -1450,7 +1451,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             }
             guard RGSimpleSettings.shared.mediaLoadingExperiment else { return }
             self.rgScrollResourceUpdatePending = true
-            self.rgScheduleInlinePlaybackUpdate()
+            self.rgScheduleInlinePlaybackUpdate(coalesce: true)
         }
         
         self.listView.displayedItemRangeChanged = { [weak self] displayedRange, opaqueTransactionState in
@@ -1922,10 +1923,12 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         var historyViewUpdate: Signal<(ChatHistoryViewUpdate, Int, ChatHistoryLocationInput?, ClosedRange<Int32>?, Set<MessageId>), NoError>
         var isFirstTime = true
         var isSavedMusic = false
+        var updateAllOnEachVersion = false // MARK: Regram — only non-saved-music custom sources require rebuilding every surviving row.
         var canReorder = false
         var richMessageQueueId: EngineMessage.Id?
         if case let .custom(messages, at, quote, isSavedMusicValue, canReorderValue, richMessageIdValue, _) = self.source {
             isSavedMusic = isSavedMusicValue
+            updateAllOnEachVersion = !isSavedMusicValue
             canReorder = canReorderValue
             richMessageQueueId = richMessageIdValue
             historyViewUpdate = messages
@@ -3077,7 +3080,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     forceSynchronous = true
                 }
 
-                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: isRgFilterOnlyChange ? false : (!isSavedMusic || forceUpdateAll))
+                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: isRgFilterOnlyChange ? false : (updateAllOnEachVersion || forceUpdateAll))
                 if !updatedScrollPositionHolds, let scrollToItem = rawTransition.scrollToItem {
                     rawTransition.scrollToItem = scrollToItem.withHold(.none)
                 }
@@ -3470,7 +3473,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         if let threadData = self.nextChannelToRead?.threadData {
             title = threadData.data.info.title
         } else if let peer = self.nextChannelToRead?.peer {
-            title = peer.compactDisplayTitle
+            title = peer.rgGroupCompactDisplayTitle(accountId: self.context.account.peerId.toInt64()) // MARK: Regram
         } else if self.chatLocation.threadId != nil {
             title = self.currentPresentationData.strings.Chat_NavigationNoTopics
         } else {
@@ -4586,7 +4589,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         let viewportMinY = self.insets.top
         let viewportMaxY = max(1.0, self.listView.visibleSize.height - self.insets.bottom)
         let viewportHeight = viewportMaxY - viewportMinY
-        self.forEachVisibleMessageItemNode { itemView in
+        self.forEachVisibleMessageItemNodeWithFrame { itemView, frame in
             guard let item = itemView.item else {
                 return
             }
@@ -4600,10 +4603,6 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 }
                 self.feedForwardVia[source] = messageId
                 messageId = source
-            }
-            // In list space: under CoreList the node's own frame is (0, 0, w, h) in its host.
-            guard let frame = self.listView.itemNodeFrame(itemView) else {
-                return
             }
             let visibleStart = max(frame.minY, viewportMinY)
             let visibleEnd = min(frame.maxY, viewportMaxY)
@@ -4801,6 +4800,15 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             }
         }
     }
+
+    // MARK: Regram — avoids redundant O(K^2) itemNodeFrame lookups on every scroll tick.
+    private func forEachVisibleMessageItemNodeWithFrame(_ f: (ChatMessageItemView, CGRect) -> Void) {
+        self.listView.forEachVisibleItemNodeWithFrame { itemNode, frame in
+            if let itemNode = itemNode as? ChatMessageItemView {
+                f(itemNode, frame)
+            }
+        }
+    }
     
     public func latestMessageInCurrentHistoryView() -> EngineMessage? {
         if let historyView = self.historyView {
@@ -4936,8 +4944,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
         
         var rows: [ChatHistoryVisibleReadRow] = []
-        self.forEachVisibleMessageItemNode { itemNode in
-            if let item = itemNode.item, let itemFrame = self.listView.itemNodeFrame(itemNode) {
+        self.forEachVisibleMessageItemNodeWithFrame { itemNode, itemFrame in
+            if let item = itemNode.item {
                 rows.append(ChatHistoryVisibleReadRow(frame: itemFrame, messages: item.content.map { $0.0.index }))
             }
         }
@@ -4946,10 +4954,11 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         // cross a normal/unclassified row, a history hole, unloaded earlier unread messages, search results or another topic.
         var precomputedFilter: (filter: RGContentFilterState, messages: [Message], hiddenAds: Set<MessageId>)?
         if let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView,
+           historyView.rgFilteredOutCount > 0,
            self.tag == nil, let peerId = self.chatLocation.peerId,
            historyView.originalView.laterId == nil, !historyView.originalView.holeLater,
            !historyView.originalView.isLoading,
-           self.isScrollAtBottomPosition || (!historyView.rgHasVisibleHistoryMessages && historyView.rgFilteredOutCount > 0) {
+           self.isScrollAtBottomPosition || !historyView.rgHasVisibleHistoryMessages {
             let canAdvanceEmptyWindow = maxMessage != nil
                 || (historyView.originalView.earlierId == nil && !historyView.originalView.holeEarlier)
                 || historyView.originalView.entries.first?.isRead == true
@@ -4990,7 +4999,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
               !self.context.sharedContext.immediateExperimentalUISettings.skipReadHistory,
               !self.context.account.isSupportUser,
               let peerId = self.chatLocation.peerId,
-              let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView else {
+              let historyView = (self.listView.opaqueTransactionState as? ChatHistoryTransactionOpaqueState)?.historyView,
+              historyView.rgFilteredOutCount > 0 else {
             return
         }
         let filter: RGContentFilterState
@@ -5003,7 +5013,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         } else {
             filter = RGContentFilterState(accountPeerId: self.context.account.peerId)
             messages = historyView.originalView.entries.map(\.message)
-            hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId)
+            hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId, scope: .history)
         }
         guard !filter.isEmpty || !hiddenAds.isEmpty else { return }
         let messageIds = rgFilteredMentionIdsToRead(messages: messages, peerId: peerId, threadId: self.chatLocation.threadId, readThrough: index, isHidden: { message in
@@ -6488,10 +6498,15 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     
     private var selectionScrollSkipUpdate = false
     private func setupSelectionScrolling() {
-        self.selectionScrollDisplayLink = ConstantDisplayLinkAnimator(update: { [weak self] in
+        // MARK: Regram — drive selection auto-scroll at ProMotion .max with delta-time scaling.
+        var lastTimestamp = CACurrentMediaTime()
+        self.selectionScrollDisplayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] in
             self?.selectionScrollActivationTimer = nil
             if let strongSelf = self, let delta = strongSelf.selectionScrollDelta {
-                let distance: CGFloat = 15.0 * min(1.0, 0.15 + abs(delta * delta))
+                let now = CACurrentMediaTime()
+                let dt = min(1.0 / 20.0, max(1.0 / 240.0, now - lastTimestamp))
+                lastTimestamp = now
+                let distance: CGFloat = 15.0 * CGFloat(dt * 60.0) * min(1.0, 0.15 + abs(delta * delta))
                 let direction: ListViewScrollDirection = delta > 0.0 ? .up : .down
                 let _ = strongSelf.listView.scrollWithDirection(direction, distance: distance)
                 

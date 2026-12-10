@@ -194,7 +194,8 @@ final class MotionBakeRecording {
                     animation.beginTime = beginTime
                 }
                 if maxFps > 61.0, #available(iOS 15.0, *) {
-                    animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: maxFps, preferred: maxFps)
+                    // MARK: Regram — match list flight floor (80..maxFps) so header flights do not judder on ProMotion.
+                    animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
                 }
                 layer.add(animation, forKey: key)
             } else {

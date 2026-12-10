@@ -1,4 +1,5 @@
 import Foundation
+import RGSimpleSettings // MARK: Regram
 
 public struct ChatMediaSendItemOptions: Equatable {
     public var caption: NSAttributedString?
@@ -119,7 +120,8 @@ public func chatMediaSendPlan(items: [ChatMediaSendItemOptions], global: ChatMed
 public let chatMediaSendHighQualityPhotoDefaultsKey = "TG_photoHighQuality_v0"
 
 public func chatMediaSendInitialHighQualityPhoto(defaults: UserDefaults = .standard) -> Bool {
-    return defaults.bool(forKey: chatMediaSendHighQualityPhotoDefaultsKey)
+    // MARK: Regram — default HD photo quality ON when "Send Large Photos" is enabled.
+    return defaults.bool(forKey: chatMediaSendHighQualityPhotoDefaultsKey) || RGSimpleSettings.shared.sendLargePhotos
 }
 
 public func chatMediaSendPersistHighQualityPhoto(_ value: Bool, defaults: UserDefaults = .standard) {

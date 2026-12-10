@@ -78,6 +78,7 @@ public enum ProfileSectionRow: Equatable {
     case channelAdmins(count: Int?)
     case channelSubscribers(count: Int?)
     case memberRequests(count: Int)
+    case channelRecentActions // MARK: Regram
     case channelSettings
     /// The channel's direct messages as a chat-list row (today's `PeerInfoScreenPersonalChannelItem`).
     case directMessagesCard

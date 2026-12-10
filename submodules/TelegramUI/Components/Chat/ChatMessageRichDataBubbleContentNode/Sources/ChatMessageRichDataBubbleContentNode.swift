@@ -163,6 +163,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                                     // Text Size does not change the theme object, so it needs its own key or a
                                     // size change keeps serving the old layout.
                                     baseFontSize: CGFloat,
+                                    rgFontRevision: UInt64, // MARK: Regram — invalidate cached layout when custom font settings change.
                                     expandedDetails: [Int: Bool],
                                     expandedQuotePaths: Set<[Int]>,
                                     messageStableVersion: UInt32,
@@ -1030,12 +1031,14 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                     // scales by the same step a plain bubble's `messageFont` takes. The theme above stays
                     // authored at 17pt; the renderer applies the scale once.
                     let baseFontSize = item.presentationData.fontSize.baseDisplaySize
+                    let rgFontRevision = RGSimpleSettings.shared.fontConfigurationSnapshot.revision // MARK: Regram
                     let currentMessageStableVersion = item.message.stableVersion
                     let currentPendingEditKey = (item.attributes.updatingMedia?.richText).map({ ObjectIdentifier($0) })
                     if let current = currentPageLayout,
                        current.boundingWidth == suggestedBoundingWidth,
                        current.presentationThemeIdentity == presentationThemeIdentity,
                        current.baseFontSize == baseFontSize,
+                       current.rgFontRevision == rgFontRevision,
                        current.expandedDetails == currentExpandedDetails,
                        current.expandedQuotePaths == currentExpandedQuotePaths,
                        current.showMoreExpanded == showMoreExpanded,
@@ -1571,6 +1574,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                                 suggestedBoundingWidth,
                                 ObjectIdentifier(item.presentationData.theme.theme),
                                 item.presentationData.fontSize.baseDisplaySize,
+                                RGSimpleSettings.shared.fontConfigurationSnapshot.revision,
                                 self.currentExpandedDetails,
                                 self.currentExpandedQuotePaths,
                                 item.message.stableVersion,
@@ -1641,10 +1645,9 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                                 size: pageLayout.contentSize
                             )
                             self.updatePageViewVisibilityRect()
-                            if self.displayContentsUnderSpoilers || RGSimpleSettings.shared.automaticallyRevealSpoilers {
-                                self.displayContentsUnderSpoilers = true
-                                pageView.setDisplayContentsUnderSpoilers(true, atLocation: nil, animated: false)
-                            }
+                            // MARK: Regram — evaluate automaticallyRevealSpoilers dynamically instead of latching displayContentsUnderSpoilers true.
+                            let revealSpoilers = self.displayContentsUnderSpoilers || RGSimpleSettings.shared.automaticallyRevealSpoilers
+                            pageView.setDisplayContentsUnderSpoilers(revealSpoilers, atLocation: nil, animated: false)
                             let showTextAsPlaceholder = item.associatedData.showTextAsPlaceholder
                             var isTranslating = resolvedContent.isTranslating
                             if showTextAsPlaceholder {

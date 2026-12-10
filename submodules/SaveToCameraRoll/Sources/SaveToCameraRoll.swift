@@ -225,10 +225,22 @@ public func saveToCameraRollWithError(context: AccountContext, userLocation: Med
                             })
                         }
                     } else if isImage {
-                        guard let imageData = try? Data(contentsOf: URL(fileURLWithPath: mainData.path)), !imageData.isEmpty else {
+                        guard var imageData = try? Data(contentsOf: URL(fileURLWithPath: mainData.path)), !imageData.isEmpty else {
                             subscriber.putError(.generic)
                             return
                         }
+                        // MARK: Regram — PhotoKit rejects raw WebP bytes; transcode WebP to PNG before import on iOS.
+                        #if canImport(UIKit)
+                        if imageData.count >= 12,
+                           imageData[0] == 0x52, imageData[1] == 0x49, imageData[2] == 0x46, imageData[3] == 0x46,
+                           imageData[8] == 0x57, imageData[9] == 0x45, imageData[10] == 0x42, imageData[11] == 0x50 {
+                            guard let pngData = UIImage(data: imageData)?.pngData() else {
+                                subscriber.putError(.generic)
+                                return
+                            }
+                            imageData = pngData
+                        }
+                        #endif
                         PHPhotoLibrary.shared().performChanges({
                             PHAssetCreationRequest.forAsset().addResource(with: .photo, data: imageData, options: nil)
                         }, completionHandler: finish)
@@ -323,27 +335,36 @@ private func rgSaveVideoToPhotoLibrary(path: String, completion: @escaping (Bool
 }
 
 public func copyToPasteboard(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference) -> Signal<Void, NoError> {
+    // MARK: Regram — take(1), decode off-main without forcing JPEG UTI, and write UIPasteboard on the main queue.
     return fetchMediaData(context: context, userLocation: userLocation, mediaReference: mediaReference)
-    |> mapToSignal { state, isImage -> Signal<Void, NoError> in
-        if case let .data(data) = state, data.isComplete {
-            return Signal<Void, NoError> { subscriber in
-                let pasteboard = UIPasteboard.general
-
-                if mediaReference.media is TelegramMediaImage {
-                    if let fileData = try? Data(contentsOf: URL(fileURLWithPath: data.path), options: .mappedIfSafe) {
-                        pasteboard.setData(fileData, forPasteboardType: UTType.jpeg.identifier)
-                    }
+    |> filter { state, isImage in
+        if case let .data(data) = state {
+            return data.isComplete && isImage
+        }
+        return false
+    }
+    |> take(1)
+    |> mapToSignal { state, _ -> Signal<UIImage?, NoError> in
+        return Signal { subscriber in
+            Queue.concurrentDefaultQueue().async {
+                var image: UIImage?
+                if case let .data(data) = state {
+                    let rawData = data.read() ?? (try? Data(contentsOf: URL(fileURLWithPath: data.path)))
+                    image = rawData.flatMap { UIImage(data: $0) }
                 }
-                subscriber.putNext(Void())
+                subscriber.putNext(image)
                 subscriber.putCompletion()
-
-                return EmptyDisposable
             }
-        } else {
-            return .complete()
+            return EmptyDisposable
         }
     }
-    |> mapToSignal { _ -> Signal<Void, NoError> in return .complete() }
+    |> deliverOnMainQueue
+    |> mapToSignal { image -> Signal<Void, NoError> in
+        if let image {
+            UIPasteboard.general.image = image
+        }
+        return .complete()
+    }
 }
 
 private func addAssetIdentifierToJPEG(_ imageData: Data, assetIdentifier: String) -> Data? {

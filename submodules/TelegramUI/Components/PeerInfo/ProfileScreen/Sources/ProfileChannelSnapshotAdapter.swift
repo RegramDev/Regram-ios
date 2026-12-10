@@ -188,6 +188,7 @@ extension ProfileSnapshot {
             canDeleteHistory: canDeleteHistory
         )
         menu.isBroadcast = true
+        menu.showAdminShortcuts = true // MARK: Regram
         menu.starGiftsAvailable = cachedData?.flags.contains(.starGiftsAvailable) ?? false
         // Today's More lists the buttons the header folded: the unfolded set's Search, gone from the row.
         let unfoldedKeys = peerInfoHeaderButtons(peer: peer, cachedData: data.cachedData, isOpenedFromChat: isOpenedFromChat, isExpanded: false, videoCallsEnabled: true, isSecretChat: false, isContact: false, threadInfo: nil)
@@ -196,6 +197,7 @@ extension ProfileSnapshot {
             menu.showsViewDiscussion = true
         }
         var channelWithMenu = channelSnapshot
+        channelWithMenu.showsRecentActions = isCreator || isAdmin // MARK: Regram
         channelWithMenu.menu = menu
         // Edit mode (slice 6c): the owner or any admin (`peerInfoCanEdit`); the fields and save need changeInfo.
         if isCreator || isAdmin {
@@ -221,7 +223,7 @@ private func profileChannelEditFacts(data: PeerInfoScreenData, channel: Telegram
         hasUsername: !(channel.addressName?.isEmpty ?? true),
         canChangeInfo: channel.hasPermission(.changeInfo),
         adminCanInviteUsers: channel.adminRights?.rights.contains(.canInviteUsers) == true,
-        canBanMembers: channel.hasPermission(.banMembers),
+        canBanMembers: channel.hasPermission(.banMembers) || channel.adminRights != nil, // MARK: Regram — match legacy PeerInfo allowing any channel admin to view admin/subscriber/recent-actions rows.
         canManageWelcomeMessages: channel.hasPermission(.manageWelcomeMessages),
         canViewStats: cachedData?.flags.contains(.canViewStats) ?? false,
         inviteCount: data.invitations.map { Int($0.count) } ?? 0,

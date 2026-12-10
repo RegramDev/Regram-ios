@@ -11,6 +11,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Reza/RGJoinedChatFolderPicker:RGJoinedChatFolderPicker", # MARK: Regram
         "//Reza/RGLocalGifts", # MARK: Regram
         "//Reza/RGSimpleSettings:RGSimpleSettings", # MARK: Regram
         "//Reza/RGStrings:RGStrings", # MARK: Regram

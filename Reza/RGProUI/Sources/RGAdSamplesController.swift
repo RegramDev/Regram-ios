@@ -9,6 +9,7 @@ import TelegramPresentationData
 import PresentationDataUtils
 import SwiftSignalKit
 import RGStrings
+import RGSwiftUI
 import RGAdFilter
 
 public func rgAdSamplesController(context: AccountContext, peerId: Int64? = nil) -> ViewController {
@@ -370,7 +371,7 @@ private final class RGAdLibraryController: RGAdTableController {
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard !tableView.isEditing, sections[indexPath.section] == .records, !loading, !failed, samples.indices.contains(indexPath.row) else { return nil }
         let sample = samples[indexPath.row]
-        let remove = UIContextualAction(style: .destructive, title: data.strings.Common_Delete) { [weak self] _, _, done in
+        let remove = UIContextualAction(style: .normal, title: data.strings.Common_Delete) { [weak self] _, _, done in
             guard let self else { done(false); return }
             self.session.perform(changes: true, { try $0.remove(sample) }) { [weak self] result in
                 switch result {
@@ -378,7 +379,7 @@ private final class RGAdLibraryController: RGAdTableController {
                     if let self, let index = self.samples.firstIndex(where: { $0.id == sample.id }) {
                         self.samples.remove(at: index)
                     }
-                    done(true)
+                    done(false)
                 case let .failure(error):
                     done(false)
                     self?.showError(error)
@@ -386,6 +387,7 @@ private final class RGAdLibraryController: RGAdTableController {
                 self?.reload()
             }
         }
+        remove.backgroundColor = rgSettingsSwipeActionColor(data.theme.list.itemDestructiveColor)
         let config = UISwipeActionsConfiguration(actions: [remove]); config.performsFirstActionWithFullSwipe = false; return config
     }
     private func confirmExport(trainingOnly: Bool) {

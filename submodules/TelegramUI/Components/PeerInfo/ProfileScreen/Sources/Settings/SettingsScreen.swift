@@ -162,6 +162,8 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         let hidePhoneInSettings: Bool
         let displayedPhone: String?
         let hideTabBarPermissionWarnings: Bool
+        let showProfileId: Bool
+        let hideNewsTab: Bool
         let localPremium: Bool
         let localGiftsEnabled: Bool
         let localStarsBalance: Int64?
@@ -177,6 +179,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     private var rgAppIconForegroundObserver: NSObjectProtocol?
     private var rgFeaturePreferencesObserver: NSObjectProtocol?
     private var rgLocalPremiumObserver: NSObjectProtocol?
+    private var rgHideNewsTabObserver: NSObjectProtocol?
     private var rgRootBackGestureDelegate: RGRootSettingsV2BackGestureDelegate?
     private var rgRootBackGesture: UIPanGestureRecognizer?
     private weak var rgRootBackTabs: TabBarController?
@@ -287,6 +290,9 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             self?.rgScheduleRefreshRezaState()
         }
         self.rgLocalPremiumObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.localPremiumDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.rgScheduleRefreshRezaState()
+        }
+        self.rgHideNewsTabObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.hideNewsTabDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.rgScheduleRefreshRezaState()
         }
         let showCallsTab = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
@@ -449,6 +455,8 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             hidePhoneInSettings: RGSimpleSettings.shared.hidePhoneInSettings,
             displayedPhone: displayedPhone,
             hideTabBarPermissionWarnings: RGSimpleSettings.shared.hideTabBarPermissionWarnings,
+            showProfileId: RGSimpleSettings.shared.showProfileId,
+            hideNewsTab: RGSimpleSettings.shared.hideNewsTab,
             localPremium: RGSimpleSettings.shared.localPremium,
             localGiftsEnabled: rgLocalGiftsEnabled(context: self.context),
             localStarsBalance: rgLocalGiftBalance(context: self.context),
@@ -696,6 +704,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         if let observer = self.rgAppIconForegroundObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgFeaturePreferencesObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgLocalPremiumObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgHideNewsTabObserver { NotificationCenter.default.removeObserver(observer) }
         if let gesture = self.rgRootBackGesture {
             if Thread.isMainThread {
                 gesture.view?.removeGestureRecognizer(gesture)

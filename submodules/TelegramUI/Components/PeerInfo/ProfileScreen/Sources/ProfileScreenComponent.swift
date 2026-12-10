@@ -32,6 +32,8 @@ import PeerInfoAvatarListNode
 import PeerAvatarGalleryUI
 import PhoneNumberFormat
 import LensTransition
+import RGSimpleSettings // MARK: Regram
+import RGProfileBadge // MARK: Regram
 
 /// The club's night as the page's card colours read it: a box, so the stored colour sampler reads the latest value without
 /// a capture list.
@@ -296,8 +298,8 @@ final class ProfileScreenComponent: Component {
                     label = strings.Profile_About
                 }
                 value = text
-                // The owner's Premium allows every link; otherwise only Telegram's own (today's bio entity sets).
-                let enabled: EnabledEntityTypes = textContext.ownerIsPremium ? [.allUrl, .mention, .hashtag] : [.internalUrl, .mention, .hashtag]
+                // MARK: Regram — allow external URLs in non-Premium user bios as in legacy PeerInfo.
+                let enabled: EnabledEntityTypes = [.allUrl, .mention, .hashtag]
                 valueText = ProfileScreenComponent.entityText(text, entities: generateTextEntities(text, enabledTypes: enabled), color: colors.value, linkColor: colors.accentAction, fontSize: 17.0)
                 let trimmed = trimToLineCount(text, lineCount: 3)
                 collapse = ProfileInfoCardView.Collapse(collapsedValue: ProfileScreenComponent.entityText(trimmed, entities: generateTextEntities(trimmed, enabledTypes: enabled), color: colors.value, linkColor: colors.accentAction, fontSize: 17.0), isExpanded: textContext.expandedRowIds.contains(rowId), moreTitle: strings.PeerInfo_BioExpand)
@@ -332,7 +334,8 @@ final class ProfileScreenComponent: Component {
                 // three lines with More as the bio (`PeerInfoScreenLabeledValueItem`'s `.multiLine` trims too).
                 label = strings.Channel_Info_Description
                 value = text
-                let enabled: EnabledEntityTypes = [.internalUrl, .mention, .hashtag]
+                // MARK: Regram — allow external URLs in private group descriptions as in legacy PeerInfo.
+                let enabled: EnabledEntityTypes = [.allUrl, .mention, .hashtag]
                 valueText = ProfileScreenComponent.entityText(text, entities: generateTextEntities(text, enabledTypes: enabled), color: colors.value, linkColor: colors.accentAction, fontSize: 17.0)
                 let trimmed = trimToLineCount(text, lineCount: 3)
                 collapse = ProfileInfoCardView.Collapse(collapsedValue: ProfileScreenComponent.entityText(trimmed, entities: generateTextEntities(trimmed, enabledTypes: enabled), color: colors.value, linkColor: colors.accentAction, fontSize: 17.0), isExpanded: textContext.expandedRowIds.contains(rowId), moreTitle: strings.PeerInfo_BioExpand)
@@ -1060,6 +1063,11 @@ final class ProfileScreenComponent: Component {
             self.headerView.onBadgeTap = { [weak self] badgeView in
                 self?.badgeTapped(badgeView)
             }
+            // MARK: Regram — profile role badge tooltip.
+            self.headerView.onRGBadgeTap = { [weak self] sourceView, badge in
+                guard let self, let component = self.component, let controller = self.controller else { return }
+                rgPresentProfileBadgeTooltip(context: component.context, controller: controller, sourceView: sourceView, badge: badge, presentationData: component.presentationData)
+            }
             self.headerView.onStatusTap = { [weak self] in
                 // A topic's subtitle pill: the group's chat (slice 5d).
                 self?.controller?.actionRouter.perform(.openTopicGroupChat)
@@ -1445,7 +1453,7 @@ final class ProfileScreenComponent: Component {
                                     infoInteractions[item.id] = interaction
                                 }
                             }
-                        case .addToGroup, .inviteToBot, .agentProvider, .agentAddProvider, .permission, .affiliate, .botSettings, .balanceTon, .balanceStars, .peerBalance, .groupSettings, .addMembers, .member, .channelAdmins, .channelSubscribers, .memberRequests, .channelSettings:
+                        case .addToGroup, .inviteToBot, .agentProvider, .agentAddProvider, .permission, .affiliate, .botSettings, .balanceTon, .balanceStars, .peerBalance, .groupSettings, .addMembers, .member, .channelAdmins, .channelSubscribers, .memberRequests, .channelRecentActions, .channelSettings:
                             if let item = ProfileScreenComponent.botSectionRow(row, rowsContext: botRowsContext, contents: &botRowContents, onToggle: { [weak self] kind, isOn in
                                 self?.controller?.actionRouter.perform(.setBotPermission(kind, isOn: isOn), source: .none)
                             }) {
@@ -1478,6 +1486,27 @@ final class ProfileScreenComponent: Component {
                         header = nil
                     }
                     stackSections.append(ProfileSectionStackView.Section(id: sectionId, header: header, rows: rows, footer: footer))
+                }
+                // MARK: Regram — surface user-selected Group Management rows directly on Group Profile v2.
+                if let group = snapshot.group, let edit = group.edit {
+                    var directGroupRows: [ProfileInfoCardView.Row] = []
+                    for editRow in profileGroupEditSections(edit.facts).flatMap({ $0 }) {
+                        guard let itemKind = rgGroupProfileSettingItem(for: editRow),
+                              RGSimpleSettings.shared.isGroupProfileSettingItemVisible(itemKind),
+                              let action = profileGroupEditRowAction(editRow) else {
+                            continue
+                        }
+                        if let disclosure = self.groupEditDisclosureRow(editRow, rowsContext: botRowsContext, contents: &botRowContents) {
+                            directGroupRows.append(disclosure)
+                            actionRowActions[disclosure.id] = action
+                        } else if let directAction = self.rgGroupDirectActionRow(editRow, strings: environment.strings, fontSize: component.presentationData.listsFontSize.itemListBaseFontSize) {
+                            directGroupRows.append(directAction)
+                            actionRowActions[directAction.id] = action
+                        }
+                    }
+                    if !directGroupRows.isEmpty {
+                        stackSections.append(ProfileSectionStackView.Section(id: "rg.groupManagement", header: nil, rows: directGroupRows, footer: nil))
+                    }
                 }
                 // MARK: Regram — append Reza metadata, local remark/member tools, and per-chat filter/anti-revoke cards.
                 let rgSections = rgBuildProfileRezaSections(
@@ -3340,7 +3369,7 @@ final class ProfileScreenComponent: Component {
             case .channelDirectMessagesCard:
                 return self.directMessagesCardRow(id: View.editRowId(row), contents: &self.editRowContents, theme: c.theme, cardColors: c.colors, isColored: c.isColored)
             default:
-                return self.groupEditDisclosureRow(row, rowsContext: c)
+                return self.groupEditDisclosureRow(row, rowsContext: c, contents: &self.editRowContents)
             }
         }
 
@@ -3527,7 +3556,7 @@ final class ProfileScreenComponent: Component {
 
         /// A group's disclosure rows in edit mode (slice 5c): today's items (`PeerInfoProfileItems.swift:1462-1884`), each
         /// with its settings icon and its label.
-        private func groupEditDisclosureRow(_ row: ProfileEditRow, rowsContext c: ProfileBotRowsContext) -> ProfileInfoCardView.Row? {
+        private func groupEditDisclosureRow(_ row: ProfileEditRow, rowsContext c: ProfileBotRowsContext, contents: inout [String: ProfileInfoRowCustomContent]) -> ProfileInfoCardView.Row? {
             guard let component = self.component else {
                 return nil
             }
@@ -3623,7 +3652,50 @@ final class ProfileScreenComponent: Component {
             default:
                 return nil
             }
-            return ProfileScreenComponent.disclosureRow(id: View.editRowId(row), icon: icon, title: title, value: value, titleIcon: titleIcon, rowsContext: c, contents: &self.editRowContents)
+            return ProfileScreenComponent.disclosureRow(id: View.editRowId(row), icon: icon, title: title, value: value, titleIcon: titleIcon, rowsContext: c, contents: &contents)
+        }
+
+        // MARK: Regram — build direct action rows (Add/Remove Community, Delete Group) for user-selected Group Profile management items.
+        private func rgGroupDirectActionRow(_ row: ProfileEditRow, strings: PresentationStrings, fontSize: CGFloat) -> ProfileInfoCardView.Row? {
+            let title: String
+            let color: UIColor
+            var icon: ProfileInfoCardView.Row.Icon?
+            var iconTint: ProfileInfoCardView.Tint?
+            switch row {
+            case .groupCommunity:
+                guard let component = self.component, let linked = component.data?.linkedCommunityData else {
+                    return nil
+                }
+                title = EnginePeer(linked.peer).displayTitle(strings: strings, displayOrder: component.presentationData.nameDisplayOrder)
+                color = ProfileInfoCardView.textSentinels.value
+                icon = generateTintedImage(image: UIImage(bundleImageName: "Item List/CommunitiesIcon"), color: .white).flatMap { .leading($0) }
+                iconTint = .accent
+            case .groupAddToCommunity:
+                title = strings.PeerInfo_Community_AddGroup
+                color = ProfileInfoCardView.textSentinels.accentAction
+                icon = generateTintedImage(image: UIImage(bundleImageName: "Item List/CommunitiesIcon"), color: .white).flatMap { .leading($0) }
+                iconTint = .accent
+            case .groupRemoveFromCommunity:
+                title = strings.PeerInfo_Community_RemoveGroup
+                color = ProfileInfoCardView.textSentinels.destructiveAction
+                icon = generateTintedImage(image: UIImage(bundleImageName: "Peer Info/RemoveIcon"), color: .white).flatMap { .leading($0) }
+                iconTint = .destructive
+            case .deleteGroup:
+                title = strings.Group_DeleteGroup
+                color = ProfileInfoCardView.textSentinels.destructiveAction
+            default:
+                return nil
+            }
+            return ProfileInfoCardView.Row(
+                id: "rg_direct_" + View.editRowId(row),
+                label: "",
+                value: NSAttributedString(string: title, font: Font.regular(fontSize), textColor: color),
+                icon: icon,
+                iconTint: iconTint,
+                isAction: true,
+                hasTap: true,
+                accessibilityLabel: title
+            )
         }
 
         /// Today's `crossDissolveContentExceptNavigationBar`: every view of the page cross-dissolves into the state just

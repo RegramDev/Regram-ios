@@ -15,6 +15,7 @@ import MultilineTextComponent
 import PlainButtonComponent
 import ChatMessageItemView
 import NewsFeedSupport
+import RGSimpleSettings // MARK: Regram
 
 /// What an expanded post row needs beyond the compact one: the chat's presentation (the bubble follows it) and where
 /// the content's taps go. The closures are the screen's; only the values take part in the component's equality.
@@ -319,7 +320,7 @@ private final class NewsGalleryItemView: UIView {
     /// A spoiler photo or video stays concealed until revealed on the screen: blurred, under the chat's dust.
     private func updateSpoiler(context: AccountContext, item: NewsGalleryMedia, size: CGSize, spoilerReveals: NewsSpoilerReveals?) {
         let messageId = item.message.id
-        let isConcealed = spoilerReveals?.isMediaConcealed(messageId: messageId, hasSpoiler: item.message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })) ?? false
+        let isConcealed = !RGSimpleSettings.shared.automaticallyRevealSpoilers && (spoilerReveals?.isMediaConcealed(messageId: messageId, hasSpoiler: item.message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })) ?? false) // MARK: Regram
         if isConcealed {
             let spoiler: NewsMediaSpoilerOverlayNode
             if let current = self.spoiler {

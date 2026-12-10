@@ -22,6 +22,7 @@ import AlertTransferHeaderComponent
 import AvatarComponent
 import PeerInfoUI
 import OwnershipTransferController
+import RGJoinedChatFolderPicker // MARK: Regram
 
 /// The names the copied action flows reach on the old screen's node (`chatListDisplayNode.effectiveContainerNode`
 /// …), backed by v2's page hosts: the folders' pages, and the inline forum's while it is open.
@@ -490,6 +491,10 @@ extension ChatListV2Screen {
                     if !didJoin {
                         return
                     }
+                    // MARK: Regram — offer folder picker after joining a forum group.
+                    rgPresentFolderPickerAfterJoining(context: self.context, peerId: peerId, present: { [weak self] controller in
+                        self?.present(controller, in: .window(.root))
+                    })
                     Queue.mainQueue().after(0.5) { [weak self] in
                         guard let self else {
                             return

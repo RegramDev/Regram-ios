@@ -2216,7 +2216,11 @@ extension ChatControllerImpl {
                     ], actionLayout: .vertical), in: .window(.root))
                     return
                 }
-                let richText: RichTextMessageAttribute? = editRoute == .rich ? RichTextMessageAttribute(instantPage: instantPage(from: content), fullInstantPage: nil) : nil
+                // MARK: Regram — honor enablePanguOnEditing on rich message edits as well.
+                let editChatPanguOverride = RGSimpleSettings.shared.chatPreferences(accountId: strongSelf.context.account.peerId.toInt64(), peerId: strongSelf.chatLocation.peerId?.toInt64() ?? 0).panguSpacing
+                let applyEditPangu = RGSimpleSettings.shared.enablePanguOnEditing && editChatPanguOverride != false
+                let richContent = editRoute == .rich ? rgTransformChatInputContent(content, applyPangu: applyEditPangu, defaultFormat: .none) : content
+                let richText: RichTextMessageAttribute? = editRoute == .rich ? RichTextMessageAttribute(instantPage: instantPage(from: richContent), fullInstantPage: nil) : nil
 
                 let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                 var entitiesAttribute: TextEntitiesMessageAttribute?

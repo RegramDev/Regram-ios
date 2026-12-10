@@ -972,6 +972,7 @@ Matching is case-insensitive.";
 "Summary.RangeFailed" = "Message retrieval did not complete. Check the connection and retry.";
 "Summary.RangeEmpty" = "No usable text in this interval, or messages could not be retrieved.";
 "Summary.RangeTooLarge" = "This interval exceeds the request limit. Choose a shorter interval. Text is not silently truncated and uploaded.";
+"Summary.ProtectedChat" = "Protected chats cannot be uploaded to a summary service.";
 "DNSDiagnostics.Title" = "DNS and IP resolution test";
 "DNSDiagnostics.Host" = "Hostname or IP to test";
 "DNSDiagnostics.Start" = "Start resolution test";

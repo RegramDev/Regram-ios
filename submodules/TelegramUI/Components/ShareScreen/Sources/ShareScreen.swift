@@ -13,6 +13,7 @@ import BundleIconComponent
 import MultilineTextComponent
 import ComponentDisplayAdapters
 import ShareController
+import LocalizedPeerData // MARK: Regram
 import AnimatedTextComponent
 import UndoUI
 import SaveToCameraRoll
@@ -1012,7 +1013,7 @@ private final class ShareScreenComponent: Component {
                     if index != 0 {
                         subtitle.append(AnimatedTextComponent.Item(id: "separator-\(peer.id)", isUnbreakable: true, content: .text(", ")))
                     }
-                    let name = peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayPeer(peer).compactDisplayTitle
+                    let name = peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayPeer(peer).rgGroupCompactDisplayTitle(accountId: model.context.account.peerId.toInt64()) // MARK: Regram
                     subtitle.append(AnimatedTextComponent.Item(id: peer.id, isUnbreakable: true, content: .text(name)))
                 }
             }
@@ -1085,7 +1086,7 @@ private final class ShareScreenComponent: Component {
             let sheetDefaultHeight: CGFloat = loadingNode == nil ? min(540.0, height) : (loadingNode is ShareProlongedLoadingContainerNode ? 420.0 : 260.0)
             let size = self.sheet.update(transition: transition, component: AnyComponent(ResizableSheetComponent<EnvironmentType>(
                 content: AnyComponent(ShareScreenBodyComponent(content: AnyComponent(content), loadingNode: loadingNode, loadingHeight: isEmbedded ? height : sheetDefaultHeight)),
-                titleItem: AnyComponent(ShareScreenHeaderComponent(title: nestedPeer.map { model.displayPeer($0).compactDisplayTitle } ?? strings.ShareScreen_Title, subtitle: model.forumPeer == nil ? subtitle : [AnimatedTextComponent.Item(id: "topic", isUnbreakable: true, content: .text(model.forumPeer?._asPeer().isMonoForum == true ? strings.ShareMenu_SelectChats : strings.ShareMenu_SelectTopic))], theme: theme, isHidden: loadingNode == nil && model.isSearching && nestedPeer == nil)),
+                titleItem: AnyComponent(ShareScreenHeaderComponent(title: nestedPeer.map { model.displayPeer($0).rgGroupCompactDisplayTitle(accountId: model.context.account.peerId.toInt64()) } ?? strings.ShareScreen_Title, subtitle: model.forumPeer == nil ? subtitle : [AnimatedTextComponent.Item(id: "topic", isUnbreakable: true, content: .text(model.forumPeer?._asPeer().isMonoForum == true ? strings.ShareMenu_SelectChats : strings.ShareMenu_SelectTopic))], theme: theme, isHidden: loadingNode == nil && model.isSearching && nestedPeer == nil)),
                 leftItem: AnyComponent(ShareScreenBarButtonComponent(theme: theme, title: nestedPeer == nil ? strings.Common_Close : strings.Common_Back, icon: nestedPeer == nil ? "Navigation/Close" : "Navigation/Back", isVisible: loadingNode != nil || !model.isSearching || nestedPeer != nil, action: {
                     if loadingNode != nil { (controller() as? ShareScreen)?.close() } else if model.forumPeer != nil { model.closeForum() } else if model.communityPeer != nil { model.closeCommunity() } else { (controller() as? ShareScreen)?.close() }
                 })),

@@ -60,7 +60,83 @@ private struct MessageContextMenuData {
     let canEdit: Bool
     let canSelect: Bool
     let resourceStatus: EngineMediaResource.FetchStatus?
+    let copyMediaResource: TelegramMediaResource? // MARK: Regram
     let messageActions: ChatAvailableMessageActions
+}
+
+// MARK: Regram — resolve copyable image resources across HD (`w`) and display (`y`/progressive) representations and uncompressed raster image files.
+private func rgIsCopyableImageFile(_ file: TelegramMediaFile) -> Bool {
+    guard !file.isSticker, file.mimeType.hasPrefix("image/") else {
+        return false
+    }
+    let mime = file.mimeType.lowercased()
+    return mime != "image/gif" && mime != "image/svg+xml" && mime != "image/vnd.adobe.photoshop" && mime != "image/x-photoshop"
+}
+
+private func rgImageCopyCandidateResources(_ image: TelegramMediaImage) -> [TelegramMediaResource] {
+    var result: [TelegramMediaResource] = []
+    var seen = Set<String>()
+    func appendUnique(_ resource: TelegramMediaResource?) {
+        guard let resource else { return }
+        let key = resource.id.stringRepresentation
+        if seen.insert(key).inserted {
+            result.append(resource)
+        }
+    }
+    appendUnique(largestImageRepresentation(image.representations)?.resource)
+    appendUnique(progressiveImageRepresentation(image.representations)?.resource)
+    appendUnique(image.representationForDisplayAtSize(PixelDimensions(width: 1280, height: 1280))?.resource)
+    return result
+}
+
+private func rgResolveCopyMediaResourceStatus(context: AccountContext, resources: [TelegramMediaResource]) -> Signal<(EngineMediaResource.FetchStatus?, TelegramMediaResource?), NoError> {
+    guard !resources.isEmpty else {
+        return .single((nil, nil))
+    }
+    if resources.count == 1 {
+        let resource = resources[0]
+        return context.engine.resources.status(resource: EngineMediaResource(resource))
+        |> take(1)
+        |> map { ($0, resource) }
+    }
+    return combineLatest(resources.map { resource in
+        context.engine.resources.status(resource: EngineMediaResource(resource))
+        |> take(1)
+    })
+    |> map { statuses in
+        for (resource, status) in zip(resources, statuses) {
+            if case .Local = status {
+                return (status, resource)
+            }
+        }
+        return (statuses.first, resources.first)
+    }
+}
+
+private func rgCopyImageResourceToPasteboard(context: AccountContext, resource: TelegramMediaResource, copied: @escaping () -> Void, fallback: @escaping () -> Void) {
+    let _ = (context.engine.resources.data(resource: EngineMediaResource(resource), incremental: true)
+    |> take(1)
+    |> mapToSignal { data -> Signal<UIImage?, NoError> in
+        guard data.isComplete else {
+            return .single(nil)
+        }
+        return Signal { subscriber in
+            Queue.concurrentDefaultQueue().async {
+                let rawData = data.read() ?? (try? Data(contentsOf: URL(fileURLWithPath: data.path)))
+                subscriber.putNext(rawData.flatMap { UIImage(data: $0) })
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
+    }
+    |> deliverOnMainQueue).startStandalone(next: { image in
+        if let image {
+            UIPasteboard.general.image = image
+            copied()
+        } else {
+            fallback()
+        }
+    })
 }
 
 func canEditMessage(context: AccountContext, limitsConfiguration: EngineConfiguration.Limits, message: EngineRawMessage) -> Bool {
@@ -390,10 +466,10 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
         richMessageInstantPage = richTextAttribute.instantPage
     }
 
-    var imageResource: TelegramMediaResource?
     var isExpired = false
     var isPoll = false
     var diceEmoji: String?
+    var imageCopyCandidates: [TelegramMediaResource] = [] // MARK: Regram
     for media in message.effectiveMedia {
         if media is TelegramMediaExpiredContent {
             isExpired = true
@@ -401,22 +477,17 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
             isPoll = true
         } else if let dice = media as? TelegramMediaDice {
             diceEmoji = dice.emoji
-        } else if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
-            imageResource = largest.resource
+        } else if let image = media as? TelegramMediaImage {
+            imageCopyCandidates = rgImageCopyCandidateResources(image)
+        } else if let file = media as? TelegramMediaFile, rgIsCopyableImageFile(file) {
+            imageCopyCandidates = [file.resource]
         }
     }
 
-    let resourceStatus: Signal<EngineMediaResource.FetchStatus?, NoError>
-    if let imageResource {
-        resourceStatus = context.engine.resources.status(resource: EngineMediaResource(imageResource))
-        |> take(1)
-        |> map(Optional.init)
-    } else {
-        resourceStatus = .single(nil)
-    }
+    let resourceStatus = rgResolveCopyMediaResourceStatus(context: context, resources: imageCopyCandidates)
 
     return resourceStatus
-    |> map { resourceStatus -> ContextController.Items in
+    |> map { resourceStatus, resolvedImageResource -> ContextController.Items in
         let resourceAvailable: Bool
         if let resourceStatus, case .Local = resourceStatus {
             resourceAvailable = true
@@ -430,7 +501,7 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
         actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Chat_EphemeralMessage_AnchoredInfo, textFont: .small, icon: { _ in return nil }, action: noAction)))
         actions.append(.separator)
         
-        let hasCopyableContent = !message.text.isEmpty || richMessageInstantPage != nil || diceEmoji != nil || (resourceAvailable && imageResource != nil)
+        let hasCopyableContent = !message.text.isEmpty || richMessageInstantPage != nil || diceEmoji != nil || (resourceAvailable && resolvedImageResource != nil)
         if hasCopyableContent && !isCopyProtected && !isExpired && !isPoll {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
@@ -453,17 +524,12 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
                     })
                 }
 
-                if message.text.isEmpty, richMessageInstantPage == nil, diceEmoji == nil, resourceAvailable, let imageResource {
-                    let _ = (context.engine.resources.data(resource: EngineMediaResource(imageResource), incremental: true)
-                    |> take(1)
-                    |> deliverOnMainQueue).startStandalone(next: { data in
-                        if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)), let image = UIImage(data: imageData) {
-                            UIPasteboard.general.image = image
-                            Queue.mainQueue().after(0.2, {
-                                controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied))
-                            })
-                        }
-                    })
+                if message.text.isEmpty, richMessageInstantPage == nil, diceEmoji == nil, resourceAvailable, let imageResource = resolvedImageResource {
+                    rgCopyImageResourceToPasteboard(context: context, resource: imageResource, copied: {
+                        Queue.mainQueue().after(0.2, {
+                            controllerInteraction.displayUndo(.copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied))
+                        })
+                    }, fallback: {})
                 } else {
                     copyText()
                 }
@@ -741,7 +807,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
     }
     
     var loadStickerSaveStatus: EngineMedia.Id?
-    var loadCopyMediaResource: TelegramMediaResource?
+    var loadCopyMediaResources: [TelegramMediaResource] = [] // MARK: Regram
     var isAction = false
     var isGiveawayServiceMessage = false
     var diceEmoji: String?
@@ -752,7 +818,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     loadStickerSaveStatus = file.fileId
                 }
                 if loadStickerSaveStatus == nil {
-                    loadCopyMediaResource = file.resource
+                    loadCopyMediaResources = [file.resource]
                 }
             } else if media is TelegramMediaAction || media is TelegramMediaExpiredContent {
                 isAction = true
@@ -766,7 +832,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 }
             } else if let image = media as? TelegramMediaImage {
                 if !messages[0].containsSecretMedia {
-                    loadCopyMediaResource = largestImageRepresentation(image.representations)?.resource
+                    loadCopyMediaResources = rgImageCopyCandidateResources(image)
                 }
             } else if let dice = media as? TelegramMediaDice {
                 diceEmoji = dice.emoji
@@ -774,6 +840,17 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 if story.isMention {
                     isAction = true
                 }
+            }
+        }
+    } else if let firstMessage = messages.first, !firstMessage.containsSecretMedia {
+        // MARK: Regram — resolve the tapped album item's media so Copy and Save Photo stay available in albums.
+        for media in firstMessage.effectiveMedia {
+            if let image = media as? TelegramMediaImage {
+                loadCopyMediaResources = rgImageCopyCandidateResources(image)
+                break
+            } else if let file = media as? TelegramMediaFile, !file.isSticker {
+                loadCopyMediaResources = [file.resource]
+                break
             }
         }
     }
@@ -859,12 +936,8 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         |> map(Optional.init)
     }
     
-    var loadResourceStatusSignal: Signal<EngineMediaResource.FetchStatus?, NoError> = .single(nil)
-    if let loadCopyMediaResource = loadCopyMediaResource {
-        loadResourceStatusSignal = context.engine.resources.status(resource: EngineMediaResource(loadCopyMediaResource))
-        |> take(1)
-        |> map(Optional.init)
-    }
+    // MARK: Regram — prefer highest-resolution cached representation (full HD or display copy).
+    let loadResourceStatusSignal = rgResolveCopyMediaResourceStatus(context: context, resources: loadCopyMediaResources)
     
     let loadLimits = context.engine.data.get(
         TelegramEngine.EngineData.Item.Configuration.Limits(),
@@ -933,7 +1006,8 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         context.engine.peers.notificationSoundList() |> take(1),
         context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
     )
-    |> map { limitsAndAppConfig, stickerSaveStatus, resourceStatus, messageActions, updatingMessageMedia, infoSummaryData, isMessageRead, messageViewsPrivacyTips, availableReactions, sharedData, notificationSoundList, accountPeer -> (MessageContextMenuData, [EngineMessage.Id: ChatUpdatingMessageMedia], InfoSummaryData, AppConfiguration, Bool, Int32, AvailableReactions?, TranslationSettings, LoggingSettings, NotificationSoundList?, EnginePeer?) in
+    |> map { limitsAndAppConfig, stickerSaveStatus, resourceStatusAndMedia, messageActions, updatingMessageMedia, infoSummaryData, isMessageRead, messageViewsPrivacyTips, availableReactions, sharedData, notificationSoundList, accountPeer -> (MessageContextMenuData, [EngineMessage.Id: ChatUpdatingMessageMedia], InfoSummaryData, AppConfiguration, Bool, Int32, AvailableReactions?, TranslationSettings, LoggingSettings, NotificationSoundList?, EnginePeer?) in
+        let (resourceStatus, copyMediaResource) = resourceStatusAndMedia // MARK: Regram
         let (limitsConfiguration, appConfig) = limitsAndAppConfig
         var canEdit = false
         if !isAction {
@@ -978,6 +1052,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             canEdit: canEdit && !isEmbeddedMode,
             canSelect: canSelect && !isEmbeddedMode,
             resourceStatus: resourceStatus,
+            copyMediaResource: copyMediaResource,
             messageActions: messageActions
         )
         
@@ -1415,12 +1490,15 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         
         var messageText: String = ""
-        for message in messages {
-            if !message.text.isEmpty {
+        var rgTextSourceMessage = messages[0] // MARK: Regram — track which album item holds the caption so copying text never overwrites the clipboard with "".
+        for candidate in messages {
+            if !candidate.text.isEmpty {
                 if messageText.isEmpty {
-                    messageText = message.text
+                    messageText = candidate.text
+                    rgTextSourceMessage = candidate
                 } else {
                     messageText = ""
+                    rgTextSourceMessage = messages[0]
                     break
                 }
             }
@@ -1479,6 +1557,8 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
             if media is TelegramMediaImage {
                 isImage = true
+            } else if let file = media as? TelegramMediaFile, rgIsCopyableImageFile(file) { // MARK: Regram
+                isImage = true
             }
         }
         
@@ -1505,15 +1585,15 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                         })
                                         return
                                     }
-                                    var messageText = message.text
+                                    var messageText = rgTextSourceMessage.text
                                     var messageEntities: [MessageTextEntity]?
                                     var restrictedText: String?
-                                    for attribute in message.attributes {
+                                    for attribute in rgTextSourceMessage.attributes {
                                         if let attribute = attribute as? TextEntitiesMessageAttribute {
                                             messageEntities = attribute.entities
                                         }
                                         if let attribute = attribute as? RestrictedContentMessageAttribute {
-                                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: message.author?.id.id._internalGetInt64Value()) ?? ""
+                                            restrictedText = attribute.platformText(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }, chatId: rgTextSourceMessage.author?.id.id._internalGetInt64Value()) ?? ""
                                         }
                                         if let attribute = attribute as? AudioTranscriptionMessageAttribute {
                                             messageText = attribute.text
@@ -1527,9 +1607,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                         if let translationState = chatPresentationInterfaceState.translationState, translationState.isEnabled {
                                             translateToLang = translationState.toLang
                                         }
-                                        if controllerInteraction.summarizedMessageIds.contains(message.id), let attribute = message.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
+                                        if controllerInteraction.summarizedMessageIds.contains(rgTextSourceMessage.id), let attribute = rgTextSourceMessage.attributes.first(where: { $0 is SummarizationMessageAttribute }) as? SummarizationMessageAttribute, let summary = attribute.summaryForLang(translateToLang) {
                                             storeMessageTextInPasteboard(summary.text, entities: summary.entities)
-                                        } else if let translateToLang, let translation = message.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
+                                        } else if let translateToLang, let translation = rgTextSourceMessage.attributes.first(where: { ($0 as? TranslationMessageAttribute)?.toLang == translateToLang }) as? TranslationMessageAttribute, !translation.text.isEmpty {
                                             storeMessageTextInPasteboard(translation.text, entities: translation.entities)
                                         } else {
                                             storeMessageTextInPasteboard(messageText, entities: messageEntities)
@@ -1541,43 +1621,32 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                                         controllerInteraction.displayUndo(content)
                                     })
                                 }
-                                if resourceAvailable {
-                                    for media in message.effectiveMedia {
-                                        if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
-                                            let _ = (context.engine.resources.data(resource: EngineMediaResource(largest.resource), incremental: true)
-                                            |> take(1)
-                                            |> deliverOnMainQueue).startStandalone(next: { data in
-                                                if data.isComplete, let imageData = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
-                                                    if let image = UIImage(data: imageData) {
-                                                        // A rich message is sent with `text: ""`, so `messageText` is
-                                                        // empty even when the bubble is full of content — copying the
-                                                        // bare image would throw the whole document away. Treat a rich
-                                                        // page like non-empty text (`copyTextWithEntities` short-circuits
-                                                        // to the rich clipboard formats). Matches the sibling Copy action
-                                                        // in `chatAnchoredMessageContextMenuItems`, which already gates on
-                                                        // `richMessageInstantPage == nil`.
-                                                        if !messageText.isEmpty || richMessageInstantPage != nil {
-                                                            copyTextWithEntities()
-                                                        } else {
-                                                            UIPasteboard.general.image = image
-                                                            
-                                                            Queue.mainQueue().after(0.2, {
-                                                                let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied)
-                                                                controllerInteraction.displayUndo(content)
-                                                            })
-                                                        }
-                                                    } else {
-                                                        copyTextWithEntities()
-                                                    }
-                                                } else {
-                                                    copyTextWithEntities()
-                                                }
-                                            })
-                                            break
-                                        } else {
-                                            copyTextWithEntities()
-                                            break
+                                // MARK: Regram — copy image using resolved cached representation (HD/display/image file); never fall back to empty text copy on decode failure.
+                                if resourceAvailable, isImage, messageText.isEmpty, richMessageInstantPage == nil {
+                                    let resolvedResource: TelegramMediaResource? = data.copyMediaResource ?? {
+                                        for media in message.effectiveMedia {
+                                            if let image = media as? TelegramMediaImage {
+                                                return rgImageCopyCandidateResources(image).first
+                                            } else if let file = media as? TelegramMediaFile, rgIsCopyableImageFile(file) {
+                                                return file.resource
+                                            }
                                         }
+                                        return nil
+                                    }()
+                                    let copyImageFailed = {
+                                        Queue.mainQueue().after(0.2, {
+                                            controllerInteraction.displayUndo(.info(title: nil, text: chatPresentationInterfaceState.strings.Login_UnknownError, timeout: nil, customUndoText: nil))
+                                        })
+                                    }
+                                    if let resolvedResource {
+                                        rgCopyImageResourceToPasteboard(context: context, resource: resolvedResource, copied: {
+                                            Queue.mainQueue().after(0.2, {
+                                                let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied)
+                                                controllerInteraction.displayUndo(content)
+                                            })
+                                        }, fallback: copyImageFailed)
+                                    } else {
+                                        copyImageFailed()
                                     }
                                 } else {
                                     copyTextWithEntities()
@@ -1662,13 +1731,17 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         if resourceAvailable, !message.containsSecretMedia && !isCopyProtected {
             var mediaReference: AnyMediaReference?
             var isVideo = false
+            // MARK: Regram — pass MessageReference so expired HD file references can refresh, and support uncompressed image files.
             for media in message.effectiveMedia {
                 if let image = media as? TelegramMediaImage, let _ = largestImageRepresentation(image.representations) {
-                    mediaReference = ImageMediaReference.standalone(media: image).abstract
+                    mediaReference = ImageMediaReference.message(message: MessageReference(message), media: image).abstract
                     break
                 } else if let file = media as? TelegramMediaFile, file.isVideo {
-                    mediaReference = FileMediaReference.standalone(media: file).abstract
+                    mediaReference = FileMediaReference.message(message: MessageReference(message), media: file).abstract
                     isVideo = true
+                    break
+                } else if let file = media as? TelegramMediaFile, rgIsCopyableImageFile(file) {
+                    mediaReference = FileMediaReference.message(message: MessageReference(message), media: file).abstract
                     break
                 }
             }
@@ -2975,6 +3048,17 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
                     }, action: { _, f in
+                        // MARK: Regram — copy quick-reply/welcome photos instead of storing an empty string.
+                        if resourceAvailable, isImage, messageText.isEmpty, richMessageInstantPage == nil, let resolvedResource = data.copyMediaResource {
+                            rgCopyImageResourceToPasteboard(context: context, resource: resolvedResource, copied: {
+                                Queue.mainQueue().after(0.2, {
+                                    let content: UndoOverlayContent = .copy(text: chatPresentationInterfaceState.strings.Conversation_ImageCopied)
+                                    controllerInteraction.displayUndo(content)
+                                })
+                            }, fallback: {})
+                            f(.default)
+                            return
+                        }
                         if let richMessageInstantPage {
                             UIPasteboard.general.items = [richMessagePasteboardItem(fromInstantPage: richMessageInstantPage)]
                             Queue.mainQueue().after(0.2, {
@@ -3139,13 +3223,19 @@ private func rgImportSettingsBackup(context: AccountContext, message: EngineRawM
     |> take(1)
     |> map { $0 as EngineMediaResource.ResourceData? }
     |> timeout(30.0, queue: .mainQueue(), alternate: .single(nil))
-    |> deliverOn(Queue.concurrentDefaultQueue())
-    |> map { data -> RGSettingsBackup? in
-        guard let data else { return nil }
-        return try? RGSettingsBackup.read(from: URL(fileURLWithPath: data.path))
+    |> mapToSignal { data -> Signal<RGSettingsBackup?, NoError> in
+        guard let data else { return .single(nil) }
+        return Signal { subscriber in
+            Queue.concurrentDefaultQueue().async {
+                let backup = (data.read().flatMap { try? RGSettingsBackup.decode($0) }) ?? (try? RGSettingsBackup.read(from: URL(fileURLWithPath: data.path)))
+                subscriber.putNext(backup)
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
     }
+    |> afterDisposed { fetch.dispose() }
     |> deliverOnMainQueue).startStandalone(next: { backup in
-        fetch.dispose()
         if let backup {
             openPreview(backup)
         } else {
@@ -3181,16 +3271,22 @@ private func rgImportMessageFilterRules(context: AccountContext, message: Engine
     |> filter { $0.isComplete }
     |> take(1)
     |> map { $0 as EngineMediaResource.ResourceData? }
-    |> timeout(30.0, queue: .concurrentDefaultQueue(), alternate: .single(nil))
-    |> deliverOn(Queue.concurrentDefaultQueue())
-    |> map { data -> [RGMessageFilterRule] in
-        guard let data, data.availableSize <= maxImportSize, let contents = try? String(contentsOfFile: data.path, encoding: .utf8) else {
-            return []
+    |> timeout(30.0, queue: .mainQueue(), alternate: .single(nil))
+    |> mapToSignal { data -> Signal<[RGMessageFilterRule], NoError> in
+        guard let data, data.availableSize <= maxImportSize else {
+            return .single([])
         }
-        return RGMessageFilter.decode(contents)
+        return Signal { subscriber in
+            Queue.concurrentDefaultQueue().async {
+                let contents = data.read().flatMap { String(data: $0, encoding: .utf8) } ?? (try? String(contentsOfFile: data.path, encoding: .utf8))
+                subscriber.putNext(contents.map { RGMessageFilter.decode($0) } ?? [])
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
     }
+    |> afterDisposed { fetchDisposable.dispose() }
     |> deliverOnMainQueue).startStandalone(next: { imported in
-        fetchDisposable.dispose()
 
         let text: String
         if imported.isEmpty {

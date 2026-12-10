@@ -11,6 +11,7 @@ import ChatListV2Model
 import ChatListV2ListHost
 import ListViewItemCoreListHost
 import ItemListUI
+import RGSimpleSettings // MARK: Regram
 
 /// One folder page: the list host and its data (design sections 7 and 8). Moves the Postbox window ahead of the user
 /// (`chatListV2WindowRequest`), from the loaded rows and from a flight's planned rest.
@@ -152,12 +153,13 @@ final class ChatListV2PageView: UIView {
     /// confirm their unread counters, refresh non-contacts' story stats, and hide a revealed hidden row once none is on
     /// screen. Runs when the visible range changes.
     func visibleRowsMaybeChanged(force: Bool = false) {
-        self.updateScrollIndicator()
         guard let layout = self.layout else {
             return
         }
-        let viewport = CGRect(x: 0.0, y: layout.insets.top, width: layout.size.width, height: max(0.0, layout.size.height - layout.insets.top - layout.insets.bottom))
+        // MARK: Regram — compute loadedRows() once per scroll frame instead of twice.
         let rows = self.loadedRows()
+        self.updateScrollIndicator(rows: rows)
+        let viewport = CGRect(x: 0.0, y: layout.insets.top, width: layout.size.width, height: max(0.0, layout.size.height - layout.insets.top - layout.insets.bottom))
         let visible = rows.filter { $0.frame.height > 0.0 && $0.frame.intersects(viewport) }
         guard let first = visible.first?.index, let last = visible.last?.index else {
             return
@@ -258,7 +260,14 @@ final class ChatListV2PageView: UIView {
             let coreList = self.listView.coreList
             // Only the pinned rows are measured (this runs every frame while the rows move).
             for index in range {
-                guard let view = coreList.loadedItemView(at: index), let item = ((view as? ListViewItemCoreListView)?.itemNode as? ChatListItemNode)?.item, item.isPinned else {
+                guard let view = coreList.loadedItemView(at: index), let item = ((view as? ListViewItemCoreListView)?.itemNode as? ChatListItemNode)?.item else {
+                    continue
+                }
+                if !item.isPinned {
+                    // MARK: Regram — pinned rows form a prefix after optional group-reference rows; stop scanning once normal peers begin.
+                    if case .peer = item.content {
+                        break
+                    }
                     continue
                 }
                 if case let .groupReference(groupReference) = item.content, groupReference.hiddenByDefault {
@@ -327,7 +336,8 @@ final class ChatListV2PageView: UIView {
         } else {
             // A change the user made moves the rows into place as ListView's insertion animation did (0.4 s spring,
             // LV:7); data traffic applies at once (`chatListV2AnimatesUpdate`).
-            self.listView.update(size: layout.size, insets: listInsets, items: update.items, transition: update.isAnimated ? ChatListV2PageView.userChangeTransition : .immediate)
+            // MARK: Regram — honor keepNewChatsVisibleAtTop when pinning the first row inside the search fold.
+            self.listView.update(size: layout.size, insets: listInsets, items: update.items, transition: update.isAnimated ? ChatListV2PageView.userChangeTransition : .immediate, pinFirstRowInFold: RGSimpleSettings.shared.keepNewChatsVisibleAtTop)
         }
         // A keyboard step's chat outside the window: scrolled to once a window holds it, dropped when the requested window
         // came without it (an update of the old window in between keeps it).
@@ -357,7 +367,7 @@ final class ChatListV2PageView: UIView {
     }
 
     /// The indicator (ListView.swift:4594-4712, 920-945), from the visible rows' presented frames.
-    func updateScrollIndicator() {
+    func updateScrollIndicator(rows precomputedRows: [(index: Int, entry: ChatListNodeEntry, itemNode: ChatListItemNode?, frame: CGRect)]? = nil) {
         guard let layout = self.layout else {
             return
         }
@@ -366,7 +376,7 @@ final class ChatListV2PageView: UIView {
             self.scrollIndicatorColor = theme.list.scrollIndicatorColor
             self.scrollIndicator.image = generateStretchableFilledCircleImage(diameter: 3.0, color: theme.list.scrollIndicatorColor)
         }
-        let rows = self.loadedRows().filter { $0.frame.height > 0.0 }
+        let rows = (precomputedRows ?? self.loadedRows()).filter { $0.frame.height > 0.0 }
         let top = rows.first(where: { $0.frame.maxY >= layout.insets.top })
         let bottom = rows.last(where: { $0.frame.minY <= layout.size.height - layout.insets.bottom })
         var frame: CGRect?

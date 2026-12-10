@@ -401,7 +401,7 @@ extension ChatMediaEditorScreen.Node {
 
         let resetButton = ChatMediaEditorCropResetButton(type: .custom)
         resetButton.isExclusiveTouch = true
-        resetButton.titleLabel?.font = UIFont.systemFont(ofSize: 13.0)
+        resetButton.titleLabel?.font = Font.regular(13.0) // MARK: Regram
         resetButton.setTitleColor(.white, for: .normal)
         resetButton.setTitle(self.context.sharedContext.currentPresentationData.with { $0 }.strings.PhotoEditor_CropReset, for: .normal)
         resetButton.sizeToFit()

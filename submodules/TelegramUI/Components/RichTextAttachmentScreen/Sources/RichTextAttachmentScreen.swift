@@ -1540,6 +1540,7 @@ final class RichTextAttachmentScreenComponent: Component {
             defer { self.isUpdating = false }
 
             if self.component == nil {
+                rgInstallRichTextEditorFontProvider() // MARK: Regram — honor RGTypography in standalone rich text editor.
                 // Before anything reads or configures it. Below 18.4 the flag simply has no effect —
                 // the engine's public header uses UIKit types newer than this module's floor — which
                 // is the right behaviour for a debug toggle: the shipping editor, no half-state.

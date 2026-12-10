@@ -20,7 +20,13 @@ public extension UIColor {
 
 @available(iOS 13.0, *)
 public enum FontResolver {
+    // MARK: Regram — optional host font hook so RichTextEditorUIKit honors RGTypography message fonts without adding Display to standalone test targets.
+    public static var rgSansFontProvider: ((_ size: CGFloat, _ weight: RichTextFontWeight, _ bold: Bool, _ italic: Bool) -> UIFont)?
+
     public static func font(family: String?, size: CGFloat, bold: Bool, italic: Bool, serif: Bool = false) -> UIFont {
+        if family == nil, !serif, let provider = Self.rgSansFontProvider {
+            return provider(size, .regular, bold, italic)
+        }
         var descriptor: UIFontDescriptor
         if let family, let custom = UIFont(name: family, size: size) {
             descriptor = custom.fontDescriptor
@@ -100,6 +106,9 @@ public enum FontResolver {
             return UIFont(descriptor: descriptor, size: size)
 
         case .sans:
+            if let provider = Self.rgSansFontProvider {
+                return provider(size, spec.weight, bold, italic)
+            }
             if bold && italic {
                 if let d = UIFont.systemFont(ofSize: size).fontDescriptor.withSymbolicTraits([.traitBold, .traitItalic]) {
                     return UIFont(descriptor: d, size: size)

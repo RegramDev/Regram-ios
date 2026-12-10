@@ -20,8 +20,14 @@ struct NewsFeedMessages {
     var messages: [EngineMessage.Id: EngineMessage]
 }
 
-func newsFeedMessages(engine: TelegramEngine, ids: Signal<[EngineMessage.Id], NoError>) -> Signal<NewsFeedMessages, NoError> {
-    return ids
+// MARK: Regram — re-evaluate News feed rows only for this feed binding's dedicated ReSieve scope or rule changes.
+private func rgNewsFilterRevisionSignal(adScope: RGAdFilterSession.Scope) -> Signal<Void, NoError> {
+    return .single(Void())
+    |> then(rgContentFiltersDidChange(forAdScope: adScope))
+}
+
+func newsFeedMessages(engine: TelegramEngine, ids: Signal<[EngineMessage.Id], NoError>, adScope: RGAdFilterSession.Scope) -> Signal<NewsFeedMessages, NoError> {
+    let baseMessages = ids
     |> distinctUntilChanged
     |> mapToSignal { ids -> Signal<NewsFeedMessages, NoError> in
         // One view for all the feed's messages, not one per message: the feed's own queue is the main queue, and a
@@ -30,6 +36,33 @@ func newsFeedMessages(engine: TelegramEngine, ids: Signal<[EngineMessage.Id], No
         |> map { messages -> NewsFeedMessages in
             return NewsFeedMessages(ids: ids, messages: messages)
         }
+    }
+    return combineLatest(baseMessages, rgNewsFilterRevisionSignal(adScope: adScope))
+    |> map { messages, _ in
+        return messages
+    }
+}
+
+// MARK: Regram — batch ReSieve preparation and keyword/sender filtering once per feed pass on a dedicated scope.
+struct RGNewsFilterPass {
+    let accountPeerId: EnginePeer.Id
+    let adSession: RGAdFilterSession
+    let scope: RGAdFilterSession.Scope
+    let contentFilter: RGContentFilterState
+    let hiddenAds: Set<EngineMessage.Id>
+
+    init(context: AccountContext, messages: [EngineMessage.Id: EngineMessage], adWork: RGAdFilterWorkScope) {
+        let accountPeerId = context.account.peerId
+        let rawMessages = messages.values.map { $0._asMessage() }
+        let adSession = RGAdFilterSession.get(context)
+        if !rawMessages.isEmpty {
+            adWork.prepare(rawMessages, accountPeerId: accountPeerId)
+        }
+        self.accountPeerId = accountPeerId
+        self.adSession = adSession
+        self.scope = adWork.scope
+        self.contentFilter = RGContentFilterState(accountPeerId: accountPeerId)
+        self.hiddenAds = adSession.hiddenMessageIds(in: rawMessages, accountPeerId: accountPeerId, scope: adWork.scope)
     }
 }
 
@@ -122,8 +155,17 @@ private func newsDebugSpoilered(_ message: EngineMessage) -> EngineMessage {
 #endif
 
 /// `searchQuery`: the query a search's result answers, highlighted in the row (the search list only).
-func newsPostItem(entry: EngineFeedEntry, messages: [EngineMessage.Id: EngineMessage], environment: NewsFeedItemEnvironment, fresh: NewsFreshSegment? = nil, separatorFromEdge: Bool = false, searchQuery: String? = nil) -> CoreListComponentItem? {
-    var resolved = entry.messageIds.compactMap { messages[$0] }
+func newsPostItem(entry: EngineFeedEntry, messages: [EngineMessage.Id: EngineMessage], environment: NewsFeedItemEnvironment, filterPass: RGNewsFilterPass, fresh: NewsFreshSegment? = nil, separatorFromEdge: Bool = false, searchQuery: String? = nil) -> CoreListComponentItem? {
+    // MARK: Regram — apply batched ReSieve semantic ad filtering and keyword/sender message filters.
+    let rawMessages = entry.messageIds.compactMap { messages[$0]?._asMessage() }
+    var resolved: [EngineMessage] = []
+    resolved.reserveCapacity(rawMessages.count)
+    for raw in rawMessages {
+        if filterPass.hiddenAds.contains(raw.id) || (!filterPass.contentFilter.isEmpty && filterPass.contentFilter.shouldHide(message: raw)) {
+            continue
+        }
+        resolved.append(EngineMessage(filterPass.adSession.display(raw, accountPeerId: filterPass.accountPeerId, scope: filterPass.scope)))
+    }
     #if DEBUG
     if newsDebugSpoilers {
         resolved = resolved.map(newsDebugSpoilered)

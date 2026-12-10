@@ -38,6 +38,8 @@ import ComposePollScreen
 import Photos
 import AttachmentFileController
 import RichTextAttachmentScreen
+import RGSimpleSettings // MARK: Regram
+import RGPangu // MARK: Regram
 import RichTextEditorMessageConversion
 import ChatRichTextEditorComposer
 import Postbox
@@ -1088,12 +1090,17 @@ extension ChatControllerImpl {
                     case .richText:
                         let isSecretChat = strongSelf.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat
                         let buildRichTextContent: (ChatControllerImpl, RichTextAttachmentScreen.Document, [String: EngineMedia], [Int64: TelegramMediaFile], Bool) -> (text: String, attributes: [EngineMessage.Attribute])? = { strongSelf, document, media, emojiFiles, sendWithoutFormatting in
+                            // MARK: Regram — honor panguSpacing, defaultOutgoingFormat, and disableLinkPreview in standalone Rich Text attachment sends.
+                            let accountId = strongSelf.context.account.peerId.toInt64()
+                            let peerId = strongSelf.chatLocation.peerId?.toInt64() ?? 0
+                            let applyPanguSpacing = RGSimpleSettings.shared.panguSpacing(accountId: accountId, peerId: peerId)
+                            let defaultFormatting: RGSimpleSettings.DefaultOutgoingFormat = sendWithoutFormatting ? .none : RGSimpleSettings.shared.defaultOutgoingFormat(accountId: accountId, peerId: peerId)
                             let text: String
-                            let attributes: [EngineMessage.Attribute]
+                            var attributes: [EngineMessage.Attribute]
                             if sendWithoutFormatting || isSecretChat {
                                 let peerSpecificEmojiPack = (strongSelf.contentData?.state.peerView?.cachedData as? CachedChannelData)?.emojiPack
                                 let content = chatInputContent(fromDocument: document, media: media, emojiFiles: emojiFiles)
-                                let inputText = trimChatInputText(entityPreservingFallbackAttributedString(from: content, preserveCustomEmoji: { _, file in
+                                var inputText = trimChatInputText(entityPreservingFallbackAttributedString(from: content, preserveCustomEmoji: { _, file in
                                     if strongSelf.context.isPremium {
                                         return true
                                     }
@@ -1113,6 +1120,32 @@ extension ChatControllerImpl {
                                 if inputText.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     return nil
                                 }
+                                if applyPanguSpacing {
+                                    let protectedRanges = generateTextEntities(inputText.string, enabledTypes: .all).compactMap { entity -> Range<Int>? in
+                                        switch entity.type {
+                                        case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+                                            return entity.range
+                                        case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+                                            return nil
+                                        }
+                                    }
+                                    inputText = Pangu.spaced(
+                                        inputText,
+                                        skippingAttributes: [
+                                            ChatTextInputAttributes.monospace,
+                                            ChatTextInputAttributes.block,
+                                            ChatTextInputAttributes.collapsedBlock
+                                        ],
+                                        nonInheritedAttributes: [
+                                            ChatTextInputAttributes.customEmoji,
+                                            ChatTextInputAttributes.textUrl,
+                                            ChatTextInputAttributes.textMention,
+                                            ChatTextInputAttributes.date
+                                        ],
+                                        protectedUtf16Ranges: protectedRanges
+                                    )
+                                }
+                                inputText = rgApplyDefaultOutgoingFormatting(inputText, format: defaultFormatting)
                                 let entities = generateTextEntities(inputText.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(inputText))
                                 text = inputText.string
                                 attributes = entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]
@@ -1121,14 +1154,58 @@ extension ChatControllerImpl {
                                 // blockquote is entity-expressible — the rich preview renders the quote faithfully.
                                 switch composeRichMessage(from: document, media: media, forSendPreview: true) {
                                 case let .rich(instantPage):
+                                    let transformedPage = rgTransformInstantPage(instantPage, applyPangu: applyPanguSpacing, defaultFormat: defaultFormatting)
                                     text = ""
-                                    attributes = [RichTextMessageAttribute(instantPage: instantPage, fullInstantPage: nil)]
+                                    attributes = [RichTextMessageAttribute(instantPage: transformedPage, fullInstantPage: nil)]
                                 case let .plain(plainText, entities):
-                                    text = plainText
-                                    attributes = entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]
+                                    var finalText = plainText
+                                    var finalEntities = entities
+                                    if applyPanguSpacing {
+                                        let detected = generateTextEntities(finalText, enabledTypes: .all, currentEntities: finalEntities)
+                                        let protectedRanges = detected.compactMap { entity -> Range<Int>? in
+                                            switch entity.type {
+                                            case .Mention, .Hashtag, .BotCommand, .Url, .Email, .Code, .Pre, .TextUrl, .TextMention, .PhoneNumber, .BankCard, .TonAddress, .CustomEmoji, .FormattedDate, .Custom, .Unknown:
+                                                return entity.range
+                                            case .Bold, .Italic, .Strikethrough, .BlockQuote, .Underline, .Spoiler:
+                                                return nil
+                                            }
+                                        }
+                                        let transformed = RGFeaturePangu.transform(finalText, protectedUtf16Ranges: protectedRanges)
+                                        if !transformed.insertedUtf16Offsets.isEmpty {
+                                            finalText = transformed.text
+                                            finalEntities = finalEntities.map { entity in
+                                                MessageTextEntity(
+                                                    range: RGFeaturePangu.transformRange(entity.range, insertedUtf16Offsets: transformed.insertedUtf16Offsets),
+                                                    type: entity.type
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if defaultFormatting != .none {
+                                        let fullLength = (finalText as NSString).length
+                                        if fullLength > 0 {
+                                            let entityType: MessageTextEntityType?
+                                            switch defaultFormatting {
+                                            case .none: entityType = nil
+                                            case .bold: entityType = .Bold
+                                            case .italic: entityType = .Italic
+                                            case .underline: entityType = .Underline
+                                            case .strikethrough: entityType = .Strikethrough
+                                            case .spoiler: entityType = .Spoiler
+                                            }
+                                            if let entityType {
+                                                finalEntities.append(MessageTextEntity(range: 0 ..< fullLength, type: entityType))
+                                            }
+                                        }
+                                    }
+                                    text = finalText
+                                    attributes = finalEntities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: finalEntities)]
                                 case .empty:
                                     return nil
                                 }
+                            }
+                            if RGSimpleSettings.shared.disableLinkPreview {
+                                attributes.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
                             }
                             return (text, attributes)
                         }

@@ -860,6 +860,8 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
 
     override init() {
         self.coreList = CoreVirtualListView(forEmbedding: .zero)
+        // MARK: Regram — match ChatListV2's preload band so fast chat flings do not stall on 160pt edge bursts.
+        self.coreList.preloadMargin = 560.0
         super.init()
         // Force the ASDisplayNode's view to load eagerly. The composed ChatHistoryListNode wrapper
         // gates its history dequeue on isNodeLoaded, mirroring ListViewImpl's eager view load.
@@ -1767,6 +1769,20 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
             let frame = self.listFrame(of: hostView)
             if frame.maxY > band.top && frame.minY < band.bottom {
                 f(itemNode)
+            }
+        }
+    }
+
+    // MARK: Regram — passes the already-computed presented frame to callers, avoiding O(K^2) itemNodeFrame lookups.
+    func forEachVisibleItemNodeWithFrame(_ f: (ASDisplayNode, CGRect) -> Void) {
+        let band = self.visibleBand
+        for hostView in self.itemNodeHostViews {
+            guard let itemNode = hostView.itemNode else {
+                continue
+            }
+            let frame = self.listFrame(of: hostView)
+            if frame.maxY > band.top && frame.minY < band.bottom {
+                f(itemNode, frame)
             }
         }
     }

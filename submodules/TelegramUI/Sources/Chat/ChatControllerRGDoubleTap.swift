@@ -45,9 +45,25 @@ extension ChatControllerImpl {
             if message.flags.contains(.CopyProtected) { return }
             if let channel = message.peers[message.id.peerId] as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) { return }
             if let group = message.peers[message.id.peerId] as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) { return }
-            rgSendRepeatForward(context: self.context, peerId: peerId, threadId: threadId, messageIds: [message.id], enqueued: { [weak self] in
-                self?.rgScrollAfterRepeat(peerId: peerId, threadId: threadId)
-            })
+            let sendRepeat = { [weak self] in
+                guard let self else { return }
+                rgSendRepeatForward(context: self.context, peerId: peerId, threadId: threadId, messageIds: [message.id], enqueued: { [weak self] in
+                    self?.rgScrollAfterRepeat(peerId: peerId, threadId: threadId)
+                })
+            }
+            // MARK: Regram — 1-on-1 private chat copy protection also blocks server-side forwarding when allowSavingProtectedContent is on.
+            if message.id.peerId.namespace == Namespaces.Peer.CloudUser && RGSimpleSettings.shared.allowSavingProtectedContent {
+                let _ = (self.context.engine.data.get(
+                    TelegramEngine.EngineData.Item.Peer.CopyProtectionEnabled(id: message.id.peerId),
+                    TelegramEngine.EngineData.Item.Peer.MyCopyProtectionEnabled(id: message.id.peerId)
+                )
+                |> deliverOnMainQueue).startStandalone(next: { copyProtectionEnabled, myCopyProtectionEnabled in
+                    guard !copyProtectionEnabled && !myCopyProtectionEnabled else { return }
+                    sendRepeat()
+                })
+            } else {
+                sendRepeat()
+            }
         case .repeatWithoutQuote:
             guard let peerId = self.chatLocation.peerId, canSendMessagesToChat(self.presentationInterfaceState), !self.presentationInterfaceState.copyProtectionEnabled, !message.isCopyProtected(), let items = rgRepeatCopyItems([message]) else {
                 return

@@ -16,6 +16,11 @@ func makeCoreListSpringAnimation(_ keyPath: String, duration: Double) -> CABasic
     springAnimation.damping = 500.0
     springAnimation.duration = 0.5
     springAnimation.timingFunction = CAMediaTimingFunction(name: .linear)
+    // MARK: Regram
+    if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+        let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+        springAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+    }
     return springAnimation
 }
 
@@ -89,6 +94,11 @@ func makeCoreListSmoothDecelerationAnimation(_ keyPath: String) -> CASpringAnima
     if #available(iOS 17.0, *) {
         springAnimation.allowsOverdamping = false
     }
+    // MARK: Regram
+    if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+        let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+        springAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+    }
     return springAnimation
 }
 
@@ -141,6 +151,11 @@ func makeCoreListCustomSpringAnimation(_ keyPath: String,
     animation.initialVelocity = coreListDisplaySpringParameter(initialVelocity)
     animation.duration = animation.settlingDuration
     animation.timingFunction = CAMediaTimingFunction(name: .linear)
+    // MARK: Regram
+    if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+        let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+        animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+    }
     return animation
 }
 

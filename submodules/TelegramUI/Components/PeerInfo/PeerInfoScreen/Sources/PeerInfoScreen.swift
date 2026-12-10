@@ -336,6 +336,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     // MARK: Regram
     private var rgAppIconObserver: NSObjectProtocol?
     private var rgAppIconForegroundObserver: NSObjectProtocol? // MARK: Regram
+    private var rgHideNewsTabObserver: NSObjectProtocol? // MARK: Regram
     private var rgGroupRemarkObserver: NSObjectProtocol? // MARK: Regram
     private var rgGroupMemberObserver: NSObjectProtocol? // MARK: Regram
     weak var controller: PeerInfoScreenImpl?
@@ -658,6 +659,10 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             // MARK: Regram — resync a retained settings page after returning to the foreground.
             self.rgAppIconForegroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.rgRefreshAppIcon()
+            }
+            // MARK: Regram — keep Settings Contacts row in sync when Hide News toggles.
+            self.rgHideNewsTabObserver = NotificationCenter.default.addObserver(forName: RGSimpleSettings.hideNewsTabDidChange, object: nil, queue: .main) { [weak self] _ in
+                self?.requestLayout()
             }
         }
         
@@ -2966,6 +2971,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         if let observer = self.rgGroupMemberObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgAppIconObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = self.rgAppIconForegroundObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = self.rgHideNewsTabObserver { NotificationCenter.default.removeObserver(observer) }
         self.dataDisposable?.dispose()
         self.walletStickersPreloadDisposable.dispose()
         self.hiddenMediaDisposable?.dispose()

@@ -148,7 +148,8 @@ func chatMediaSendLibraryPhotoMedia(identifier: String, pixelSize: CGSize, thumb
 
     var randomId: Int64 = 0
     arc4random_buf(&randomId, 8)
-    let scaledSize = pixelSize.aspectFittedOrSmaller(CGSize(width: 1280.0, height: 1280.0))
+    let maxSide = chatMediaEditorImageMaxSide(forceHd: forceHd) // MARK: Regram
+    let scaledSize = pixelSize.aspectFittedOrSmaller(CGSize(width: maxSide, height: maxSide))
     let resource = PhotoLibraryMediaResource(localIdentifier: identifier, uniqueId: Int64.random(in: Int64.min ... Int64.max), forceHd: forceHd)
     representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(scaledSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
     return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: randomId), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

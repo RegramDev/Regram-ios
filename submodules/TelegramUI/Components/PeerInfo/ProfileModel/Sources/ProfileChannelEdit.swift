@@ -163,7 +163,7 @@ public func profileChannelEditSections(_ f: ProfileChannelEditFacts) -> [[Profil
             directMessagesCard.append(.channelDirectMessagesCard)
         }
     }
-    let canEditMembers = f.canBanMembers && (f.isAdmin || f.isCreator)
+    let canEditMembers = f.canBanMembers && (f.isCreator || f.isAdmin)
     if canEditMembers {
         additional.append(.groupAdmins(count: nonZero(f.adminCount)))
         additional.append(.channelSubscribers(count: nonZero(f.memberCount)))

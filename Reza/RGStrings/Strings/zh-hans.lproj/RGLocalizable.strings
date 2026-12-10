@@ -965,6 +965,7 @@
 "Summary.RangeFailed" = "消息获取未完成，请检查连接后重试。";
 "Summary.RangeEmpty" = "该时段没有可用文字，或暂时无法获取消息。";
 "Summary.RangeTooLarge" = "该时段文字超过请求上限，请缩小时段后重新获取。不会自动截断后上传。";
+"Summary.ProtectedChat" = "受保护聊天的内容不会发送到总结接口。";
 "DNSDiagnostics.Title" = "DNS 与 IP 解析测试";
 "DNSDiagnostics.Host" = "测试域名或 IP";
 "DNSDiagnostics.Start" = "开始解析测试";

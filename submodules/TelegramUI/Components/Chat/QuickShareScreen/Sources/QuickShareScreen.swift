@@ -12,6 +12,7 @@ import AccountContext
 import ViewControllerComponent
 import AvatarNode
 import ComponentDisplayAdapters
+import LocalizedPeerData // MARK: Regram
 
 private let largeCircleSize: CGFloat = 16.0
 private let smallCircleSize: CGFloat = 8.0
@@ -545,7 +546,7 @@ private final class ItemComponent: Component {
             
             let size = CGSize(width: 60.0, height: 60.0)
             
-            var title = component.peer.compactDisplayTitle
+            var title = component.peer.rgGroupCompactDisplayTitle(accountId: component.context.account.peerId.toInt64()) // MARK: Regram
             var overrideImage: AvatarNodeImageOverride?
             if component.peer.id == component.context.account.peerId {
                 overrideImage = .savedMessagesIcon

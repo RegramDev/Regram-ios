@@ -963,6 +963,7 @@
 "Summary.RangeFailed" = "訊息取得未完成，請檢查連線後重試。";
 "Summary.RangeEmpty" = "此時段沒有可用文字，或暫時無法取得訊息。";
 "Summary.RangeTooLarge" = "此時段文字超過請求上限，請縮短時段後重試。不會自動截斷並傳送。";
+"Summary.ProtectedChat" = "受保護聊天的內容不會傳送至摘要介面。";
 "DNSDiagnostics.Title" = "DNS 與 IP 解析測試";
 "DNSDiagnostics.Host" = "測試網域或 IP";
 "DNSDiagnostics.Start" = "開始解析測試";

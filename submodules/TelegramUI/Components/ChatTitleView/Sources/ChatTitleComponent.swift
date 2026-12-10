@@ -16,6 +16,7 @@ import TelegramStringFormatting
 import EmojiStatusComponent
 import GlassBackgroundComponent
 import NewsFeedSupport
+import LocalizedPeerData // MARK: Regram
 
 /// The pill's labels as an expansion borrows them: frames in the content container's coordinates, and the colours they
 /// are drawn in.
@@ -752,7 +753,7 @@ public final class ChatTitleComponent: Component {
                                 titleSegments = [AnimatedTextComponent.Item(
                                     id: AnyHashable(0),
                                     isUnbreakable: true,
-                                    content: .text(EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder))
+                                    content: .text(EnginePeer(peer).rgGroupDisplayTitle(accountId: component.context.account.peerId.toInt64(), strings: component.strings, displayOrder: component.nameDisplayOrder)) // MARK: Regram
                                 )]
                             }
                         }
@@ -1144,7 +1145,7 @@ public final class ChatTitleComponent: Component {
                                 }
                             } else if let channel = peer as? TelegramChannel {
                                 if channel.isForumOrMonoForum, customTitle != nil {
-                                    let string = NSAttributedString(string: EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder), font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor)
+                                    let string = NSAttributedString(string: EnginePeer(peer).rgGroupDisplayTitle(accountId: component.context.account.peerId.toInt64(), strings: component.strings, displayOrder: component.nameDisplayOrder), font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor) // MARK: Regram
                                     state = .info(string, .generic)
                                 } else if let cachedChannelData = peerView.cachedData as? CachedChannelData, let memberCount = onlineMemberCount.total ?? cachedChannelData.participantsSummary.memberCount {
                                     if memberCount == 0 {

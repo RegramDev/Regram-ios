@@ -17,6 +17,7 @@ import TextInputMenu
 import ObjCRuntimeUtils
 import MultilineTextComponent
 import Speak
+import RGSimpleSettings // MARK: Regram
 
 public final class EmptyInputView: UIView, UIInputViewAudioFeedback {
     public var enableInputClicksWhenVisible: Bool {
@@ -742,50 +743,51 @@ public final class TextFieldComponent: Component {
             }
                         
             var actions: [UIAction] = []
+            var actionSpecsById: [RGFeatureTextStyleMenuItemId: (title: String, handler: () -> Void)] = [:] // MARK: Regram
             if availableActions.contains(.bold) {
-                actions.append(UIAction(title: strings.TextFormat_Bold, image: nil) { [weak self] action in
-                    if let self {
-                        self.toggleAttribute(key: ChatTextInputAttributes.bold)
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.toggleAttribute(key: ChatTextInputAttributes.bold)
+                }
+                actions.append(UIAction(title: strings.TextFormat_Bold, image: nil) { _ in handler() })
+                actionSpecsById[.bold] = (strings.TextFormat_Bold, handler)
             }
             if availableActions.contains(.italic) {
-                actions.append(UIAction(title: strings.TextFormat_Italic, image: nil) { [weak self] action in
-                    if let self {
-                        self.toggleAttribute(key: ChatTextInputAttributes.italic)
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.toggleAttribute(key: ChatTextInputAttributes.italic)
+                }
+                actions.append(UIAction(title: strings.TextFormat_Italic, image: nil) { _ in handler() })
+                actionSpecsById[.italic] = (strings.TextFormat_Italic, handler)
             }
             if availableActions.contains(.monospace) {
-                actions.append(UIAction(title: strings.TextFormat_Monospace, image: nil) { [weak self] action in
-                    if let self {
-                        self.toggleAttribute(key: ChatTextInputAttributes.monospace)
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.toggleAttribute(key: ChatTextInputAttributes.monospace)
+                }
+                actions.append(UIAction(title: strings.TextFormat_Monospace, image: nil) { _ in handler() })
+                actionSpecsById[.monospace] = (strings.TextFormat_Monospace, handler)
             }
             if availableActions.contains(.link) {
-                actions.append(UIAction(title: strings.TextFormat_Link, image: nil) { [weak self] action in
-                    if let self {
-                        self.openLinkEditing()
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.openLinkEditing()
+                }
+                actions.append(UIAction(title: strings.TextFormat_Link, image: nil) { _ in handler() })
+                actionSpecsById[.link] = (strings.TextFormat_Link, handler)
             }
             if availableActions.contains(.strikethrough) {
-                actions.append(UIAction(title: strings.TextFormat_Strikethrough, image: nil) { [weak self] action in
-                    if let self {
-                        self.toggleAttribute(key: ChatTextInputAttributes.strikethrough)
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.toggleAttribute(key: ChatTextInputAttributes.strikethrough)
+                }
+                actions.append(UIAction(title: strings.TextFormat_Strikethrough, image: nil) { _ in handler() })
+                actionSpecsById[.strikethrough] = (strings.TextFormat_Strikethrough, handler)
             }
             if availableActions.contains(.underline) {
-                actions.append(UIAction(title: strings.TextFormat_Underline, image: nil) { [weak self] action in
-                    if let self {
-                        self.toggleAttribute(key: ChatTextInputAttributes.underline)
-                    }
-                })
+                let handler: () -> Void = { [weak self] in
+                    self?.toggleAttribute(key: ChatTextInputAttributes.underline)
+                }
+                actions.append(UIAction(title: strings.TextFormat_Underline, image: nil) { _ in handler() })
+                actionSpecsById[.underline] = (strings.TextFormat_Underline, handler)
             }
             if availableActions.contains(.spoiler) {
-                actions.append(UIAction(title: strings.TextFormat_Spoiler, image: nil) { [weak self] action in
+                let handler: () -> Void = { [weak self] in
                     if let self {
                         var animated = false
                         let attributedText = self.inputState.inputText
@@ -799,10 +801,12 @@ public final class TextFieldComponent: Component {
                         
                         self.updateSpoilersRevealed(animated: animated)
                     }
-                })
+                }
+                actions.append(UIAction(title: strings.TextFormat_Spoiler, image: nil) { _ in handler() })
+                actionSpecsById[.spoiler] = (strings.TextFormat_Spoiler, handler)
             }
             if availableActions.contains(.quote) {
-                actions.insert(UIAction(title: strings.TextFormat_Quote, image: nil) { [weak self] action in
+                let handler: () -> Void = { [weak self] in
                     if let self {
                         var animated = false
                         let attributedText = self.inputState.inputText
@@ -816,10 +820,12 @@ public final class TextFieldComponent: Component {
                         
                         self.updateSpoilersRevealed(animated: animated)
                     }
-                }, at: 0)
+                }
+                actions.insert(UIAction(title: strings.TextFormat_Quote, image: nil) { _ in handler() }, at: 0)
+                actionSpecsById[.quote] = (strings.TextFormat_Quote, handler)
             }
             if availableActions.contains(.code) {
-                actions.append(UIAction(title: strings.TextFormat_Code, image: nil) { [weak self] action in
+                let handler: () -> Void = { [weak self] in
                     if let self {
                         var animated = false
                         let attributedText = self.inputState.inputText
@@ -833,12 +839,34 @@ public final class TextFieldComponent: Component {
                         
                         self.updateSpoilersRevealed(animated: animated)
                     }
-                })
+                }
+                actions.append(UIAction(title: strings.TextFormat_Code, image: nil) { _ in handler() })
+                actionSpecsById[.code] = (strings.TextFormat_Code, handler)
             }
             
             var updatedActions = suggestedActions
             let formatMenu = UIMenu(title: strings.TextFormat_Format, image: nil, children: actions)
-            updatedActions.insert(formatMenu, at: 1)
+            let formatMenuIndex = min(1, updatedActions.count)
+            updatedActions.insert(formatMenu, at: formatMenuIndex)
+            // MARK: Regram — honor flat text style menu settings in TextFieldComponent with distinct UIAction instances.
+            let flatActions: [UIMenuElement] = RGSimpleSettings.shared.enabledTextStyleMenuItems.compactMap { id in
+                guard let spec = actionSpecsById[id] else { return nil }
+                return UIAction(title: spec.title, image: nil) { _ in spec.handler() }
+            }
+            if !flatActions.isEmpty {
+                let insertIndex: Int
+                switch RGSimpleSettings.shared.textStyleMenuPosition {
+                case .first:
+                    insertIndex = 0
+                case .beforeFormat:
+                    insertIndex = formatMenuIndex
+                case .afterFormat:
+                    insertIndex = formatMenuIndex + 1
+                case .last:
+                    insertIndex = updatedActions.count
+                }
+                updatedActions.insert(UIMenu(title: "", options: .displayInline, children: flatActions), at: min(insertIndex, updatedActions.count))
+            }
             
             return UIMenu(children: updatedActions)
         }

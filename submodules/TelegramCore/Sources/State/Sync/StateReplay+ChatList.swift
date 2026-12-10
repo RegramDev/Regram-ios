@@ -199,7 +199,17 @@ extension ReplayContext {
                 if let index = state.filters.firstIndex(where: { $0.id == id }) {
                     guard let remoteFilters = state.remoteFilters else {
                         if let filter = filter {
-                            state.filters[index] = ChatListFilter(apiFilter: filter).withLocalOnlyPeers(from: state.filters[index])
+                            let pushed = ChatListFilter(apiFilter: filter).withLocalOnlyPeers(from: state.filters[index])
+                            state.filters[index] = pushed
+                            // MARK: Regram — fetch dialogs/peers for any newly pushed folder chat absent locally.
+                            if case let .filter(_, _, _, data) = pushed {
+                                for peerId in data.includePeers.pinnedPeers + data.includePeers.peers {
+                                    if !isLocalOnlyChatListFilterPeer(peerId) && (transaction.getPeer(peerId) == nil || transaction.getPeerChatListIndex(peerId) == nil) {
+                                        syncChatListFilters = true
+                                        break
+                                    }
+                                }
+                            }
                         } else {
                             state.filters.remove(at: index)
                         }
@@ -210,13 +220,22 @@ extension ReplayContext {
                     let baseIndex = base.firstIndex(where: { $0.id == id })
                     if let filter = filter {
                         let pushed = ChatListFilter(apiFilter: filter).withLocalOnlyPeers(from: state.filters[index])
-                        if let baseIndex, base[baseIndex] == state.filters[index] {
+                        if let baseIndex, state.matchesIgnoringLocalTagColor(state.filters[index], base[baseIndex]) { // MARK: Regram
                             state.filters[index] = pushed
                         }
                         if let baseIndex {
                             base[baseIndex] = pushed
                         } else {
                             base.append(pushed)
+                        }
+                        // MARK: Regram — fetch dialogs/peers for any newly pushed folder chat absent locally.
+                        if case let .filter(_, _, _, data) = pushed {
+                            for peerId in data.includePeers.pinnedPeers + data.includePeers.peers {
+                                if !isLocalOnlyChatListFilterPeer(peerId) && (transaction.getPeer(peerId) == nil || transaction.getPeerChatListIndex(peerId) == nil) {
+                                    syncChatListFilters = true
+                                    break
+                                }
+                            }
                         }
                     } else {
                         state.filters.remove(at: index)

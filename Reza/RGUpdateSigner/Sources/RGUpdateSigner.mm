@@ -239,9 +239,11 @@ static NSString *RGUnpackUpdate(NSString *ipa, NSString *work, NSString *version
     NSArray<SSZipEntry *> *entries = [SSZipArchive getEntriesForFileAtPath:ipa];
     if (!entries || entries.count == 0 || entries.count > 100000) { RGFail(error, 4); return nil; }
     uint64_t total = 0;
+    unichar nulChar = 0;
+    NSString *nulString = [NSString stringWithCharacters:&nulChar length:1];
     for (SSZipEntry *entry in entries) {
         NSString *path = entry.path;
-        if ([path hasPrefix:@"/"] || [path containsString:@"\\"] || [path.pathComponents containsObject:@".."] || [path containsString:@"\0"]) { RGFail(error, 4); return nil; }
+        if ([path hasPrefix:@"/"] || [path containsString:@"\\"] || [path.pathComponents containsObject:@".."] || [path containsString:nulString]) { RGFail(error, 4); return nil; }
         total += entry.uncompressedSize;
         if (total > 1500ULL * 1024 * 1024) { RGFail(error, 4); return nil; }
     }

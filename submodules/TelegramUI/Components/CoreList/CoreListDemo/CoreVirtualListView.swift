@@ -342,14 +342,28 @@ public final class CoreVirtualListView: UIView {
         }
 
         func localFrame(for index: Int) -> CGRect? {
-            items.first(where: { $0.index == index })?.frame
+            // MARK: Regram — O(1) lookup for contiguous loaded windows, linear fallback otherwise.
+            if let first = items.first {
+                let offset = index - first.index
+                if offset >= 0 && offset < items.count && items[offset].index == index {
+                    return items[offset].frame
+                }
+            }
+            return items.first(where: { $0.index == index })?.frame
         }
 
         // The loaded view at a collection index. Filters rather than subscripts: `items` is the
         // settled window, whose array positions are offset from collection indices whenever the
         // window has scrolled away from index 0.
         func view(for index: Int) -> (UIView & CoreListItemView)? {
-            items.first(where: { $0.index == index })?.view
+            // MARK: Regram — O(1) lookup for contiguous loaded windows, linear fallback otherwise.
+            if let first = items.first {
+                let offset = index - first.index
+                if offset >= 0 && offset < items.count && items[offset].index == index {
+                    return items[offset].view
+                }
+            }
+            return items.first(where: { $0.index == index })?.view
         }
     }
 
@@ -415,21 +429,29 @@ public final class CoreVirtualListView: UIView {
     }
 
     static func computeDiff(old: [CoreListItem], new: [CoreListItem]) -> ItemDiff {
+        // MARK: Regram — O(N) identity-indexed diff preserving duplicate-identity match order.
+        var oldIndicesByIdentity: [AnyHashable: [Int]] = Dictionary(minimumCapacity: old.count)
+        for oldIndex in old.indices {
+            oldIndicesByIdentity[old[oldIndex].identity, default: []].append(oldIndex)
+        }
+        var nextMatchOffset: [AnyHashable: Int] = [:]
         var oldMatched = Array(repeating: false, count: old.count)
-        var survivorMap: [Int: Int] = [:]
+        var survivorMap: [Int: Int] = Dictionary(minimumCapacity: min(old.count, new.count))
         var inserts: [Int] = []
 
         for newIndex in new.indices {
-            var matched = false
-            for oldIndex in old.indices where !oldMatched[oldIndex] {
-                if old[oldIndex].identity == new[newIndex].identity {
+            let identity = new[newIndex].identity
+            if let candidates = oldIndicesByIdentity[identity] {
+                let offset = nextMatchOffset[identity] ?? 0
+                if offset < candidates.count {
+                    let oldIndex = candidates[offset]
+                    nextMatchOffset[identity] = offset + 1
                     oldMatched[oldIndex] = true
                     survivorMap[oldIndex] = newIndex
-                    matched = true
-                    break
+                    continue
                 }
             }
-            if !matched { inserts.append(newIndex) }
+            inserts.append(newIndex)
         }
 
         let oldSurvivors = survivorMap.keys.sorted()
@@ -3470,7 +3492,6 @@ public final class CoreVirtualListView: UIView {
         let scrollY = engine.offset
         let band = projectedLoadBand
         let width = contentWidth
-        let preRebalanceIdentities = Set(activeWindow.items.map { _items[$0.index].identity })
         let absoluteBase = containerOriginY - activeWindow.minY
         var window = activeWindow
         var changed = false
@@ -3516,6 +3537,8 @@ public final class CoreVirtualListView: UIView {
         }
 
         guard changed else { return }
+        // MARK: Regram — allocate identity set only when the loaded window actually changed.
+        let preRebalanceIdentities = Set(activeWindow.items.map { _items[$0.index].identity })
         // `render()` below re-bases the surviving rows when the window's top moved; a pass later in
         // this transaction must not read that as motion.
         beginModelWrites()

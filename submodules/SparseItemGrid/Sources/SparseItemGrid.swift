@@ -1410,6 +1410,11 @@ public final class SparseItemGrid: ASDisplayNode {
                 let link = CADisplayLink(target: SparseItemGridDisplayLinkTarget(self, step: { viewport in
                     viewport.stepScrollToTop()
                 }), selector: #selector(SparseItemGridDisplayLinkTarget.tick))
+                // MARK: Regram — sustain ProMotion high refresh rate for scroll-to-top.
+                if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+                    let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+                    link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+                }
                 link.add(to: .main, forMode: .common)
                 self.scrollToTopLink = link
             }

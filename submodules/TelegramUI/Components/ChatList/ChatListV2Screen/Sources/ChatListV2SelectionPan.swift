@@ -209,7 +209,9 @@ final class ChatListV2SelectionPan: NSObject {
     }
 
     private func setupScrolling() {
-        self.scrollDisplayLink = ConstantDisplayLinkAnimator(update: { [weak self] in
+        // MARK: Regram — drive selection auto-scroll at ProMotion .max with delta-time scaling.
+        var lastTimestamp = CACurrentMediaTime()
+        self.scrollDisplayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] in
             guard let self else {
                 return
             }
@@ -217,7 +219,10 @@ final class ChatListV2SelectionPan: NSObject {
             guard let delta = self.scrollDelta, let page = self.page else {
                 return
             }
-            let distance: CGFloat = 15.0 * min(1.0, 0.15 + abs(delta * delta))
+            let now = CACurrentMediaTime()
+            let dt = min(1.0 / 20.0, max(1.0 / 240.0, now - lastTimestamp))
+            lastTimestamp = now
+            let distance: CGFloat = 15.0 * CGFloat(dt * 60.0) * min(1.0, 0.15 + abs(delta * delta))
             // Towards the top (`delta > 0`) the content moves down.
             let _ = page.listView.coreList.scroll(by: delta > 0.0 ? distance : -distance)
             if let location = self.lastLocation {

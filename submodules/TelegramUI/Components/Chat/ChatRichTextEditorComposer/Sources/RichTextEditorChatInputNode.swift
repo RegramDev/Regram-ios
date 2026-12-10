@@ -50,6 +50,30 @@ func composerToggleBlockQuote(_ editor: any RichTextEditor) {
     }
 }
 
+// MARK: Regram — bridge RichTextEditorUIKit's sans-serif runs to Display.Font (RGTypography message fonts).
+public func rgInstallRichTextEditorFontProvider() {
+    if FontResolver.rgSansFontProvider != nil {
+        return
+    }
+    FontResolver.rgSansFontProvider = { size, weight, bold, italic in
+        let resolvedWeight: Font.Weight
+        if bold {
+            resolvedWeight = .bold
+        } else {
+            switch weight {
+            case .semibold:
+                resolvedWeight = .semibold
+            case .medium:
+                resolvedWeight = .medium
+            case .regular:
+                resolvedWeight = .regular
+            }
+        }
+        let traits: Font.Traits = italic ? [.italic] : []
+        return Font.with(size: size, design: .regular, weight: resolvedWeight, traits: traits, area: .messages)
+    }
+}
+
 /// `ChatRichTextInputNode` backend composing the TextKit-2 `RichTextEditorView`.
 @available(iOS 13.0, *)
 public final class RichTextEditorChatInputNode: ASDisplayNode, ChatRichTextInputNode {
@@ -145,6 +169,7 @@ public final class RichTextEditorChatInputNode: ASDisplayNode, ChatRichTextInput
         #endif
 
         self.strings = strings
+        rgInstallRichTextEditorFontProvider() // MARK: Regram
         // `if #available` because the engine's public header uses UIKit types newer than this
         // module's floor, so `IDBlockTextView` — and everything built on it — is gated at 18.4.
         // Below that the flag simply has no effect, which is the correct behaviour for a debug

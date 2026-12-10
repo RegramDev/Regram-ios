@@ -13,6 +13,7 @@ import SwiftSignalKit
 import AccountContext
 import LegacyInstantVideoController
 import UndoUI
+import RGStrings // MARK: Regram
 import ContextUI
 import TelegramCore
 import AvatarNode
@@ -6147,12 +6148,21 @@ public final class StoryItemSetContainerComponent: Component {
             let stringSaving = component.strings.Story_TooltipSaving
             let stringSaved = component.strings.Story_TooltipSaved
             
-            let disposable = (saveToCameraRoll(context: component.context, userLocation: .peer(peerReference.id), customUserContentType: .story, mediaReference: .story(peer: peerReference, id: component.slice.item.storyItem.id, media: component.slice.item.storyItem.media._asMedia()))
+            let failureText = "MediaSave.Failed".i18n(component.strings.rgLanguageCode) // MARK: Regram
+            let presentationData = component.context.sharedContext.currentPresentationData.with({ $0 }).withUpdated(theme: component.theme)
+            let controller = component.controller()
+            let disposable = (saveToCameraRollWithError(context: component.context, userLocation: .peer(peerReference.id), customUserContentType: .story, mediaReference: .story(peer: peerReference, id: component.slice.item.storyItem.id, media: component.slice.item.storyItem.media._asMedia()))
             |> deliverOnMainQueue).start(next: { [weak saveScreen] progress in
                 guard let saveScreen else {
                     return
                 }
                 saveScreen.content = .progress(stringSaving, progress)
+            }, error: { [weak saveScreen, weak controller] error in
+                saveScreen?.dismiss()
+                guard case .generic = error else {
+                    return
+                }
+                controller?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: failureText, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
             }, completed: { [weak saveScreen] in
                 guard let saveScreen else {
                     return

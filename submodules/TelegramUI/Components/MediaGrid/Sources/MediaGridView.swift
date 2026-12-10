@@ -799,7 +799,7 @@ public final class MediaGridView: UIView {
 
     private var scrollAnimation: (from: CGFloat, start: CFTimeInterval)?
     private var scrollAnimationLink: CADisplayLink?
-    private var velocityTransfer: (velocity: CGFloat, start: CFTimeInterval)?
+    private var velocityTransfer: (velocity: CGFloat, start: CFTimeInterval, lastTime: CFTimeInterval)? // MARK: Regram
     var _testAllowsWindowlessScrollAnimation = false
 
     public var isAnimatingScroll: Bool {
@@ -824,6 +824,11 @@ public final class MediaGridView: UIView {
         self.scrollAnimation = (from, self.motionClock())
         if self.window != nil {
             let link = CADisplayLink(target: MediaGridDisplayLinkTarget(self), selector: #selector(MediaGridDisplayLinkTarget.tick))
+            // MARK: Regram — sustain ProMotion high refresh rate for scroll-to-top.
+            if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+                let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+            }
             link.add(to: .main, forMode: .common)
             self.scrollAnimationLink = link
         }
@@ -836,9 +841,15 @@ public final class MediaGridView: UIView {
         self.stopScrollAnimation()
         self.endInteraction()
         self.engine.haltMotionInPlace()
-        self.velocityTransfer = (velocity, self.motionClock())
+        let now = self.motionClock()
+        self.velocityTransfer = (velocity, now, now)
         if self.window != nil {
             let link = CADisplayLink(target: MediaGridDisplayLinkTarget(self), selector: #selector(MediaGridDisplayLinkTarget.tick))
+            // MARK: Regram — sustain ProMotion high refresh rate for velocity transfer.
+            if #available(iOS 15.0, *), UIScreen.main.maximumFramesPerSecond > 61 {
+                let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: maxFps, preferred: maxFps)
+            }
             link.add(to: .main, forMode: .common)
             self.scrollAnimationLink = link
         }
@@ -848,11 +859,16 @@ public final class MediaGridView: UIView {
         guard let transfer = self.velocityTransfer else {
             return
         }
-        let t = max(0.0, self.motionClock() - transfer.start)
-        let velocity = transfer.velocity * 15.0 * CGFloat(pow(MediaGridView.velocityTransferDecelerationRate, 1000.0 * t))
+        let now = self.motionClock()
+        let t = max(0.0, now - transfer.start)
+        // MARK: Regram — scale per-frame step by elapsed time so 120Hz ProMotion matches 60Hz scroll velocity.
+        let rawDt = now - transfer.lastTime
+        let dtScale: CGFloat = rawDt > 0.0 ? CGFloat(min(1.0 / 20.0, max(1.0 / 240.0, rawDt)) * 60.0) : 1.0
+        self.velocityTransfer?.lastTime = now
+        let velocity = transfer.velocity * 15.0 * dtScale * CGFloat(pow(MediaGridView.velocityTransferDecelerationRate, 1000.0 * t))
         let maxOffset = max(0.0, self.contentHeight - self.bounds.height)
         var offset = self.engine.offset + velocity
-        var ended = abs(velocity) < 0.1
+        var ended = abs(velocity / max(0.25, dtScale)) < 0.1
         if offset >= maxOffset {
             offset = maxOffset
             ended = true

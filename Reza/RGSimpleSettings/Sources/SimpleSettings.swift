@@ -881,7 +881,13 @@ public class RGSimpleSettings {
     }
 
     @UserDefault(key: Keys.antiRevoke.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
-    public var antiRevoke: Bool
+    public var antiRevoke: Bool {
+        didSet {
+            if self.antiRevoke != oldValue {
+                NotificationCenter.default.post(name: Self.revokedMarkerDidChange, object: nil)
+            }
+        }
+    }
 
     // MARK: Regram — shared with the notification extension's deletion processing.
     @UserDefault(key: Keys.antiRevokeIgnoreBots.rawValue, userDefaults: APP_GROUP_USER_DEFAULTS ?? .standard, isShared: true)
@@ -1121,7 +1127,7 @@ public class RGSimpleSettings {
         self.invalidateFontConfigurationCache()
         self.invalidateBottomBarSettingsCache()
         RGFeaturePreferences.shared.invalidateCache(notify: false)
-        if !changedKeys.isDisjoint(with: ["messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders"]) {
+        if !changedKeys.isDisjoint(with: ["messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences"]) {
             self.notifyContentFiltersChanged(postNotification: false)
         }
         if !changedKeys.isDisjoint(with: ["antiRevokePeerIds", "antiRevokeDisabledPeerIds"]) {
@@ -1144,7 +1150,7 @@ public class RGSimpleSettings {
         if keys.contains(where: { $0.hasPrefix("font") }) { center.post(name: RGFontConfiguration.settingsChanged, object: nil) }
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         if touches("hideStories") { center.post(name: Self.hideStoriesDidChangeNotification, object: nil) }
-        if touches("hideChatListSeparators", "compactChatList", "chatListLines") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
+        if touches("hideChatListSeparators", "compactChatList", "chatListLines", "disableChatSwipeOptions", "disableDeleteChatSwipeOption") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
@@ -1439,10 +1445,22 @@ public class RGSimpleSettings {
     public var disableScrollToNextTopic: Bool
 
     @UserDefault(key: Keys.disableChatSwipeOptions.rawValue)
-    public var disableChatSwipeOptions: Bool
+    public var disableChatSwipeOptions: Bool {
+        didSet {
+            if self.disableChatSwipeOptions != oldValue {
+                NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.disableDeleteChatSwipeOption.rawValue)
-    public var disableDeleteChatSwipeOption: Bool
+    public var disableDeleteChatSwipeOption: Bool {
+        didSet {
+            if self.disableDeleteChatSwipeOption != oldValue {
+                NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.disableGalleryCamera.rawValue)
     public var disableGalleryCamera: Bool
@@ -1520,18 +1538,36 @@ public class RGSimpleSettings {
     public var hideChatListSeparators: Bool
 
     @UserDefault(key: Keys.compactChatList.rawValue)
-    public var compactChatList: Bool
+    public var compactChatList: Bool {
+        didSet {
+            if self.compactChatList != oldValue {
+                NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
+            }
+        }
+    }
 
     @UserDefault(key: Keys.chatListLines.rawValue)
     private var storedChatListLines: String
     // MARK: Regram — old backups and installed "3" values become the supported two-line mode.
     public var chatListLines: String {
         get { (ChatListLines(rawValue: storedChatListLines) ?? .two).rawValue }
-        set { storedChatListLines = (ChatListLines(rawValue: newValue) ?? .two).rawValue }
+        set {
+            let normalized = (ChatListLines(rawValue: newValue) ?? .two).rawValue
+            if self.storedChatListLines != normalized {
+                self.storedChatListLines = normalized
+                NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
+            }
+        }
     }
 
     @UserDefault(key: Keys.compactFolderNames.rawValue)
-    public var compactFolderNames: Bool
+    public var compactFolderNames: Bool {
+        didSet {
+            if self.compactFolderNames != oldValue {
+                NotificationCenter.default.post(name: RGFeaturePreferences.didChange, object: nil, userInfo: [RGFeaturePreferences.changedKeyUserInfoKey: Keys.compactFolderNames.rawValue])
+            }
+        }
+    }
     
     // MARK: Regram — the folder tabs (both chat list screens) re-read the title on a feature change.
     @UserDefault(key: Keys.allChatsTitleLengthOverride.rawValue)
@@ -1935,6 +1971,7 @@ public class RGSimpleSettings {
             self.antiRevokePeerIds = ids
         }
         self.preferenceMutationLock.unlock()
+        NotificationCenter.default.post(name: Self.revokedMarkerDidChange, object: nil)
     }
 
     /// Appends a rule, ignoring exact duplicates (same pattern, mode, exception kind and scope).
