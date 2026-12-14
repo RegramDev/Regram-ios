@@ -4,7 +4,7 @@ public let FALLBACK_BASE_BUNDLE_ID: String = "app.regram.ios"
 
 public func rgBaseBundleIdentifier() -> String {
     let baseBundleId: String
-    if let bundleId: String = Bundle.main.bundleIdentifier {
+    if let bundleId: String = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
         if Bundle.main.bundlePath.hasSuffix(".appex") {
             if let lastDotRange: Range<String.Index> = bundleId.range(of: ".", options: [.backwards]) {
                 baseBundleId = String(bundleId[..<lastDotRange.lowerBound])
@@ -261,7 +261,7 @@ public func rgOwnAppGroupIdentifier() -> String {
 /// by contents (say, "whichever already holds telegram-data") is what made them disagree before.
 private func rgAppGroupCandidates() -> [String] {
     let own = rgOwnAppGroupIdentifier()
-    let granted = RGGrantedEntitlements.shared.appGroups()
+    let granted = RGGrantedEntitlements.shared.appGroups().filter { !$0.isEmpty }
     if granted.contains(own) {
         return [own]
     }

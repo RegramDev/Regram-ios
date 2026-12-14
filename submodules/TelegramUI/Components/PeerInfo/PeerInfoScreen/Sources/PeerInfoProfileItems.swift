@@ -1139,80 +1139,37 @@ func infoItems(
             rgItemId += 1
         }
     }
-    
-    
-    // MARK: Regram — local group/channel names do not require administration rights.
-    if let peer = data.peer, peer.rgCanSetGroupRemark {
+
+    // MARK: Regram — mutual contact indicator on other users' legacy profiles.
+    if RGSimpleSettings.shared.showMutualContact, !isMyProfile,
+       case let .user(user) = data.peer,
+       user.id != context.account.peerId, user.botInfo == nil, !user.isDeleted,
+       !user.flags.contains(.isSupport), user.flags.contains(.mutualContact) {
         let lang = presentationData.strings.rgLanguageCode
         items[.reza] = items[.reza] ?? []
-        let name = RGGroupRemarks.shared.name(accountId: context.account.peerId.toInt64(), peerId: peer.id.toInt64())
-        items[.reza]!.append(PeerInfoScreenDisclosureItem(id: 9510, label: .text(name ?? "GroupRemark.NotSet".i18n(lang)), text: "\(peer.rgRemarkLocalizationPrefix).Title".i18n(lang), action: {
-            guard let controller = interaction.getController() else { return }
-            (controller.navigationController as? NavigationController)?.pushViewController(rgGroupRemarkController(context: context, peer: peer))
-        }))
-    }
-
-    // MARK: Regram — scoped member controls in both basic groups and supergroups.
-    if let peer = data.peer {
-        let isGroup: Bool
-        switch peer {
-        case .legacyGroup: isGroup = true
-        case let .channel(channel): if case .group = channel.info { isGroup = true } else { isGroup = false }
-        default: isGroup = false
-        }
-        if isGroup {
-            let lang = presentationData.strings.rgLanguageCode
-            let accountId = context.account.peerId.toInt64()
-            items[.reza] = items[.reza] ?? []
-            for (index, mode) in [RGGroupMemberSettingsMode.hidden, .reminders].enumerated() {
-                let selection = mode == .hidden ? RGSimpleSettings.shared.groupHiddenSenders : RGSimpleSettings.shared.groupNotificationSenders
-                let count = selection.senderIds(accountId: accountId, groupId: peer.id.toInt64()).count
-                items[.reza]!.append(PeerInfoScreenDisclosureItem(id: 9511 + index, label: .text(count == 0 ? "" : "\(count)"), text: (mode == .hidden ? "GroupMembers.Hidden.Title" : "GroupMembers.Reminders.Title").i18n(lang), action: {
-                    guard let controller = interaction.getController() else { return }
-                    (controller.navigationController as? NavigationController)?.pushViewController(rgGroupMemberSettingsController(context: context, groupId: peer.id, mode: mode))
-                }))
+        items[.reza]!.append(PeerInfoScreenLabeledValueItem(
+            id: rgItemId,
+            label: i18n("Profile.MutualContact.Label", lang),
+            text: i18n("Profile.MutualContact.Value", lang),
+            action: nil,
+            longTapAction: nil,
+            requestLayout: { _ in
+                interaction.requestLayout(false)
             }
-        }
+        ))
+        rgItemId += 1
     }
-
-    // MARK: Regram — per-chat switch for the keyword filter, offered for every peer type. Rules
-    // are global by default, and a group where the keyword is legitimate traffic needs an off switch
-    // that does not require editing every rule's scope. Hidden senders are unaffected: hiding a
-    // person has to hold wherever they post.
-    if !isMyProfile, let filterPeer = data.peer {
-        let rgFilterPeerId = filterPeer.id.toInt64()
+    
+    
+    // MARK: Regram — consolidate per-chat Reza Pro controls into one first-level disclosure entry.
+    if let peer = data.peer, rgHasPeerProSettings(accountId: context.account.peerId.toInt64(), peer: peer, isMyProfile: isMyProfile) {
+        let lang = presentationData.strings.rgLanguageCode
+        let summary = rgPeerProSettingsSummary(accountId: context.account.peerId.toInt64(), peer: peer, isMyProfile: isMyProfile, language: lang)
         items[.reza] = items[.reza] ?? []
-        let rgLang = presentationData.strings.baseLanguageCode
-        items[.messageFilters]!.append(PeerInfoScreenSwitchItem(id: 9500, text: "MessageFilter.PerChat.Title".i18n(rgLang), value: RGSimpleSettings.shared.isMessageFilterEnabled(forPeer: rgFilterPeerId), isLocked: false, toggled: { value in
-            RGSimpleSettings.shared.setMessageFilterEnabled(value, forPeer: rgFilterPeerId)
+        items[.reza]!.append(PeerInfoScreenDisclosureItem(id: 9510, label: .text(summary ?? ""), text: "Profile.RezaPro.Title".i18n(lang), action: {
+            guard let controller = interaction.getController() else { return }
+            (controller.navigationController as? NavigationController)?.pushViewController(rgPeerProSettingsController(context: context, peer: peer, isMyProfile: isMyProfile))
         }))
-
-        // MARK: Regram — ad segment cleaning is independent of whole-message keyword hiding.
-        let rgAdFilteringPeer: Bool
-        switch data.peer { case .channel?, .legacyGroup?: rgAdFilteringPeer = true; default: rgAdFilteringPeer = false }
-        if rgAdFilteringPeer {
-            let accountId = context.account.peerId.toInt64()
-            let preferences = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: rgFilterPeerId)
-            items[.messageFilters]!.append(PeerInfoScreenSwitchItem(id: 9513, text: "AdSamples.PerChat.Title".i18n(rgLang), value: preferences.adFiltering != false, isLocked: false, toggled: { value in
-                var preferences = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: rgFilterPeerId)
-                preferences.adFiltering = value ? nil : false
-                RGSimpleSettings.shared.setChatPreferences(preferences, accountId: accountId, peerId: rgFilterPeerId)
-            }))
-            // MARK: Regram — history remains available even when filtering is paused.
-            items[.messageFilters]!.append(PeerInfoScreenDisclosureItem(id: 9515, label: .text(""), text: "AdSamples.PerChat.Records".i18n(rgLang), action: {
-                guard let navigation = interaction.getController()?.navigationController as? NavigationController else { return }
-                navigation.pushViewController(context.sharedContext.makeRGAdRecordsController(context: context, peerId: filterPeer.id))
-            }))
-            items[.messageFilters]!.append(PeerInfoScreenCommentItem(id: 9514, text: "AdSamples.PerChat.Notice".i18n(rgLang)))
-        } else {
-            items[.messageFilters]!.append(PeerInfoScreenCommentItem(id: 9501, text: "MessageFilter.PerChat.Notice".i18n(rgLang)))
-        }
-
-        // MARK: Regram — per-chat anti-revoke switch, always offered (even when global anti-revoke is on, to allow per-chat opt-out).
-        items[.antiRevoke]!.append(PeerInfoScreenSwitchItem(id: 9502, text: "AntiRevoke.PerChat.Title".i18n(rgLang), value: RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: rgFilterPeerId), isLocked: false, toggled: { value in
-            RGSimpleSettings.shared.setAntiRevokeEnabled(value, forPeer: rgFilterPeerId)
-        }))
-        items[.antiRevoke]!.append(PeerInfoScreenCommentItem(id: 9503, text: (RGSimpleSettings.shared.antiRevoke ? "AntiRevoke.PerChat.AllChatsNotice" : "AntiRevoke.PerChat.Notice").i18n(rgLang)))
     }
 
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []

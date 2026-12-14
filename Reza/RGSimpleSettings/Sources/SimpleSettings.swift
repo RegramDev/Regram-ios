@@ -398,6 +398,7 @@ public class RGSimpleSettings {
         case panguSpacing
         case warnOnStoriesOpen
         case showProfileId
+        case showMutualContact // MARK: Regram
         case sendWithReturnKey
         case chatPreferences
         case filterNotifications
@@ -643,6 +644,7 @@ public class RGSimpleSettings {
         Keys.allowDownloadingStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
         Keys.showProfileId.rawValue: true,
+        Keys.showMutualContact.rawValue: true,
         Keys.sendWithReturnKey.rawValue: false,
         Keys.unlimitedPinnedChats.rawValue: true,
         Keys.saveEditHistory.rawValue: true,
@@ -1521,6 +1523,9 @@ public class RGSimpleSettings {
 
     @UserDefault(key: Keys.showProfileId.rawValue)
     public var showProfileId: Bool
+
+    @UserDefault(key: Keys.showMutualContact.rawValue)
+    public var showMutualContact: Bool
     
     @UserDefault(key: Keys.showDC.rawValue)
     public var showDC: Bool

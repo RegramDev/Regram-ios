@@ -1063,10 +1063,14 @@ final class ProfileScreenComponent: Component {
             self.headerView.onBadgeTap = { [weak self] badgeView in
                 self?.badgeTapped(badgeView)
             }
-            // MARK: Regram — profile role badge tooltip.
+            // MARK: Regram — profile role badge & mutual contact badge tooltips.
             self.headerView.onRGBadgeTap = { [weak self] sourceView, badge in
                 guard let self, let component = self.component, let controller = self.controller else { return }
                 rgPresentProfileBadgeTooltip(context: component.context, controller: controller, sourceView: sourceView, badge: badge, presentationData: component.presentationData)
+            }
+            self.headerView.onRGMutualContactTap = { [weak self] sourceView in
+                guard let self, let component = self.component, let controller = self.controller else { return }
+                rgPresentMutualContactTooltip(context: component.context, controller: controller, sourceView: sourceView, presentationData: component.presentationData)
             }
             self.headerView.onStatusTap = { [weak self] in
                 // A topic's subtitle pill: the group's chat (slice 5d).

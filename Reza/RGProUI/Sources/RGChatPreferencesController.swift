@@ -59,6 +59,7 @@ private struct RGChatPreferencesView: View {
                     Button("ChatPreferences.Reset".i18n(lang)) {
                         var reset = RGChatPreferences()
                         reset.adFiltering = preferences.adFiltering
+                        reset.adRecording = preferences.adRecording
                         preferences = reset
                     }.rgSettingsLink("reset")
                 }

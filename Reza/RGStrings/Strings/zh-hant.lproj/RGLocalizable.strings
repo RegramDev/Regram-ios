@@ -1409,8 +1409,8 @@
 "AdSamples.Enabled" = "ReSieve";
 "AdSamples.AutomaticNotice" = "ReSieve 辨識中文廣告文字和按鈕，保留正常內容；判定為整則推廣時，連同附帶媒體隱藏。訊息不會上傳。頻道和群組資料頁可個別關閉。";
 "AdSamples.Records" = "過濾記錄與修正";
-"AdSamples.LibraryNotice" = "自動命中的廣告會記錄為「待確認」，重複瀏覽不重複收集。長按漏判訊息，選擇「標記廣告 / 更正過濾」可手動新增；開啟記錄可核對原文、片段和按鈕。向左滑動刪除單條，點「選擇」可批次刪除。";
-"AdSamples.LocalNotice" = "記錄按帳號儲存在本機，不進入系統備份，也不自動上傳。最多保留 10,000 筆，滿後暫停收集；可匯出並刪除舊記錄。公共模型改進隨應用程式更新分發。";
+"AdSamples.LibraryNotice" = "自動命中的廣告會記錄為「待確認」，同一對話內重複內容自動合併計數；達到 10,000 條上限時會自動輪替清理最早的待確認記錄，絕不會自動刪除已確認更正。向左滑動可快速確認或刪除，點「選擇」可全選與批次操作。";
+"AdSamples.LocalNotice" = "記錄按帳號儲存在本機，不進入系統備份，也不自動上傳。最多保留 10,000 筆，滿後自動輪替清理最早的待確認記錄，絕不自動刪除已確認更正。公共模型改進隨應用程式更新分發。";
 "AdSamples.Normal" = "正常";
 "AdSamples.Ad" = "廣告";
 "AdSamples.Uncertain" = "待定";
@@ -1471,3 +1471,43 @@
 "AdSamples.AutomaticSection" = "自動廣告過濾";
 
 "AdSamples.EntryNotice" = "在本機辨識頻道和群組中的廣告，保留正常正文。可查看過濾記錄、修正誤判。下方關鍵字規則獨立生效。";
+
+"Common.OK" = "好";
+
+"AdSamples.ManageSection" = "記錄管理";
+"AdSamples.Filter.All" = "全部";
+"AdSamples.Filter.Empty" = "目前篩選條件下暫無記錄。";
+"AdSamples.SelectAll" = "全選";
+"AdSamples.DeselectAll" = "取消全選";
+"AdSamples.ConfirmAction" = "確認";
+"AdSamples.ConfirmSelected" = "批次確認所選待確認 (%@)";
+"AdSamples.DeleteAllPending" = "一鍵清理全部待確認 (%@)";
+"AdSamples.PerChat.DeleteAllPending" = "清理本對話全部待確認 (%@)";
+"AdSamples.DeleteAllPendingConfirm" = "清理全部 %@ 條待確認記錄？已確認的更正會完整保留並繼續生效。此操作無法復原。";
+"AdSamples.PerChat.DeleteAllPendingConfirm" = "清理本對話全部 %@ 條待確認記錄？已確認的更正會完整保留並繼續生效。此操作無法復原。";
+"AdSamples.Scope" = "更正生效範圍";
+"AdSamples.Scope.Message" = "僅此訊息";
+"AdSamples.Scope.Chat" = "目前對話";
+"AdSamples.Scope.Global" = "全域相似";
+"AdSamples.ScopeNotice" = "選擇此更正僅作用於目前訊息、作用於目前對話的相同片段/按鈕，或全域作用於所有對話的相同片段/按鈕。修改範圍或刪除此記錄會立即撤銷。";
+"AdSamples.PerChat.Recording" = "記錄 ReSieve 樣本";
+"AdSamples.PerChat.RecordingNotice" = "開啟「完全豁免此對話」會同時關閉本對話的關鍵字過濾、ReSieve 過濾與樣本記錄。僅關閉「記錄 ReSieve 樣本」時，ReSieve 仍正常過濾但不再儲存本對話的待確認記錄。";
+
+"MessageFilter.ClearAll" = "清空全部規則";
+"MessageFilter.ClearAllConfirm" = "確定要清空全部 %@ 條關鍵字與正規表示式規則嗎？此操作無法復原。";
+"MessageFilter.ImportMode.Title" = "匯入規則方式";
+"MessageFilter.ImportMode.Message" = "檔案包含 %@ 條規則（目前已有 %@ 條）。請選擇與現有規則合併，或覆蓋取代全部現有規則。";
+"MessageFilter.ImportMode.Merge" = "合併至現有規則";
+"MessageFilter.ImportMode.Overwrite" = "覆蓋全部現有規則";
+"MessageFilter.Rule.NameHeader" = "規則名稱 / 備註（選填）";
+"MessageFilter.Rule.NamePlaceholder" = "規則名稱或備註（選填）";
+"MessageFilter.Rule.PatternHeader" = "關鍵字或正規表示式";
+
+"Settings.ShowMutualContact" = "顯示雙向聯絡人標記";
+"Profile.MutualContact.Label" = "聯絡人";
+"Profile.MutualContact.Value" = "雙向聯絡人";
+"Profile.MutualContact.Info" = "你與對方已互相加入為聯絡人。";
+
+"Profile.RezaPro.Title" = "Reza Pro";
+"Profile.RezaPro.SummaryCount" = "%@ 項已設定";
+"Profile.RezaPro.ExemptChat" = "完全豁免此對話（不過濾不記錄）";

@@ -43,7 +43,8 @@ public final class PasscodeEnvironment: @unchecked Sendable {
             throw PasscodeError.unavailable
         }
         #else
-        guard configuration.appGroupIdentifier.hasPrefix("group."), configuration.appGroupIdentifier.count > "group.".count else {
+        // MARK: Regram — re-signed/enterprise builds can resolve a granted App Group identifier without a leading "group." prefix.
+        guard !configuration.appGroupIdentifier.isEmpty, configuration.appGroupIdentifier != "group." else {
             throw PasscodeError.unavailable
         }
         #endif

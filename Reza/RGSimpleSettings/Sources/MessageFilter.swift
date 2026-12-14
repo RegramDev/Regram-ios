@@ -11,6 +11,8 @@ import Foundation
 public struct RGMessageFilterRule: Codable, Equatable {
     /// Stable identity, needed by the SwiftUI list and by edit-in-place.
     public var id: String
+    /// Optional human-readable label/remark so complex regex rules are easy to tell apart.
+    public var name: String?
     public var pattern: String
     public var isRegex: Bool
     public var isEnabled: Bool
@@ -19,8 +21,9 @@ public struct RGMessageFilterRule: Codable, Equatable {
     /// Conversations this rule is limited to. Empty means every conversation.
     public var peerIds: [Int64]
 
-    public init(id: String = UUID().uuidString, pattern: String, isRegex: Bool = false, peerIds: [Int64] = [], isEnabled: Bool = true, isException: Bool = false) {
+    public init(id: String = UUID().uuidString, pattern: String, isRegex: Bool = false, peerIds: [Int64] = [], isEnabled: Bool = true, isException: Bool = false, name: String? = nil) {
         self.id = id
+        self.name = Self.normalizedName(name)
         self.pattern = pattern
         self.isRegex = isRegex
         self.peerIds = peerIds
@@ -28,11 +31,21 @@ public struct RGMessageFilterRule: Codable, Equatable {
         self.isException = isException
     }
 
-    private enum CodingKeys: String, CodingKey { case id, pattern, isRegex, peerIds, isEnabled, isException }
+    public static func normalizedName(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(120))
+    }
+
+    public var displayName: String? {
+        Self.normalizedName(self.name)
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, pattern, isRegex, peerIds, isEnabled, isException }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try values.decode(String.self, forKey: .id)
+        self.name = Self.normalizedName(try values.decodeIfPresent(String.self, forKey: .name))
         self.pattern = try values.decode(String.self, forKey: .pattern)
         self.isRegex = try values.decode(Bool.self, forKey: .isRegex)
         self.peerIds = try values.decode([Int64].self, forKey: .peerIds)
@@ -204,9 +217,14 @@ public final class RGMessageFilter {
         var merged = existing
         var addedCount = 0
         for rule in imported where !merged.contains(where: { $0.hasSameDefinition(as: rule) }) {
-            merged.append(RGMessageFilterRule(pattern: rule.pattern, isRegex: rule.isRegex, peerIds: rule.peerIds, isEnabled: rule.isEnabled, isException: rule.isException))
+            merged.append(RGMessageFilterRule(pattern: rule.pattern, isRegex: rule.isRegex, peerIds: rule.peerIds, isEnabled: rule.isEnabled, isException: rule.isException, name: rule.displayName))
             addedCount += 1
         }
         return (merged, addedCount)
+    }
+
+    /// Replaces existing rules with a deduplicated copy of `imported`, assigning fresh IDs.
+    public static func replacing(with imported: [RGMessageFilterRule]) -> [RGMessageFilterRule] {
+        return merging(imported, into: []).rules
     }
 }

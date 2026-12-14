@@ -90,6 +90,7 @@ private enum RGBoolSetting: String {
     case mediaLoadingExperiment
     case showMediaMetadata // MARK: Regram
     case showProfileId
+    case showMutualContact // MARK: Regram
     case warnOnStoriesOpen
     case sendWithReturnKey
     case chooseFolderAfterJoining
@@ -253,6 +254,7 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.ShowRegDate.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .profiles, settingName: .showCreationDate, value: RGSimpleSettings.shared.showCreationDate, text: i18n("Settings.ShowCreationDate", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.ShowCreationDate.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .profiles, settingName: .showMutualContact, value: RGSimpleSettings.shared.showMutualContact, text: i18n("Settings.ShowMutualContact", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .profiles, settingName: .profileDefaultTabGroupsInCommon, value: RGSimpleSettings.shared.profileDefaultTabGroupsInCommon, text: i18n("Settings.Profiles.DefaultTabGroupsInCommon", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .profiles, text: i18n("Settings.Profiles.DefaultTabGroupsInCommon.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .profiles, settingName: .confirmCalls, value: RGSimpleSettings.shared.confirmCalls, text: i18n("Settings.CallConfirmation", lang), enabled: true))
@@ -522,6 +524,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.hideStories = value
         case .showProfileId:
             RGSimpleSettings.shared.showProfileId = value
+        case .showMutualContact:
+            RGSimpleSettings.shared.showMutualContact = value
         case .warnOnStoriesOpen:
             RGSimpleSettings.shared.warnOnStoriesOpen = value
         case .sendWithReturnKey:

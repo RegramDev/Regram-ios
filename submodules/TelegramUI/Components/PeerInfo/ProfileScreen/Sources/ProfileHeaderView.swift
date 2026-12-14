@@ -17,6 +17,7 @@ import TelegramStringFormatting
 import ImageBlur
 import PeerInfoPaneNode
 import RGProfileBadge // MARK: Regram
+import RGSimpleSettings // MARK: Regram
 import RGStrings // MARK: Regram
 
 final class ProfileHeaderView: UIView {
@@ -192,10 +193,12 @@ final class ProfileHeaderView: UIView {
     private var statusColorTransition: ComponentTransition = .immediate
     /// The name's badge was tapped (a Premium star or an emoji status), with the badge's view.
     var onBadgeTap: ((UIView) -> Void)?
-    // MARK: Regram — profile role badge (Developer / Core Tester / Sponsor).
+    // MARK: Regram — profile role badge (Developer / Core Tester / Sponsor) & mutual contact badge.
     private let rgBadgeView = RGProfileBadgeView()
     private var rgBadge: RGProfileBadge?
     var onRGBadgeTap: ((UIView, RGProfileBadge) -> Void)?
+    private let rgMutualContactBadgeView = RGMutualContactBadgeView()
+    var onRGMutualContactTap: ((UIView) -> Void)?
     var onLevelTap: (() -> Void)?
     var onStatusBadgeTap: (() -> Void)?
     /// A forum topic's subtitle pill (slice 5d): the group's chat.
@@ -246,7 +249,7 @@ final class ProfileHeaderView: UIView {
 
     /// The views beside the name and the status that move with them (the badge, the level).
     var nameFollowers: [UIView] {
-        return [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView].compactMap { view in
+        return [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView, self.rgMutualContactBadgeView].compactMap { view in
             guard let view, !view.isHidden else {
                 return nil
             }
@@ -326,6 +329,7 @@ final class ProfileHeaderView: UIView {
         self.addSubview(self.statusContainer)
         // MARK: Regram
         self.rgBadgeView.addTarget(self, action: #selector(self.rgBadgePressed), for: .touchUpInside)
+        self.rgMutualContactBadgeView.addTarget(self, action: #selector(self.rgMutualContactPressed), for: .touchUpInside)
     }
 
     /// The header lies over the page's buttons and cards: only its controls take touches (a pan that starts on the name
@@ -362,6 +366,10 @@ final class ProfileHeaderView: UIView {
     @objc private func rgBadgePressed() { // MARK: Regram
         guard let rgBadge = self.rgBadge else { return }
         self.onRGBadgeTap?(self.rgBadgeView, rgBadge)
+    }
+
+    @objc private func rgMutualContactPressed() { // MARK: Regram
+        self.onRGMutualContactTap?(self.rgMutualContactBadgeView)
     }
 
     @objc private func statusLongPressed(_ recognizer: UILongPressGestureRecognizer) {
@@ -828,9 +836,40 @@ final class ProfileHeaderView: UIView {
             let rgFrame = CGRect(x: rgBadgeMinX, y: lastLineCenterY - rgSize.height / 2.0, width: rgSize.width, height: rgSize.height)
             transition.setFrame(view: self.rgBadgeView, frame: rgFrame)
             self.rest.markCenters[ObjectIdentifier(self.rgBadgeView)] = CGPoint(x: rgFrame.midX, y: rgFrame.midY)
+            rgBadgeMinX = rgFrame.maxX + 4.0
         } else {
             _ = self.rgBadgeView.update(title: nil, fillColor: .clear, foregroundColor: .clear)
             self.rest.markCenters[ObjectIdentifier(self.rgBadgeView)] = nil // MARK: Regram
+        }
+
+        // MARK: Regram — compact mutual contact badge beside other users' names.
+        let showMutualContact: Bool
+        if RGSimpleSettings.shared.showMutualContact, !snapshot.isMyProfile, case let .user(user)? = peer,
+           user.id != context.account.peerId, user.botInfo == nil, !user.isDeleted, !user.flags.contains(.isSupport),
+           user.flags.contains(.mutualContact) {
+            showMutualContact = true
+        } else {
+            showMutualContact = false
+        }
+        if showMutualContact {
+            let mutualSize = self.rgMutualContactBadgeView.update(
+                visible: true,
+                accessibilityLabel: "Profile.MutualContact.Value".i18n(strings.rgLanguageCode),
+                fillColor: colors.premiumBadge.withAlphaComponent(0.18),
+                foregroundColor: colors.premiumBadge
+            )
+            if self.rgMutualContactBadgeView.superview == nil {
+                self.addSubview(self.rgMutualContactBadgeView)
+            }
+            self.rgMutualContactBadgeView.transform = .identity
+            self.rgMutualContactBadgeView.alpha = 1.0
+            let clampedMinX = min(rgBadgeMinX, max(bandMinX, bandMinX + bandWidth - 16.0 - mutualSize.width))
+            let mutualFrame = CGRect(x: clampedMinX, y: lastLineCenterY - mutualSize.height / 2.0, width: mutualSize.width, height: mutualSize.height)
+            transition.setFrame(view: self.rgMutualContactBadgeView, frame: mutualFrame)
+            self.rest.markCenters[ObjectIdentifier(self.rgMutualContactBadgeView)] = CGPoint(x: mutualFrame.midX, y: mutualFrame.midY)
+        } else {
+            _ = self.rgMutualContactBadgeView.update(visible: false, accessibilityLabel: nil, fillColor: .clear, foregroundColor: .clear)
+            self.rest.markCenters[ObjectIdentifier(self.rgMutualContactBadgeView)] = nil
         }
 
         // Status, shifted right of the band centre when a level badge sits left of it (and left when "when?" follows it).
@@ -1108,7 +1147,7 @@ final class ProfileHeaderView: UIView {
         writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - titles.nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titles.titleLineScale, y: titles.titleLineScale))
         writer.alpha(self.titleLineLabel, titles.titleLineAlpha)
-        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView] { // MARK: Regram
+        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view, self.rgBadgeView, self.rgMutualContactBadgeView] { // MARK: Regram
             guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
                 continue
             }

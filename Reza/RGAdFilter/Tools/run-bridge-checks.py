@@ -86,15 +86,20 @@ final class AccountContext {
 }
 struct RGChatPreferences {
     var adFiltering: Bool?
-    init(adFiltering: Bool? = RGSimpleSettings.shared.adFiltering) { self.adFiltering = adFiltering }
+    var adRecording: Bool?
+    init(adFiltering: Bool? = RGSimpleSettings.shared.adFiltering, adRecording: Bool? = RGSimpleSettings.shared.adRecording) {
+        self.adFiltering = adFiltering
+        self.adRecording = adRecording
+    }
     static func key(accountId: Int64, peerId: Int64) -> String { "\(accountId):\(peerId)" }
 }
 final class RGSimpleSettings {
     static let shared = RGSimpleSettings(), contentFiltersDidChangeNotification = Notification.Name("AdBridgeChecks.changed")
     var messageFilterDisabledPeerIds = Set<Int64>(), revealed = Set<Int64>()
     var adFiltering: Bool? = nil
+    var adRecording: Bool? = nil
     var chatPreferencesSnapshot: [String: RGChatPreferences] { [:] }
-    func chatPreferences(accountId: Int64, peerId: Int64) -> RGChatPreferences { RGChatPreferences(adFiltering: adFiltering) }
+    func chatPreferences(accountId: Int64, peerId: Int64) -> RGChatPreferences { RGChatPreferences(adFiltering: adFiltering, adRecording: adRecording) }
     func temporarilyVisiblePeerIds(accountId: Int64) -> Set<Int64> { revealed }
 }
 '''
@@ -269,7 +274,19 @@ final class Box<T> { var value: T; init(_ value: T) { self.value = value } }
         retiredWindow = nil; releaseQueue.signal()
         spin { session.shouldHide(activeMessage, accountPeerId: account, scope: activeWindow.scope) }
         precondition(!session.isPrepared(retiredMessage, accountPeerId: account), "retired history window kept running")
-        print("Ad bridge checks passed: original restoration, display versions, entities, buttons, media, translation, privacy eligibility, reveal controls, corrections and bounded-cache refresh stability.")
+        // Per-chat adRecording = false must keep filtering active while skipping automatic sample storage.
+        RGSimpleSettings.shared.adRecording = false
+        let unrecordedAd = Message(id: 23001, text: "未记录频道商业套餐\n#ad", peerValue: 888)
+        let unrecordedReady = Box(false)
+        session.prepare([unrecordedAd], accountPeerId: account, scope: .historyView(UUID())) { unrecordedReady.value = true }
+        spin { unrecordedReady.value }
+        precondition(session.shouldHide(unrecordedAd, accountPeerId: account), "disabling sample recording must not disable filtering")
+        var unrecordedCount = -1
+        session.perform({ try $0.load(peerId: 888).count }) { unrecordedCount = (try? $0.get()) ?? -1 }
+        spin { unrecordedCount >= 0 }
+        precondition(unrecordedCount == 0, "adRecording = false still saved automatic detection sample")
+        RGSimpleSettings.shared.adRecording = nil
+        print("Ad bridge checks passed: original restoration, display versions, entities, buttons, media, translation, privacy eligibility, reveal controls, recording opt-out, corrections and bounded-cache refresh stability.")
     }
 }
 '''

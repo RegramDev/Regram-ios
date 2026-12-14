@@ -110,6 +110,7 @@ public enum RGSettingsCatalog {
         .init("settings.profiles", "showDC", "Settings.ShowDC"),
         .init("settings.profiles", "showRegDate", "Settings.ShowRegDate"),
         .init("settings.profiles", "showCreationDate", "Settings.ShowCreationDate"),
+        .init("settings.profiles", "showMutualContact", "Settings.ShowMutualContact", keywords: "mutual contact 双向 联系人 好友 雙向 聯絡人"),
         .init("settings.profiles", "profileDefaultTabGroupsInCommon", "Settings.Profiles.DefaultTabGroupsInCommon"),
         .init("settings.profiles", "confirmCalls", "Settings.CallConfirmation"),
         .init("settings.stories", "hideStories", "Settings.Stories.Hide"),
