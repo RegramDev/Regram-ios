@@ -82,33 +82,7 @@ func rgBuildProfileRezaSections(
         )
     }
 
-    func switchRow(id: String, title: String, icon: UIImage? = nil, value: Bool, onToggle: @escaping (Bool) -> Void) -> ProfileInfoCardView.Row {
-        let content = (contents[id] as? ProfileSwitchRowContent) ?? ProfileSwitchRowContent()
-        contents[id] = content
-        content.state = ProfileSwitchRowContent.State(
-            icon: icon,
-            title: title,
-            isOn: value,
-            titleColor: c.colors.value,
-            frameColor: c.theme.list.itemSwitchColors.frameColor,
-            contentColor: c.theme.list.itemSwitchColors.contentColor,
-            accessibilityOn: strings.VoiceOver_Common_On,
-            accessibilityOff: strings.VoiceOver_Common_Off,
-            accessibilityHint: strings.VoiceOver_Common_SwitchHint
-        )
-        content.onToggle = onToggle
-        return ProfileInfoCardView.Row(
-            id: id,
-            label: "",
-            value: NSAttributedString(),
-            hasTap: false,
-            hasMenu: false,
-            accessibilityLabel: title,
-            custom: content
-        )
-    }
-
-    // 1. Peer metadata card: ID, DC + region, creation date, registration date.
+    // 1. Peer metadata card: ID, DC + region, creation date, registration date, mutual contact.
     var infoRows: [ProfileInfoCardView.Row] = []
     let idText: String
     switch peer {
@@ -223,155 +197,38 @@ func rgBuildProfileRezaSections(
         }
     }
 
+    if RGSimpleSettings.shared.showMutualContact, !snapshot.isMyProfile, peer.id != context.account.peerId,
+       case let .user(user) = peer, user.botInfo == nil, !user.isDeleted, !user.flags.contains(.isSupport),
+       user.flags.contains(.mutualContact) {
+        infoRows.append(infoRow(id: "rg.mutualContact", label: i18n("Profile.MutualContact.Label", lang), value: i18n("Profile.MutualContact.Value", lang), onTap: { [weak controller] sourceView in
+            guard let controller else { return }
+            rgPresentMutualContactTooltip(context: context, controller: controller, sourceView: sourceView, presentationData: presentationData)
+        }))
+    }
+
     if !infoRows.isEmpty {
         sections.append(ProfileSectionStackView.Section(id: "rg.info", header: nil, rows: infoRows, footer: nil))
     }
 
-    // 2. Group / Channel local tools: local remark & scoped group member controls.
-    var groupRows: [ProfileInfoCardView.Row] = []
-    if peer.rgCanSetGroupRemark {
-        let remark = RGGroupRemarks.shared.name(accountId: context.account.peerId.toInt64(), peerId: peer.id.toInt64())
-        let id = "rg.remark"
+    // 2. Consolidated first-level Reza Pro entry (remark, member controls, per-chat filters/ReSieve/recording, anti-revoke).
+    let accountId = context.account.peerId.toInt64()
+    if rgHasPeerProSettings(accountId: accountId, peer: peer, isMyProfile: snapshot.isMyProfile) {
+        let id = "rg.pro"
+        let isMyProfile = snapshot.isMyProfile
         tapActions[id] = { [weak controller] _ in
             guard let navigation = controller?.navigationController as? NavigationController else { return }
-            navigation.pushViewController(rgGroupRemarkController(context: context, peer: peer))
+            navigation.pushViewController(rgPeerProSettingsController(context: context, peer: peer, isMyProfile: isMyProfile))
         }
-        groupRows.append(ProfileScreenComponent.disclosureRow(
+        let summary = rgPeerProSettingsSummary(accountId: accountId, peer: peer, isMyProfile: isMyProfile, language: lang)
+        let proRow = ProfileScreenComponent.disclosureRow(
             id: id,
             icon: nil,
-            title: "\(peer.rgRemarkLocalizationPrefix).Title".i18n(lang),
-            value: .text(remark ?? "GroupRemark.NotSet".i18n(lang)),
+            title: "Profile.RezaPro.Title".i18n(lang),
+            value: summary.map { .text($0) } ?? .none,
             rowsContext: c,
             contents: &contents
-        ))
-    }
-
-    let isGroup: Bool
-    switch peer {
-    case .legacyGroup:
-        isGroup = true
-    case let .channel(channel):
-        if case .group = channel.info { isGroup = true } else { isGroup = false }
-    default:
-        isGroup = false
-    }
-    if isGroup {
-        let accountId = context.account.peerId.toInt64()
-        for mode in [RGGroupMemberSettingsMode.hidden, .reminders] {
-            let id = mode == .hidden ? "rg.groupHidden" : "rg.groupReminders"
-            let selection = mode == .hidden ? RGSimpleSettings.shared.groupHiddenSenders : RGSimpleSettings.shared.groupNotificationSenders
-            let count = selection.senderIds(accountId: accountId, groupId: peer.id.toInt64()).count
-            tapActions[id] = { [weak controller] _ in
-                guard let navigation = controller?.navigationController as? NavigationController else { return }
-                navigation.pushViewController(rgGroupMemberSettingsController(context: context, groupId: peer.id, mode: mode))
-            }
-            groupRows.append(ProfileScreenComponent.disclosureRow(
-                id: id,
-                icon: nil,
-                title: (mode == .hidden ? "GroupMembers.Hidden.Title" : "GroupMembers.Reminders.Title").i18n(lang),
-                value: count == 0 ? .none : .text("\(count)"),
-                rowsContext: c,
-                contents: &contents
-            ))
-        }
-    }
-
-    if !groupRows.isEmpty {
-        sections.append(ProfileSectionStackView.Section(id: "rg.groupTools", header: nil, rows: groupRows, footer: nil))
-    }
-
-    // 3. Per-chat Reza switches (skip on My Profile / Saved Messages).
-    if !snapshot.isMyProfile && peer.id != context.account.peerId {
-        let peerIdInt64 = peer.id.toInt64()
-
-        // Client-side hide sender messages (for users and bots).
-        if case let .user(user) = peer, !user.isDeleted && !user.flags.contains(.isSupport) {
-            let hideRow = switchRow(
-                id: "rg.hideSender",
-                title: "BlockUser.Block".i18n(lang),
-                icon: PresentationResourcesSettings.block,
-                value: RGSimpleSettings.shared.isPeerBlocked(peerIdInt64),
-                onToggle: { value in
-                    RGSimpleSettings.shared.setPeerBlocked(peerIdInt64, blocked: value)
-                }
-            )
-            let footer = ProfileScreenComponent.botCommentText("BlockUser.Notice".i18n(lang), rowsContext: c)
-            sections.append(ProfileSectionStackView.Section(id: "rg.hideSender", header: nil, rows: [hideRow], footer: footer))
-        }
-
-        // Per-chat Message Filter + ReSieve Ad Filter & Records.
-        var filterRows: [ProfileInfoCardView.Row] = []
-        filterRows.append(switchRow(
-            id: "rg.messageFilter",
-            title: "MessageFilter.PerChat.Title".i18n(lang),
-            value: RGSimpleSettings.shared.isMessageFilterEnabled(forPeer: peerIdInt64),
-            onToggle: { value in
-                RGSimpleSettings.shared.setMessageFilterEnabled(value, forPeer: peerIdInt64)
-            }
-        ))
-
-        let isAdFilteringPeer: Bool
-        switch peer {
-        case .channel, .legacyGroup:
-            isAdFilteringPeer = true
-        default:
-            isAdFilteringPeer = false
-        }
-
-        let filterFooterText: String
-        if isAdFilteringPeer {
-            let accountId = context.account.peerId.toInt64()
-            let preferences = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
-            filterRows.append(switchRow(
-                id: "rg.adFilter",
-                title: "AdSamples.PerChat.Title".i18n(lang),
-                value: preferences.adFiltering != false,
-                onToggle: { value in
-                    var updated = RGSimpleSettings.shared.chatPreferences(accountId: accountId, peerId: peerIdInt64)
-                    updated.adFiltering = value ? nil : false
-                    RGSimpleSettings.shared.setChatPreferences(updated, accountId: accountId, peerId: peerIdInt64)
-                }
-            ))
-            let recordsId = "rg.adRecords"
-            tapActions[recordsId] = { [weak controller] _ in
-                guard let navigation = controller?.navigationController as? NavigationController else { return }
-                navigation.pushViewController(context.sharedContext.makeRGAdRecordsController(context: context, peerId: peer.id))
-            }
-            filterRows.append(ProfileScreenComponent.disclosureRow(
-                id: recordsId,
-                icon: nil,
-                title: "AdSamples.PerChat.Records".i18n(lang),
-                value: .none,
-                rowsContext: c,
-                contents: &contents
-            ))
-            filterFooterText = "AdSamples.PerChat.Notice".i18n(lang)
-        } else {
-            filterFooterText = "MessageFilter.PerChat.Notice".i18n(lang)
-        }
-        sections.append(ProfileSectionStackView.Section(
-            id: "rg.messageFilters",
-            header: nil,
-            rows: filterRows,
-            footer: ProfileScreenComponent.botCommentText(filterFooterText, rowsContext: c)
-        ))
-
-        // Per-chat Anti-Revoke (always offered so users can individually disable even when global anti-revoke is ON).
-        let antiRevokeRow = switchRow(
-            id: "rg.antiRevoke",
-            title: "AntiRevoke.PerChat.Title".i18n(lang),
-            value: RGSimpleSettings.shared.isAntiRevokeEnabled(forPeer: peerIdInt64),
-            onToggle: { value in
-                RGSimpleSettings.shared.setAntiRevokeEnabled(value, forPeer: peerIdInt64)
-            }
         )
-        let antiRevokeFooterKey = RGSimpleSettings.shared.antiRevoke ? "AntiRevoke.PerChat.AllChatsNotice" : "AntiRevoke.PerChat.Notice"
-        sections.append(ProfileSectionStackView.Section(
-            id: "rg.antiRevoke",
-            header: nil,
-            rows: [antiRevokeRow],
-            footer: ProfileScreenComponent.botCommentText(antiRevokeFooterKey.i18n(lang), rowsContext: c)
-        ))
+        sections.append(ProfileSectionStackView.Section(id: "rg.pro", header: nil, rows: [proRow], footer: nil))
     }
 
     return RGProfileRezaSectionsResult(sections: sections, tapActions: tapActions)
@@ -425,6 +282,32 @@ func rgPresentProfileBadgeTooltip(context: AccountContext, controller: ViewContr
         .foregroundColor: UIColor.white
     ])
     text.append(NSAttributedString(string: "\n\(badge.info(language: language))", attributes: [
+        .font: Font.regular(13.0),
+        .foregroundColor: UIColor.white.withAlphaComponent(0.86)
+    ]))
+    let sourceRect = sourceView.convert(sourceView.bounds, to: controller.view)
+    controller.present(TooltipScreen(
+        context: context,
+        account: context.account,
+        sharedContext: context.sharedContext,
+        text: .attributedString(text: text),
+        style: .customBlur(UIColor(rgb: 0x000000, alpha: 0.65), -4.0),
+        arrowStyle: .small,
+        location: .point(sourceRect, .bottom),
+        isShimmering: true,
+        cornerRadius: 10.0,
+        shouldDismissOnTouch: { _, _ in .dismiss(consume: false) }
+    ), in: .current)
+}
+
+// MARK: Regram — mutual contact tooltip on Profile v2.
+func rgPresentMutualContactTooltip(context: AccountContext, controller: ViewController, sourceView: UIView, presentationData: PresentationData) {
+    let language = presentationData.strings.rgLanguageCode
+    let text = NSMutableAttributedString(string: "Profile.MutualContact.Value".i18n(language), attributes: [
+        .font: Font.semibold(13.0),
+        .foregroundColor: UIColor.white
+    ])
+    text.append(NSAttributedString(string: "\n\("Profile.MutualContact.Info".i18n(language))", attributes: [
         .font: Font.regular(13.0),
         .foregroundColor: UIColor.white.withAlphaComponent(0.86)
     ]))

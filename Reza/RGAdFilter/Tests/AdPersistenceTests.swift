@@ -227,4 +227,128 @@ final class AdPersistenceTests: XCTestCase {
         XCTAssertNotNil(reopened.result(for: reopened.key(for: first), input: first))
         XCTAssertNotNil(reopened.result(for: reopened.key(for: second), input: second))
     }
+
+    func testAutoEvictionDropsOldestPendingAndNeverDeletesReviewed() throws {
+        let root = try account()
+        let store = RGAdSampleStore(accountDirectory: root, maximumSamples: 4)
+        let reviewed = try pending(store, key: "reviewed-0", peerId: 1)
+        try store.save(reviewed)
+        // Space out file modification timestamps slightly so eviction ordering is deterministic.
+        let oldestPending = try pending(store, key: "pending-1", peerId: 1)
+        let oldestURL = store.directory.appendingPathComponent(oldestPending.id + ".json")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: oldestURL.path)
+        let secondPending = try pending(store, key: "pending-2", peerId: 1)
+        let secondURL = store.directory.appendingPathComponent(secondPending.id + ".json")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 200)], ofItemAtPath: secondURL.path)
+        let thirdPending = try pending(store, key: "pending-3", peerId: 1)
+        XCTAssertEqual(try store.load().count, 4)
+
+        // Automatic detection at capacity evicts the oldest pending record, never the reviewed one.
+        let fourthPending = try pending(store, key: "pending-4", peerId: 1)
+        let afterAuto = try store.load()
+        XCTAssertEqual(afterAuto.count, 4)
+        let afterAutoIds = Set(afterAuto.map(\.id))
+        XCTAssertTrue(afterAutoIds.contains(reviewed.id))
+        XCTAssertFalse(afterAutoIds.contains(oldestPending.id))
+        XCTAssertTrue(afterAutoIds.contains(fourthPending.id))
+
+        // Manual correction at capacity also succeeds by evicting the next oldest pending record.
+        let manual = try store.draft(input: RGAdInput(text: "手动纠错样本", peerId: 2), messageKey: "manual-1", mediaKinds: [], mediaIdentity: "")
+        try store.save(manual)
+        let afterManual = try store.load()
+        XCTAssertEqual(afterManual.count, 4)
+        XCTAssertTrue(afterManual.contains { $0.id == reviewed.id })
+        XCTAssertTrue(afterManual.contains { $0.id == manual.id })
+        XCTAssertFalse(afterManual.contains { $0.id == secondPending.id })
+
+        // Once all 4 slots are reviewed, adding a 5th fails with .capacity rather than deleting reviews.
+        _ = try store.confirmPending(ids: [thirdPending.id, fourthPending.id])
+        XCTAssertEqual(try store.load(reviewedOnly: true).count, 4)
+        let overflow = try store.draft(input: RGAdInput(text: "超出已确认上限", peerId: 3), messageKey: "manual-overflow", mediaKinds: [], mediaIdentity: "")
+        XCTAssertThrowsError(try store.save(overflow)) { error in
+            XCTAssertEqual(error as? RGAdSampleError, .capacity)
+        }
+        XCTAssertEqual(try store.load(reviewedOnly: true).count, 4)
+    }
+
+    func testDuplicateAutomaticDetectionsIncrementHitCountAcrossMessages() throws {
+        let root = try account()
+        let store = RGAdSampleStore(accountDirectory: root)
+        let input = RGAdInput(text: "重复出现的广告文案\n#ad", peerId: 77)
+        let projection = try RGAdPolicy.project(input)
+        // Same message seen twice stays at hitCount == 1.
+        try store.recordDetection(input: input, messageKey: "77:0:1", mediaKinds: [], mediaIdentity: "", projection: projection)
+        try store.recordDetection(input: input, messageKey: "77:0:1", mediaKinds: [], mediaIdentity: "", projection: projection)
+        var records = try store.load(peerId: 77)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records[0].effectiveHitCount, 1)
+
+        // Two additional messages with identical content in the same chat increment hitCount to 3 without creating extra files.
+        try store.recordDetection(input: input, messageKey: "77:0:2", mediaKinds: [], mediaIdentity: "", projection: projection)
+        try store.recordDetection(input: input, messageKey: "77:0:2", mediaKinds: [], mediaIdentity: "", projection: projection)
+        try store.recordDetection(input: input, messageKey: "77:0:3", mediaKinds: [], mediaIdentity: "", projection: projection)
+        let reopened = RGAdSampleStore(accountDirectory: root)
+        records = try reopened.load(peerId: 77)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records[0].effectiveHitCount, 3)
+
+        // Same text in a different chat keeps its own separate record.
+        let otherInput = RGAdInput(text: input.text, peerId: 88)
+        try reopened.recordDetection(input: otherInput, messageKey: "88:0:1", mediaKinds: [], mediaIdentity: "", projection: projection)
+        XCTAssertEqual(try reopened.load().count, 2)
+    }
+
+    func testConfirmPendingAndRemovePendingPreserveReviewedRecords() throws {
+        let root = try account()
+        let store = RGAdSampleStore(accountDirectory: root)
+        let p1 = try pending(store, key: "p1", peerId: 1)
+        let p2 = try pending(store, key: "p2", peerId: 1)
+        let p3 = try pending(store, key: "p3", peerId: 2)
+        let confirmed = try store.confirmPending(ids: [p1.id])
+        XCTAssertEqual(confirmed.map(\.id), [p1.id])
+        XCTAssertNotNil(confirmed.first?.reviewedAt)
+
+        // Per-chat pending cleanup removes p2, keeps reviewed p1 and other chat's p3.
+        let removedPeer1 = try store.removePending(peerId: 1)
+        XCTAssertEqual(removedPeer1, [p2.id])
+        XCTAssertEqual(Set(try store.load().map(\.id)), [p1.id, p3.id])
+
+        // Global pending cleanup removes p3 and preserves reviewed p1.
+        let removedGlobal = try store.removePending()
+        XCTAssertEqual(removedGlobal, [p3.id])
+        let remaining = try RGAdSampleStore(accountDirectory: root).load()
+        XCTAssertEqual(remaining.map(\.id), [p1.id])
+        XCTAssertNotNil(remaining.first?.reviewedAt)
+    }
+
+    func testCorrectionScopesMessageChatGlobalAndRevocation() throws {
+        let root = try account()
+        let store = RGAdSampleStore(accountDirectory: root)
+        let snippet = "欢迎点击下方链接领取我们的专属优惠礼包"
+
+        // 1. Message scope: applies only to that exact snapshot, never teaches snippets to other messages in same chat.
+        let msgInput = RGAdInput(text: "正常内容\n" + snippet, peerId: 10)
+        var msgSample = try store.draft(input: msgInput, messageKey: "10:0:1", mediaKinds: [], mediaIdentity: "")
+        try msgSample.mark((msgSample.input.text as NSString).range(of: snippet), as: .ad)
+        msgSample.scope = .message
+        try store.save(msgSample)
+        let knowledgeMsg = RGAdPolicy.Knowledge(samples: try store.load(reviewedOnly: true))
+        XCTAssertTrue(knowledgeMsg.requiresSnapshot(for: msgInput, sourceGroup: msgSample.sourceGroup))
+        XCTAssertFalse(try knowledgeMsg.project(msgInput, sourceGroup: msgSample.sourceGroup, sampleId: msgSample.id).text.contains(snippet))
+        let sameChatOther = RGAdInput(text: "另一条正文\n" + snippet, peerId: 10)
+        XCTAssertEqual(try knowledgeMsg.project(sameChatOther, sourceGroup: msgSample.sourceGroup, sampleId: "other-id").disposition, .keep)
+
+        // 2. Global scope: teaches matching snippets across all chats, while vetoed if another reviewed sample marks it normal.
+        msgSample.scope = .global
+        try store.save(msgSample)
+        let knowledgeGlobal = RGAdPolicy.Knowledge(samples: try store.load(reviewedOnly: true))
+        let otherChat = RGAdInput(text: "跨频道正文\n" + snippet, peerId: 99)
+        let otherGroup = RGAdSampleStore.sourceGroup(salt: try store.salt(), peerId: 99)
+        XCTAssertFalse(try knowledgeGlobal.project(otherChat, sourceGroup: otherGroup).text.contains(snippet))
+
+        // Revoking by deleting immediately stops global matching.
+        try store.remove(msgSample)
+        let knowledgeRevoked = RGAdPolicy.Knowledge(samples: try store.load(reviewedOnly: true))
+        XCTAssertEqual(try knowledgeRevoked.project(otherChat, sourceGroup: otherGroup).disposition, .keep)
+    }
 }

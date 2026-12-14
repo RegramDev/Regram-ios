@@ -26,6 +26,14 @@ import Foundation
         let reordered = RGMessageFilterRule(pattern: "广告", peerIds: [2, 1, 1])
         expect(reordered.hasSameDefinition(as: RGMessageFilterRule(pattern: "广告", peerIds: [1, 2])), "Scope order and duplicates are not distinct definitions")
         expect(Set(merged.rules.map { $0.id }).count == merged.rules.count, "Imported IDs must be fresh")
+        let named = RGMessageFilterRule(pattern: "^promo\\d+$", isRegex: true, name: "  推广正则  ")
+        expect(named.displayName == "推广正则", "Rule names must trim whitespace")
+        let decodedNamed = RGMessageFilter.decode(RGMessageFilter.encode([named]))
+        expect(decodedNamed.count == 1 && decodedNamed[0].displayName == "推广正则", "Rule names must survive export/import")
+        let mergedNamed = RGMessageFilter.merging([named], into: [hide])
+        expect(mergedNamed.rules.last?.displayName == "推广正则", "Merge must preserve imported rule names")
+        let replaced = RGMessageFilter.replacing(with: [named, named, hide])
+        expect(replaced.count == 2 && replaced[0].id != named.id && replaced[0].displayName == "推广正则", "Overwrite must deduplicate, assign fresh IDs and preserve names")
         let atoms = ["", "广告", "廣告", "a", "A", "ß", "ss", "İ", "i", "ı", "é", "e\u{301}", "Σ", "ς", "σ", "👩🏽‍💻", "🐈", "Ａ", "a\n", "\u{F900}", "豈", "가", "가"]
         for left in atoms { for right in atoms {
             let text = "前缀" + left + right + " suffix"

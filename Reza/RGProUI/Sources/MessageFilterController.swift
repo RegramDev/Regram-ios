@@ -132,16 +132,17 @@ struct MessageFilterView: View {
     @Environment(\.rgSettingsColors) private var colors
     weak var wrapperController: LegacyController?
     let selectChats: (Set<Int64>, @escaping (Set<Int64>) -> Void) -> Void
-    // MARK: Regram — editing a pattern is a native pushed screen, not a SwiftUI sheet or alert. A
+    // MARK: Regram — editing a rule is a native pushed screen, not a SwiftUI sheet or alert. A
     // modal would have to be presented by the UIHostingController, which is a *child* of the
     // LegacyController here; that never reaches the surface and instead tears this screen down back
     // to Regram Pro. `selectChats` above already pushes a native controller for the same reason.
-    let editPatternExternally: (RGMessageFilterRule, @escaping (String) -> Void) -> Void
+    let editPatternExternally: (RGMessageFilterRule, @escaping (String?, String) -> Void) -> Void
     let testRulesExternally: ([RGMessageFilterRule]) -> Void
     let openAdSamples: () -> Void
     @ObservedObject var editing: MessageFilterEditingState
     @Environment(\.lang) var lang: String
 
+    @State private var newRuleName: String = ""
     @State private var newKeyword: String
     @State private var newIsRegex: Bool = false
     @State private var rules: [RGMessageFilterRule] {
@@ -150,7 +151,7 @@ struct MessageFilterView: View {
         }
     }
 
-    init(wrapperController: LegacyController?, editing: MessageFilterEditingState, initialKeyword: String, selectChats: @escaping (Set<Int64>, @escaping (Set<Int64>) -> Void) -> Void, editPatternExternally: @escaping (RGMessageFilterRule, @escaping (String) -> Void) -> Void, testRulesExternally: @escaping ([RGMessageFilterRule]) -> Void, openAdSamples: @escaping () -> Void) {
+    init(wrapperController: LegacyController?, editing: MessageFilterEditingState, initialKeyword: String, selectChats: @escaping (Set<Int64>, @escaping (Set<Int64>) -> Void) -> Void, editPatternExternally: @escaping (RGMessageFilterRule, @escaping (String?, String) -> Void) -> Void, testRulesExternally: @escaping ([RGMessageFilterRule]) -> Void, openAdSamples: @escaping () -> Void) {
         self.wrapperController = wrapperController
         self.editing = editing
         self.selectChats = selectChats
@@ -189,12 +190,21 @@ struct MessageFilterView: View {
             if #available(iOS 14.0, *) {
                 Menu {
                     Button("MessageFilter.Export".i18n(lang)) { exportRules() }
+                        .disabled(rules.isEmpty)
                     Button("MessageFilter.Import".i18n(lang)) { importRules() }
                     Button("MessageFilter.Test.Title".i18n(lang)) { testRulesExternally(rules) }
+                    if !rules.isEmpty {
+                        Divider()
+                        if #available(iOS 15.0, *) {
+                            Button("MessageFilter.ClearAll".i18n(lang), role: .destructive) { confirmClearAllRules() }
+                        } else {
+                            Button("MessageFilter.ClearAll".i18n(lang)) { confirmClearAllRules() }
+                        }
+                    }
                 } label: {
                     // The header's own font is a small caps caption, which would make the control
                     // both hard to see and hard to hit.
-                    Image(systemName: "square.and.arrow.up")
+                    Image(systemName: "ellipsis.circle")
                         .font(.body)
                         .foregroundColor(.accentColor)
                 }
@@ -211,13 +221,15 @@ struct MessageFilterView: View {
                     }
                 }
                 RGSettingsSection(footer: Text("MessageFilter.SubTitle".i18n(lang) + "\n\n" + "MessageFilter.Regex.Notice".i18n(lang))) {
+                    TextField("MessageFilter.Rule.NamePlaceholder".i18n(lang), text: $newRuleName)
+                        .foregroundColor(colors.primary)
                     MessageFilterKeywordInputView(newKeyword: $newKeyword, isRegex: newIsRegex, onAdd: addRule)
                     Toggle("MessageFilter.Regex".i18n(lang), isOn: $newIsRegex)
                 }
 
                 RGSettingsSection(header: keywordsHeader, footer: Text("MessageFilter.Rules.Notice".i18n(lang))) {
                     ForEach(rules.reversed(), id: \.id) { rule in
-                        // Tap edits the keyword, long press reaches everything else. The scope
+                        // Tap edits the keyword/name, long press reaches everything else. The scope
                         // picker is a full-screen chat selector, which is too heavy to be what a
                         // stray tap lands on.
                         Button(action: {
@@ -225,9 +237,20 @@ struct MessageFilterView: View {
                         }) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(rule.pattern)
-                                        .foregroundColor(rule.isEnabled ? colors.primary : colors.secondary)
-                                        .lineLimit(2)
+                                    if let name = rule.displayName {
+                                        Text(name)
+                                            .fontWeight(.medium)
+                                            .foregroundColor(rule.isEnabled ? colors.primary : colors.secondary)
+                                            .lineLimit(1)
+                                        Text(rule.pattern)
+                                            .font(.footnote)
+                                            .foregroundColor(colors.secondary)
+                                            .lineLimit(2)
+                                    } else {
+                                        Text(rule.pattern)
+                                            .foregroundColor(rule.isEnabled ? colors.primary : colors.secondary)
+                                            .lineLimit(2)
+                                    }
                                     Text(subtitle(for: rule))
                                         .font(.caption)
                                         .rgSecondaryText()
@@ -292,16 +315,34 @@ struct MessageFilterView: View {
             return
         }
 
+        let normalizedName = RGMessageFilterRule.normalizedName(newRuleName)
         withAnimation {
-            rules.append(RGMessageFilterRule(pattern: trimmedKeyword, isRegex: newIsRegex))
+            rules.append(RGMessageFilterRule(pattern: trimmedKeyword, isRegex: newIsRegex, name: normalizedName))
         }
+        newRuleName = ""
         newKeyword = ""
     }
 
     private func editPattern(of rule: RGMessageFilterRule) {
-        editPatternExternally(rule) { entered in
-            updatePattern(of: rule, to: entered)
+        editPatternExternally(rule) { enteredName, enteredPattern in
+            updateRule(rule, name: enteredName, pattern: enteredPattern)
         }
+    }
+
+    private func confirmClearAllRules() {
+        guard !rules.isEmpty, let presenter = topPresenter() else { return }
+        let alert = UIAlertController(
+            title: "MessageFilter.ClearAll".i18n(lang),
+            message: "MessageFilter.ClearAllConfirm".i18n(lang, args: "\(rules.count)"),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Common.Cancel".i18n(lang), style: .cancel))
+        alert.addAction(UIAlertAction(title: "MessageFilter.ClearAll".i18n(lang), style: .destructive) { _ in
+            withAnimation {
+                rules = []
+            }
+        })
+        presenter.present(alert, animated: true)
     }
 
     /// Walks to the topmost presented controller. UIKit controllers cannot go through
@@ -339,22 +380,55 @@ struct MessageFilterView: View {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .text], asCopy: true)
         let delegate = RGMessageFilterImportDelegate { url in
             guard let data = try? Data(contentsOf: url), let json = String(data: data, encoding: .utf8) else {
+                showImportError()
                 return
             }
             let imported = RGMessageFilter.decode(json)
             guard !imported.isEmpty else {
+                showImportError()
                 return
             }
-            rules = RGMessageFilter.merging(imported, into: rules).rules
+            if rules.isEmpty {
+                rules = RGMessageFilter.replacing(with: imported)
+                return
+            }
+            // Wait for the document picker dismissal before presenting the merge/overwrite prompt.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard let alertPresenter = topPresenter() else {
+                    rules = RGMessageFilter.merging(imported, into: rules).rules
+                    return
+                }
+                let alert = UIAlertController(
+                    title: "MessageFilter.ImportMode.Title".i18n(lang),
+                    message: "MessageFilter.ImportMode.Message".i18n(lang, args: "\(imported.count)", "\(rules.count)"),
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "MessageFilter.ImportMode.Merge".i18n(lang), style: .default) { _ in
+                    rules = RGMessageFilter.merging(imported, into: rules).rules
+                })
+                alert.addAction(UIAlertAction(title: "MessageFilter.ImportMode.Overwrite".i18n(lang), style: .destructive) { _ in
+                    rules = RGMessageFilter.replacing(with: imported)
+                })
+                alert.addAction(UIAlertAction(title: "Common.Cancel".i18n(lang), style: .cancel))
+                alertPresenter.present(alert, animated: true)
+            }
         }
         picker.delegate = delegate
         rgMessageFilterImportDelegate = delegate
         presenter.present(picker, animated: true, completion: nil)
     }
 
-    /// Rewrites an existing rule's keyword in place, keeping its id so the row it is rendered in
-    /// stays the same one, and its scope.
-    private func updatePattern(of rule: RGMessageFilterRule, to pattern: String) {
+    private func showImportError() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard let presenter = topPresenter() else { return }
+            let alert = UIAlertController(title: "MessageFilter.ImportFailed".i18n(lang), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Common.OK".i18n(lang), style: .default))
+            presenter.present(alert, animated: true)
+        }
+    }
+
+    /// Rewrites an existing rule's name and keyword in place, keeping its id and chat scope.
+    private func updateRule(_ rule: RGMessageFilterRule, name: String?, pattern: String) {
         guard let index = rules.firstIndex(where: { $0.id == rule.id }) else { return }
         // Editing one rule into an exact duplicate of another would leave two rows that cannot be
         // told apart; drop the edit instead.
@@ -364,6 +438,7 @@ struct MessageFilterView: View {
             return
         }
         var updated = rules
+        updated[index].name = RGMessageFilterRule.normalizedName(name)
         updated[index].pattern = pattern
         rules = updated
     }
@@ -497,8 +572,132 @@ private enum RGMessageFilterPatternEntry: ItemListNodeEntry {
     }
 }
 
-private func rgMessageFilterPatternEditorController(context: AccountContext, rule: RGMessageFilterRule, apply: @escaping (String) -> Void) -> ViewController {
-    return rgProTextEditorController(context: context, value: rule.pattern, titleKey: "MessageFilter.Rule.EditTitle", placeholderKey: rule.isRegex ? "MessageFilter.InputPlaceholderRegex" : "MessageFilter.InputPlaceholder", noticeKey: rule.isRegex ? "MessageFilter.Rule.EditMessageRegex" : "MessageFilter.Rule.EditMessage", isRegex: rule.isRegex, apply: apply)
+private final class RGMessageFilterRuleEditorArguments {
+    let updateName: (String) -> Void
+    let updatePattern: (String) -> Void
+
+    init(updateName: @escaping (String) -> Void, updatePattern: @escaping (String) -> Void) {
+        self.updateName = updateName
+        self.updatePattern = updatePattern
+    }
+}
+
+private enum RGMessageFilterRuleEditorSection: Int32 {
+    case name
+    case pattern
+}
+
+private enum RGMessageFilterRuleEditorEntry: ItemListNodeEntry {
+    case nameHeader(String)
+    case name(String, String)
+    case patternHeader(String)
+    case pattern(String, String)
+    case info(String)
+
+    var section: ItemListSectionId {
+        switch self {
+        case .nameHeader, .name:
+            return RGMessageFilterRuleEditorSection.name.rawValue
+        case .patternHeader, .pattern, .info:
+            return RGMessageFilterRuleEditorSection.pattern.rawValue
+        }
+    }
+
+    var stableId: Int32 {
+        switch self {
+        case .nameHeader: return 0
+        case .name: return 1
+        case .patternHeader: return 2
+        case .pattern: return 3
+        case .info: return 4
+        }
+    }
+
+    static func <(lhs: RGMessageFilterRuleEditorEntry, rhs: RGMessageFilterRuleEditorEntry) -> Bool {
+        return lhs.stableId < rhs.stableId
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        let arguments = arguments as! RGMessageFilterRuleEditorArguments
+        switch self {
+        case let .nameHeader(text), let .patternHeader(text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+        case let .name(text, placeholder):
+            return ItemListSingleLineInputItem(presentationData: presentationData, systemStyle: .glass, title: NSAttributedString(string: ""), text: text, placeholder: placeholder, type: .regular(capitalization: true, autocorrection: false), returnKeyType: .next, clearType: .onFocus, maxLength: 120, sectionId: self.section, textUpdated: arguments.updateName, action: {})
+        case let .pattern(text, placeholder):
+            return ItemListMultilineInputItem(presentationData: presentationData, systemStyle: .glass, text: text, placeholder: placeholder, maxLength: nil, sectionId: self.section, style: .blocks, capitalization: false, autocorrection: false, returnKeyType: .default, minimalHeight: 120.0, textUpdated: arguments.updatePattern, tag: RGMessageFilterPatternEntryTag.pattern)
+        case let .info(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        }
+    }
+}
+
+private func rgMessageFilterRuleEditorController(context: AccountContext, rule: RGMessageFilterRule, apply: @escaping (String?, String) -> Void) -> ViewController {
+    struct EditorState: Equatable {
+        var name: String
+        var pattern: String
+    }
+    let initial = EditorState(name: rule.displayName ?? "", pattern: rule.pattern)
+    let statePromise = ValuePromise(initial, ignoreRepeated: true)
+    let stateValue = Atomic(value: initial)
+
+    var dismissImpl: (() -> Void)?
+
+    let arguments = RGMessageFilterRuleEditorArguments(
+        updateName: { value in
+            statePromise.set(stateValue.modify { current in
+                var next = current; next.name = value; return next
+            })
+        },
+        updatePattern: { value in
+            statePromise.set(stateValue.modify { current in
+                var next = current; next.pattern = value; return next
+            })
+        }
+    )
+
+    let isRegex = rule.isRegex
+    let signal = combineLatest(context.sharedContext.presentationData, statePromise.get())
+    |> deliverOnMainQueue
+    |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, RGMessageFilterRuleEditorArguments)) in
+        let lang = presentationData.strings.rgLanguageCode
+        let trimmedPattern = state.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        var canSave = !trimmedPattern.isEmpty
+        if canSave && isRegex {
+            canSave = RGMessageFilter.compiledRegex(for: trimmedPattern) != nil
+        }
+
+        let leftNavigationButton = ItemListNavigationButton(content: .text(presentationData.strings.Common_Cancel), style: .regular, enabled: true, action: {
+            dismissImpl?()
+        })
+        let rightNavigationButton = ItemListNavigationButton(content: .text(presentationData.strings.Common_Done), style: .bold, enabled: canSave, action: {
+            apply(RGMessageFilterRule.normalizedName(state.name), trimmedPattern)
+            dismissImpl?()
+        })
+
+        let placeholderKey = isRegex ? "MessageFilter.InputPlaceholderRegex" : "MessageFilter.InputPlaceholder"
+        let noticeKey = isRegex ? "MessageFilter.Rule.EditMessageRegex" : "MessageFilter.Rule.EditMessage"
+        let entries: [RGMessageFilterRuleEditorEntry] = [
+            .nameHeader("MessageFilter.Rule.NameHeader".i18n(lang)),
+            .name(state.name, "MessageFilter.Rule.NamePlaceholder".i18n(lang)),
+            .patternHeader("MessageFilter.Rule.PatternHeader".i18n(lang)),
+            .pattern(state.pattern, placeholderKey.i18n(lang)),
+            .info(noticeKey.i18n(lang))
+        ]
+
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("MessageFilter.Rule.EditTitle".i18n(lang)), leftNavigationButton: leftNavigationButton, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, focusItemTag: RGMessageFilterPatternEntryTag.pattern, animateChanges: false)
+
+        return (controllerState, (listState, arguments))
+    }
+
+    let controller = ItemListController(context: context, state: signal)
+    controller.navigationPresentation = .modal
+    dismissImpl = { [weak controller] in
+        controller?.view.endEditing(true)
+        controller?.dismiss()
+    }
+    return controller
 }
 
 func rgProTextEditorController(context: AccountContext, value: String, titleKey: String, placeholderKey: String, noticeKey: String, isRegex: Bool = false, apply: @escaping (String) -> Void) -> ViewController {
@@ -606,8 +805,8 @@ public func rgMessageFilterController(context: AccountContext, presentationData:
         legacyController?.push(picker)
     }
 
-    let editPattern: (RGMessageFilterRule, @escaping (String) -> Void) -> Void = { [weak legacyController] rule, completion in
-        legacyController?.push(rgMessageFilterPatternEditorController(context: context, rule: rule, apply: completion))
+    let editPattern: (RGMessageFilterRule, @escaping (String?, String) -> Void) -> Void = { [weak legacyController] rule, completion in
+        legacyController?.push(rgMessageFilterRuleEditorController(context: context, rule: rule, apply: completion))
     }
 
     let swiftUIView = RGSwiftUIView<MessageFilterView>(

@@ -1418,8 +1418,8 @@ Matching is case-insensitive.";
 "AdSamples.Enabled" = "ReSieve";
 "AdSamples.AutomaticNotice" = "ReSieve recognizes Chinese promotional text and buttons while keeping normal content. Posts classified as entirely promotional are hidden with their attached media. Messages are never uploaded. Turn it off for individual channels or groups in their profiles.";
 "AdSamples.Records" = "Filter Records & Corrections";
-"AdSamples.LibraryNotice" = "Detected ads are recorded as pending review without duplicates when you scroll again. Touch and hold a missed message and choose “Mark Ad / Correct Filtering” to add it. Open a record to review its original text, spans and buttons. Swipe left to delete one, or tap Select to delete several.";
-"AdSamples.LocalNotice" = "Records stay on this device, separately for each account, without system backup or automatic uploads. Collection pauses at 10,000 records; export and delete old records to make room. Shared model improvements ship with app updates.";
+"AdSamples.LibraryNotice" = "Detected ads are recorded as pending review, deduplicated per chat with hit counts. When 10,000 records are reached, the oldest pending records rotate out automatically while reviewed corrections are always preserved. Swipe left to confirm or delete, or tap Select for batch actions.";
+"AdSamples.LocalNotice" = "Records stay on this device, separately for each account, without system backup or automatic uploads. Up to 10,000 records are kept; once full, the oldest pending records rotate out automatically while reviewed corrections are always preserved. Shared model improvements ship with app updates.";
 "AdSamples.Normal" = "Keep";
 "AdSamples.Ad" = "Ad";
 "AdSamples.Uncertain" = "Unsure";
@@ -1480,3 +1480,43 @@ Matching is case-insensitive.";
 "AdSamples.AutomaticSection" = "Automatic Ad Filtering";
 
 "AdSamples.EntryNotice" = "Recognize channel and group ads on this device while keeping normal content. Review filtered records and correct mistakes. Keyword rules below work independently.";
+
+"Common.OK" = "OK";
+
+"AdSamples.ManageSection" = "Manage Records";
+"AdSamples.Filter.All" = "All";
+"AdSamples.Filter.Empty" = "No records match this filter.";
+"AdSamples.SelectAll" = "Select All";
+"AdSamples.DeselectAll" = "Deselect All";
+"AdSamples.ConfirmAction" = "Confirm";
+"AdSamples.ConfirmSelected" = "Confirm Selected Pending (%@)";
+"AdSamples.DeleteAllPending" = "Clear All Pending Records (%@)";
+"AdSamples.PerChat.DeleteAllPending" = "Clear Pending Records in This Chat (%@)";
+"AdSamples.DeleteAllPendingConfirm" = "Delete all %@ pending records? Reviewed corrections are kept and remain active. This cannot be undone.";
+"AdSamples.PerChat.DeleteAllPendingConfirm" = "Delete all %@ pending records in this chat? Reviewed corrections are kept and remain active. This cannot be undone.";
+"AdSamples.Scope" = "Correction Scope";
+"AdSamples.Scope.Message" = "This Message";
+"AdSamples.Scope.Chat" = "This Chat";
+"AdSamples.Scope.Global" = "Global Similar";
+"AdSamples.ScopeNotice" = "Choose whether this correction applies only to this message, to matching snippets/buttons in this chat, or globally across all chats. Editing or deleting this record revokes it immediately.";
+"AdSamples.PerChat.Recording" = "Record ReSieve Samples";
+"AdSamples.PerChat.RecordingNotice" = "Exempt This Chat disables keyword filtering, ReSieve filtering, and sample recording here at once. Turning off sample recording keeps ReSieve filtering active without saving pending records for this chat.";
+
+"MessageFilter.ClearAll" = "Clear All Rules";
+"MessageFilter.ClearAllConfirm" = "Delete all %@ keyword and regex filter rules? This cannot be undone.";
+"MessageFilter.ImportMode.Title" = "Import Rules";
+"MessageFilter.ImportMode.Message" = "Found %@ rules in this file (you currently have %@ rules). Choose whether to merge them with existing rules or replace all existing rules.";
+"MessageFilter.ImportMode.Merge" = "Merge with Existing";
+"MessageFilter.ImportMode.Overwrite" = "Replace All Existing";
+"MessageFilter.Rule.NameHeader" = "Rule Name (Optional)";
+"MessageFilter.Rule.NamePlaceholder" = "Rule name or note (optional)";
+"MessageFilter.Rule.PatternHeader" = "Keyword or Pattern";
+
+"Settings.ShowMutualContact" = "Show Mutual Contact Status";
+"Profile.MutualContact.Label" = "Contact";
+"Profile.MutualContact.Value" = "Mutual Contact";
+"Profile.MutualContact.Info" = "You and this user have both added each other as contacts.";
+
+"Profile.RezaPro.Title" = "Reza Pro";
+"Profile.RezaPro.SummaryCount" = "%@ Active";
+"Profile.RezaPro.ExemptChat" = "Exempt This Chat (No Filter / Record)";

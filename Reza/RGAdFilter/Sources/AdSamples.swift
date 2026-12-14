@@ -5,6 +5,10 @@ public enum RGAdLabel: String, Codable, CaseIterable {
     case normal, ad, uncertain
 }
 
+public enum RGAdCorrectionScope: String, Codable, CaseIterable {
+    case message, chat, global
+}
+
 public struct RGAdSpan: Codable, Equatable {
     public let range: RGAdRange
     public let label: RGAdLabel
@@ -34,9 +38,13 @@ public struct RGAdSample: Codable, Equatable {
     public var mediaLabel: RGAdLabel
     public var reviewedAt: Double?
     public var detection: RGAdDetection? = nil
+    public var scope: RGAdCorrectionScope? = nil
+    public var hitCount: Int? = nil
 
     public var recordedAt: Double { reviewedAt ?? detection?.recordedAt ?? 0 }
     public var isTrainingReady: Bool { reviewedAt != nil && !hasUncertainty }
+    public var effectiveScope: RGAdCorrectionScope { scope ?? .chat }
+    public var effectiveHitCount: Int { max(1, hitCount ?? 1) }
 
     public mutating func mark(_ range: NSRange, as label: RGAdLabel) throws {
         guard range.location >= 0, range.length > 0, range.location <= input.text.utf16.count,
@@ -99,6 +107,7 @@ public struct RGAdSample: Codable, Equatable {
                   Set(detection.removedButtonIds).isSubset(of: Set(ids)) else { throw RGAdSampleError.invalid }
         }
         if let reviewedAt, !reviewedAt.isFinite || reviewedAt <= 0 { throw RGAdSampleError.invalid }
+        if let hitCount, hitCount < 1 || hitCount > 1_000_000 { throw RGAdSampleError.invalid }
     }
 }
 
@@ -107,13 +116,22 @@ public enum RGAdSampleError: Error, Equatable { case invalid, capacity, damaged 
 /// Account-directory storage, serialized by the caller. No networking, media bytes or raw peer IDs.
 public final class RGAdSampleStore {
     public static let maximumSamples = 10_000
+    public let maximumSamples: Int
     public let directory: URL
     public private(set) var recordingFailed = false
     private var storedIds: Set<String>?
     private var reviewedIds: Set<String>?
     private var indexedDirectoryModified: Double?
     private var cachedSalt: String?
-    public init(accountDirectory: URL) { directory = accountDirectory.appendingPathComponent("regram-ad-samples-v1", isDirectory: true) }
+    // Maps contentDigest(sourceGroup, sanitizedInput) -> pending sample id for deduplication across messages.
+    private var pendingContentIndex: [String: String]?
+    private var pendingContentModified: Double?
+    // Tracks exact message sample IDs already counted into a deduplicated pending record during this session.
+    private var countedDuplicateIds = Set<String>()
+    public init(accountDirectory: URL, maximumSamples: Int = RGAdSampleStore.maximumSamples) {
+        self.maximumSamples = max(1, maximumSamples)
+        directory = accountDirectory.appendingPathComponent("regram-ad-samples-v1", isDirectory: true)
+    }
 
     private func prepare() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -151,6 +169,17 @@ public final class RGAdSampleStore {
         return digest(salt + ":message:" + messageKey + ":" + content.base64EncodedString() + ":" + mediaIdentity)
     }
 
+    private static func contentDigest(input: RGAdInput, salt: String, sourceGroup: String) throws -> String {
+        let sanitized = RGAdInput(text: input.text, entities: input.entities, buttons: input.buttons, hasMedia: input.hasMedia, previewTarget: input.previewTarget)
+        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+        let content = try encoder.encode(sanitized)
+        return digest(salt + ":content:" + sourceGroup + ":" + content.base64EncodedString())
+    }
+
+    private static func canDeduplicateContent(_ input: RGAdInput) -> Bool {
+        !input.text.isEmpty || !input.buttons.isEmpty
+    }
+
     public func draft(input: RGAdInput, messageKey: String, mediaKinds: [String], mediaIdentity: String) throws -> RGAdSample {
         let salt = try self.salt()
         let source = Self.sourceGroup(salt: salt, peerId: input.peerId ?? 0)
@@ -182,8 +211,15 @@ public final class RGAdSampleStore {
         let ids: [String]
         let checksum: String
     }
+    private struct PendingContentIndex: Codable {
+        let version: Int
+        let modified: Double
+        let entries: [String: String]
+        let checksum: String
+    }
     private var indexDirectory: URL { directory.appendingPathComponent("index", isDirectory: true) }
     private var indexFile: URL { indexDirectory.appendingPathComponent("reviewed-v1.json") }
+    private var pendingContentFile: URL { indexDirectory.appendingPathComponent("pending-content-v1.json") }
     private func directoryModified() throws -> Double {
         guard let date = try FileManager.default.attributesOfItem(atPath: directory.path)[.modificationDate] as? Date else { throw RGAdSampleError.damaged }
         return date.timeIntervalSince1970
@@ -191,10 +227,14 @@ public final class RGAdSampleStore {
     private func indexChecksum(_ modified: Double, _ ids: [String]) -> String {
         Self.digest("reviews-v1:\(modified):" + ids.joined(separator: ":"))
     }
+    private func pendingContentChecksum(_ modified: Double, _ entries: [String: String]) -> String {
+        let joined = entries.keys.sorted().map { "\($0)=\(entries[$0] ?? "")" }.joined(separator: ":")
+        return Self.digest("pending-content-v1:\(modified):" + joined)
+    }
     private func loadReviewIndex() -> [String]? {
-        guard let size = try? indexFile.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_048_576,
+        guard let size = try? indexFile.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 2_097_152,
               let data = try? Data(contentsOf: indexFile), let index = try? JSONDecoder().decode(ReviewIndex.self, from: data),
-              index.version == 1, index.modified == (try? directoryModified()), index.ids.count <= Self.maximumSamples,
+              index.version == 1, index.modified == (try? directoryModified()), index.ids.count <= maximumSamples,
               Set(index.ids).count == index.ids.count, index.ids.allSatisfy({ $0.count == 64 && $0.allSatisfy(\.isHexDigit) }),
               index.checksum == indexChecksum(index.modified, index.ids) else { return nil }
         return index.ids
@@ -208,16 +248,37 @@ public final class RGAdSampleStore {
             indexedDirectoryModified = modified
             let index = ReviewIndex(version: 1, modified: modified, ids: ids, checksum: indexChecksum(modified, ids))
             try JSONEncoder().encode(index).write(to: indexFile, options: .atomic)
+            if let pendingContentIndex {
+                pendingContentModified = modified
+                let contentIndex = PendingContentIndex(version: 1, modified: modified, entries: pendingContentIndex, checksum: pendingContentChecksum(modified, pendingContentIndex))
+                try JSONEncoder().encode(contentIndex).write(to: pendingContentFile, options: .atomic)
+            }
         } catch { /* The originals are already safe; an index failure only costs a later scan. */ }
     }
+    private func loadPendingContentIndexIfFresh() -> [String: String]? {
+        let modified = try? directoryModified()
+        if let pendingContentIndex, pendingContentModified == modified { return pendingContentIndex }
+        guard let modified,
+              let size = try? pendingContentFile.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 4_194_304,
+              let data = try? Data(contentsOf: pendingContentFile),
+              let index = try? JSONDecoder().decode(PendingContentIndex.self, from: data),
+              index.version == 1, index.modified == modified,
+              index.checksum == pendingContentChecksum(modified, index.entries) else { return nil }
+        pendingContentIndex = index.entries
+        pendingContentModified = modified
+        return index.entries
+    }
     private func sampleFiles() throws -> [URL] {
-        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]).filter { $0.pathExtension == "json" }
-        guard files.count <= Self.maximumSamples else { throw RGAdSampleError.capacity }
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]).filter { $0.pathExtension == "json" }
+        // Allow slightly over-limit stores to be read and healed via eviction/cleanup while bounding runaway directories.
+        let readCeiling = max(maximumSamples * 2, 20_000)
+        guard files.count <= readCeiling else { throw RGAdSampleError.capacity }
         return files
     }
     private func loadStoredIds() throws {
         if let indexedDirectoryModified, indexedDirectoryModified != (try directoryModified()) {
             storedIds = nil; reviewedIds = nil; self.indexedDirectoryModified = nil
+            pendingContentIndex = nil; pendingContentModified = nil
         }
         guard storedIds == nil else { return }
         let ids = try sampleFiles().map { $0.deletingPathExtension().lastPathComponent }
@@ -229,7 +290,43 @@ public final class RGAdSampleStore {
         if reviewedIds == nil || indexedDirectoryModified != modified {
             storedIds = nil; reviewedIds = loadReviewIndex().map { Set($0) }
             indexedDirectoryModified = modified
+            pendingContentIndex = nil; pendingContentModified = nil
         }
+    }
+
+    /// Evicts oldest unreviewed (pending) records when inserting `newIds` would exceed `maximumSamples`.
+    /// Reviewed records are never auto-evicted; if all slots are reviewed, throws `.capacity`.
+    private func evictPendingIfNeeded(forNewIds newIds: Set<String>) throws {
+        guard let currentStored = storedIds else { return }
+        let incomingCount = newIds.subtracting(currentStored).count
+        let overflow = (currentStored.count + incomingCount) - maximumSamples
+        guard overflow > 0 else { return }
+        if reviewedIds == nil { _ = try load(reviewedOnly: true) }
+        let protected = reviewedIds ?? []
+        let candidates = currentStored.subtracting(protected).subtracting(newIds)
+        guard candidates.count >= overflow else { throw RGAdSampleError.capacity }
+        let dated: [(id: String, modified: Double)] = candidates.map { id in
+            let url = directory.appendingPathComponent(id + ".json")
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+            return (id, date)
+        }.sorted { lhs, rhs in
+            if lhs.modified != rhs.modified { return lhs.modified < rhs.modified }
+            return lhs.id < rhs.id
+        }
+        var evicted = Set<String>()
+        for entry in dated.prefix(overflow) {
+            let file = directory.appendingPathComponent(entry.id + ".json")
+            if FileManager.default.fileExists(atPath: file.path) {
+                try? FileManager.default.removeItem(at: file)
+            }
+            storedIds?.remove(entry.id)
+            evicted.insert(entry.id)
+        }
+        if !evicted.isEmpty, var contentMap = pendingContentIndex {
+            contentMap = contentMap.filter { !evicted.contains($0.value) }
+            pendingContentIndex = contentMap
+        }
+        guard (storedIds?.count ?? 0) + incomingCount <= maximumSamples else { throw RGAdSampleError.capacity }
     }
 
     public func load(reviewedOnly: Bool = false, peerId: Int64? = nil) throws -> [RGAdSample] {
@@ -244,7 +341,8 @@ public final class RGAdSampleStore {
             }
         }
         let files = try sampleFiles()
-        var samples: [RGAdSample] = [], ids = Set<String>(), reviews = Set<String>()
+        let currentSalt = try salt()
+        var samples: [RGAdSample] = [], ids = Set<String>(), reviews = Set<String>(), contentMap: [String: String] = [:]
         var skippedDamaged = false
         for file in files {
             let sample: RGAdSample
@@ -258,32 +356,104 @@ public final class RGAdSampleStore {
                 throw error
             }
             ids.insert(sample.id)
-            if sample.reviewedAt != nil { reviews.insert(sample.id) }
+            if sample.reviewedAt != nil {
+                reviews.insert(sample.id)
+            } else if Self.canDeduplicateContent(sample.input),
+                      let hash = try? Self.contentDigest(input: sample.input, salt: currentSalt, sourceGroup: sample.sourceGroup),
+                      contentMap[hash] == nil {
+                contentMap[hash] = sample.id
+            }
             if (!reviewedOnly || sample.reviewedAt != nil) && (sourceGroup == nil || sample.sourceGroup == sourceGroup) {
                 samples.append(sample)
             }
         }
-        if !skippedDamaged { storedIds = ids }
+        if !skippedDamaged {
+            storedIds = ids
+            pendingContentIndex = contentMap
+        }
         reviewedIds = reviews
         if files.isEmpty { indexedDirectoryModified = try directoryModified() }
         else { saveReviewIndex() }
         return samples.sorted { $0.recordedAt > $1.recordedAt }
     }
 
-    public func save(_ value: RGAdSample) throws {
+    @discardableResult
+    public func save(_ value: RGAdSample) throws -> RGAdSample {
         var sample = value; sample.reviewedAt = Date().timeIntervalSince1970
         try write(sample)
+        return sample
+    }
+
+    /// Confirms multiple pending records as reviewed in one pass and updates the index once.
+    @discardableResult
+    public func confirmPending(ids: [String]) throws -> [RGAdSample] {
+        try prepare()
+        try loadStoredIds()
+        if reviewedIds == nil { _ = try load(reviewedOnly: true) }
+        let now = Date().timeIntervalSince1970
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var updated: [RGAdSample] = []
+        var confirmedIds = Set<String>()
+        for id in Set(ids) where id.count == 64 && id.allSatisfy(\.isHexDigit) {
+            let file = directory.appendingPathComponent(id + ".json")
+            guard FileManager.default.fileExists(atPath: file.path),
+                  var sample = try? autoreleasepool(invoking: { try read(file) }),
+                  sample.reviewedAt == nil else { continue }
+            sample.reviewedAt = now
+            try sample.validate()
+            let data = try encoder.encode(sample)
+            guard data.count <= 1_048_576 else { continue }
+            try data.write(to: file, options: .atomic)
+            storedIds?.insert(sample.id)
+            reviewedIds?.insert(sample.id)
+            confirmedIds.insert(sample.id)
+            updated.append(sample)
+        }
+        if !confirmedIds.isEmpty {
+            if var contentMap = pendingContentIndex {
+                contentMap = contentMap.filter { !confirmedIds.contains($0.value) }
+                pendingContentIndex = contentMap
+            }
+            saveReviewIndex()
+        }
+        return updated
     }
 
     /// Idempotent across scrolling, pinned-message updates and restart. Never overwrites a review.
+    /// Deduplicates identical automatic text/button detections within the same chat by incrementing `hitCount`.
     public func recordDetection(input: RGAdInput, messageKey: String, mediaKinds: [String], mediaIdentity: String, projection: RGAdProjection) throws {
         guard projection.disposition != .keep else { return }
         do {
+            let currentSalt = try salt()
             // load()/write() keep the existing-file index in sync. Repeated album and cross-view
             // detections need no file decode, directory scan or atomic rewrite.
-            let id = try Self.sampleId(input: input, salt: salt(), messageKey: messageKey, mediaIdentity: mediaIdentity)
+            let id = try Self.sampleId(input: input, salt: currentSalt, messageKey: messageKey, mediaIdentity: mediaIdentity)
             try loadStoredIds()
-            if storedIds?.contains(id) == true { return }
+            if storedIds?.contains(id) == true || countedDuplicateIds.contains(id) { return }
+            let group = Self.sourceGroup(salt: currentSalt, peerId: input.peerId ?? 0)
+            let sanitized = RGAdInput(text: input.text, entities: input.entities, buttons: input.buttons, hasMedia: input.hasMedia, previewTarget: input.previewTarget)
+            var contentHash: String?
+            if Self.canDeduplicateContent(input) {
+                let hash = try Self.contentDigest(input: input, salt: currentSalt, sourceGroup: group)
+                contentHash = hash
+                let contentMap = loadPendingContentIndexIfFresh() ?? pendingContentIndex ?? [:]
+                if let existingId = contentMap[hash], storedIds?.contains(existingId) == true, reviewedIds?.contains(existingId) != true {
+                    let existingFile = directory.appendingPathComponent(existingId + ".json")
+                    if var existing = try? read(existingFile), existing.reviewedAt == nil,
+                       existing.sourceGroup == group, existing.input == sanitized {
+                        existing.hitCount = min(1_000_000, existing.effectiveHitCount + 1)
+                        if let prior = existing.detection {
+                            existing.detection = RGAdDetection(recordedAt: Date().timeIntervalSince1970, policyRevision: prior.policyRevision,
+                                                               removedRanges: prior.removedRanges, removedButtonIds: prior.removedButtonIds, hidMessage: prior.hidMessage)
+                        }
+                        try write(existing, contentHash: hash)
+                        if countedDuplicateIds.count >= 4096 { countedDuplicateIds.removeAll(keepingCapacity: true) }
+                        countedDuplicateIds.insert(id)
+                        recordingFailed = false
+                        return
+                    }
+                }
+            }
             var sample = try draft(input: input, messageKey: messageKey, mediaKinds: mediaKinds, mediaIdentity: mediaIdentity)
             guard sample.reviewedAt == nil, sample.detection == nil else { return }
             sample.detection = RGAdDetection(recordedAt: Date().timeIntervalSince1970, policyRevision: RGAdPolicy.revision,
@@ -291,24 +461,39 @@ public final class RGAdSampleStore {
             sample.spans = projection.removedRanges.map { RGAdSpan($0, .ad) }
             for id in projection.removedButtonIds { sample.buttonLabels[id] = .ad }
             if projection.disposition == .hide { sample.mediaLabel = .ad }
-            try write(sample)
+            try write(sample, contentHash: contentHash)
             recordingFailed = false
         } catch RGAdSampleError.invalid {
             throw RGAdSampleError.invalid
         } catch { recordingFailed = true; throw error }
     }
 
-    private func write(_ sample: RGAdSample) throws {
+    private func write(_ sample: RGAdSample, contentHash: String? = nil) throws {
         try sample.validate(); try prepare()
         try loadStoredIds()
         if reviewedIds == nil { _ = try load(reviewedOnly: true) }
-        if storedIds?.contains(sample.id) != true, (storedIds?.count ?? 0) >= Self.maximumSamples { throw RGAdSampleError.capacity }
+        if storedIds?.contains(sample.id) != true {
+            try evictPendingIfNeeded(forNewIds: [sample.id])
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(sample)
         guard data.count <= 1_048_576 else { throw RGAdSampleError.capacity }
         try data.write(to: directory.appendingPathComponent(sample.id + ".json"), options: .atomic)
         storedIds?.insert(sample.id)
-        if sample.reviewedAt != nil { reviewedIds?.insert(sample.id) } else { reviewedIds?.remove(sample.id) }
+        if sample.reviewedAt != nil {
+            reviewedIds?.insert(sample.id)
+            if var contentMap = pendingContentIndex {
+                contentMap = contentMap.filter { $0.value != sample.id }
+                pendingContentIndex = contentMap
+            }
+        } else {
+            reviewedIds?.remove(sample.id)
+            if let contentHash {
+                var contentMap = loadPendingContentIndexIfFresh() ?? pendingContentIndex ?? [:]
+                contentMap[contentHash] = sample.id
+                pendingContentIndex = contentMap
+            }
+        }
         saveReviewIndex()
     }
 
@@ -323,6 +508,7 @@ public final class RGAdSampleStore {
         try prepare()
         prepareOptionalIndexForMutation()
         var firstError: Error?
+        var removed = Set<String>()
         for id in Set(ids) where id.count == 64 && id.allSatisfy(\.isHexDigit) {
             let file = directory.appendingPathComponent(id + ".json")
             if FileManager.default.fileExists(atPath: file.path) {
@@ -330,9 +516,40 @@ public final class RGAdSampleStore {
             }
             storedIds?.remove(id)
             reviewedIds?.remove(id)
+            removed.insert(id)
+        }
+        if !removed.isEmpty, var contentMap = pendingContentIndex {
+            contentMap = contentMap.filter { !removed.contains($0.value) }
+            pendingContentIndex = contentMap
         }
         saveReviewIndex()
         if let firstError { throw firstError }
+    }
+
+    /// Removes only unreviewed pending records (all chats or one chat), preserving all human-reviewed records.
+    /// Returns the removed record IDs.
+    @discardableResult
+    public func removePending(peerId: Int64? = nil) throws -> [String] {
+        try prepare()
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]).filter { $0.pathExtension == "json" }
+        let ids: [String]
+        if let peerId {
+            let group = Self.sourceGroup(salt: try salt(), peerId: peerId)
+            ids = files.compactMap { file in
+                guard let sample = try? autoreleasepool(invoking: { try read(file) }),
+                      sample.reviewedAt == nil, sample.sourceGroup == group else { return nil }
+                return sample.id
+            }
+        } else {
+            if reviewedIds == nil { _ = try load(reviewedOnly: true) }
+            let protected = reviewedIds ?? []
+            ids = files.map { $0.deletingPathExtension().lastPathComponent }.filter { !protected.contains($0) }
+        }
+        if !ids.isEmpty {
+            try remove(ids: ids)
+            countedDuplicateIds.removeAll()
+        }
+        return ids
     }
 
     /// Removes every record of this account, or only those recorded in one chat. Damaged or unreadable

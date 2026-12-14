@@ -40,57 +40,89 @@ public enum RGAdPolicy {
     /// Build once when reviewed records change. Rendering never scans the sample library.
     public struct Knowledge {
         private var exact: [String: [RGAdInput: RGAdSample]] = [:]
-        private var reviewedMedia: [String: RGAdSample] = [:]
-        private var reviewedMediaGroups: Set<String> = []
+        private var globalExact: [RGAdInput: RGAdSample] = [:]
+        private var reviewedSnapshots: [String: RGAdSample] = [:]
+        private var reviewedSnapshotGroups: Set<String> = []
         private var snippets: [String: [String]] = [:]
+        private var globalSnippets: [String] = []
         private var buttons: [String: [ButtonKey: RGAdLabel]] = [:]
+        private var globalButtons: [ButtonKey: RGAdLabel] = [:]
         public init(samples: [RGAdSample] = []) {
             let valid = samples.filter { $0.reviewedAt != nil && (try? $0.validate()) != nil }.sorted { ($0.reviewedAt ?? 0) > ($1.reviewedAt ?? 0) }
+            var globalTargets: [ButtonKey: RGAdLabel] = [:]
+            var globalCandidates: [String] = [], globalSeen = Set<String>()
             for (group, local) in Dictionary(grouping: valid, by: \.sourceGroup) {
                 var known: [RGAdInput: RGAdSample] = [:], targets: [ButtonKey: RGAdLabel] = [:]
                 var candidates: [String] = [], seen = Set<String>()
                 for sample in local {
-                    // Media labels apply to the reviewed snapshot, never every captionless image
-                    // (or a different attachment carrying the same caption) in that conversation.
-                    if sample.input.hasMedia { reviewedMedia[sample.id] = sample; reviewedMediaGroups.insert(group) }
-                    else if known[sample.input] == nil { known[sample.input] = sample }
+                    let scope = sample.effectiveScope
+                    // Media labels and message-scoped corrections apply only to the exact reviewed snapshot.
+                    if sample.input.hasMedia || scope == .message {
+                        reviewedSnapshots[sample.id] = sample
+                        reviewedSnapshotGroups.insert(group)
+                    }
+                    guard scope != .message else { continue }
+                    if !sample.input.hasMedia {
+                        if known[sample.input] == nil { known[sample.input] = sample }
+                        if scope == .global, globalExact[sample.input] == nil { globalExact[sample.input] = sample }
+                    }
                     for button in sample.input.buttons.flatMap({ $0 }) {
                         guard let key = ButtonKey(button), let label = sample.buttonLabels[button.id] else { continue }
                         if targets[key] == nil || label != .ad { targets[key] = label }
+                        if scope == .global, globalTargets[key] == nil || label != .ad { globalTargets[key] = label }
                     }
                     for span in sample.spans where span.label == .ad {
                         let snippet = (sample.input.text as NSString).substring(with: span.range.nsRange)
-                        if candidates.count < 128, snippet.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12,
-                           snippet.utf16.count <= 4096, seen.insert(snippet.lowercased()).inserted { candidates.append(snippet) }
+                        if snippet.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12, snippet.utf16.count <= 4096 {
+                            let lower = snippet.lowercased()
+                            if candidates.count < 128, seen.insert(lower).inserted { candidates.append(snippet) }
+                            if scope == .global, globalCandidates.count < 128, globalSeen.insert(lower).inserted { globalCandidates.append(snippet) }
+                        }
                     }
                 }
                 exact[group] = known; buttons[group] = targets
                 snippets[group] = candidates.filter { snippet in
-                    !local.contains { sample in
-                        let text = sample.input.text as NSString
-                        var start = 0
-                        while start < text.length {
-                            let match = text.range(of: snippet, options: .caseInsensitive, range: NSRange(location: start, length: text.length - start))
-                            if match.location == NSNotFound { break }
-                            let range = RGAdRange(match.location, NSMaxRange(match))
-                            // Every occurrence must be an ad, including repeated copy in one message.
-                            if !sample.spans.contains(where: { $0.label == .ad && $0.range.contains(range) }) { return true }
-                            start = NSMaxRange(match)
-                        }
-                        return false
-                    }
+                    !Self.snippetVetoed(snippet, by: local)
                 }
+            }
+            // Any non-ad button review in any chat vetoes an inferred global ad button for that same target.
+            for sample in valid {
+                for button in sample.input.buttons.flatMap({ $0 }) {
+                    guard let key = ButtonKey(button), let label = sample.buttonLabels[button.id], label != .ad,
+                          globalTargets[key] == .ad else { continue }
+                    globalTargets[key] = label
+                }
+            }
+            globalButtons = globalTargets
+            globalSnippets = globalCandidates.filter { snippet in
+                !Self.snippetVetoed(snippet, by: valid)
+            }
+        }
+
+        private static func snippetVetoed(_ snippet: String, by samples: [RGAdSample]) -> Bool {
+            samples.contains { sample in
+                let text = sample.input.text as NSString
+                var start = 0
+                while start < text.length {
+                    let match = text.range(of: snippet, options: .caseInsensitive, range: NSRange(location: start, length: text.length - start))
+                    if match.location == NSNotFound { break }
+                    let range = RGAdRange(match.location, NSMaxRange(match))
+                    // Every occurrence must be an ad, including repeated copy in one message.
+                    if !sample.spans.contains(where: { $0.label == .ad && $0.range.contains(range) }) { return true }
+                    start = NSMaxRange(match)
+                }
+                return false
             }
         }
 
         /// A reviewed normal/uncertain attachment must not inherit another album item's verdict.
         private func review(_ input: RGAdInput, sourceGroup: String, sampleId: String?) -> RGAdSample? {
             let sanitized = RGAdInput(text: input.text, entities: input.entities, buttons: input.buttons, hasMedia: input.hasMedia, previewTarget: input.previewTarget)
-            if input.hasMedia {
-                guard let sampleId, let sample = reviewedMedia[sampleId], sample.sourceGroup == sourceGroup, sample.input == sanitized else { return nil }
+            if let sampleId, let sample = reviewedSnapshots[sampleId], sample.sourceGroup == sourceGroup, sample.input == sanitized {
                 return sample
             }
-            return exact[sourceGroup]?[sanitized]
+            if input.hasMedia { return nil }
+            return exact[sourceGroup]?[sanitized] ?? globalExact[sanitized]
         }
 
         public func preservesMedia(_ input: RGAdInput, sourceGroup: String, sampleId: String? = nil) -> Bool {
@@ -99,9 +131,8 @@ public enum RGAdPolicy {
         }
 
         public func requiresSnapshot(for input: RGAdInput, sourceGroup: String? = nil) -> Bool {
-            guard input.hasMedia else { return false }
-            if let sourceGroup { return reviewedMediaGroups.contains(sourceGroup) }
-            return !reviewedMedia.isEmpty
+            if let sourceGroup { return reviewedSnapshotGroups.contains(sourceGroup) }
+            return !reviewedSnapshots.isEmpty
         }
 
         /// Human corrections and deterministic whole-message disclosures are already final.
@@ -156,7 +187,14 @@ public enum RGAdPolicy {
                 }
             }
             let deadline = ProcessInfo.processInfo.systemUptime + 0.02
-            for snippet in snippets[sourceGroup] ?? [] {
+            var activeSnippets = snippets[sourceGroup] ?? []
+            if !globalSnippets.isEmpty {
+                var seenSnippets = Set(activeSnippets.map { $0.lowercased() })
+                for snippet in globalSnippets where seenSnippets.insert(snippet.lowercased()).inserted {
+                    activeSnippets.append(snippet)
+                }
+            }
+            for snippet in activeSnippets {
                 var start = 0
                 while start < source.length {
                     guard ProcessInfo.processInfo.systemUptime < deadline, ranges.count < 1024 else { throw RGAdFilterError.budgetExceeded }
@@ -171,7 +209,7 @@ public enum RGAdPolicy {
             if disclosedWhole { removedButtons.formUnion(input.buttons.flatMap { $0 }.map(\.id)) }
             for button in input.buttons.flatMap({ $0 }) {
                 guard let key = ButtonKey(button) else { continue }
-                if let label = buttons[sourceGroup]?[key] {
+                if let label = buttons[sourceGroup]?[key] ?? globalButtons[key] {
                     if label == .ad { removedButtons.insert(button.id) }
                     else { preservedButtons.insert(button.id) }
                 } else {
