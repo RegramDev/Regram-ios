@@ -278,26 +278,12 @@ public func rootPathForBasePath(_ appGroupPath: String) -> String {
 }
 
 public func performAppGroupUpgrades(appGroupPath: String, rootPath: String) {
+    // MARK: Regram — never remove sibling directories in `appGroupPath`.
+    // Re-signed and enterprise builds can share an App Group container with other apps
+    // (such as Surge), so deleting directories outside `telegram-data` wipes their data on launch.
+    let _ = appGroupPath
     DispatchQueue.global(qos: .default).async {
         let _ = try? FileManager.default.createDirectory(at: URL(fileURLWithPath: rootPath), withIntermediateDirectories: true, attributes: nil)
-
-        if let items = FileManager.default.enumerator(at: URL(fileURLWithPath: appGroupPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
-            let allowedDirectories: [String] = [
-                "telegram-data",
-                "Library"
-            ]
-
-            for url in items {
-                guard let url = url as? URL else {
-                    continue
-                }
-                if let isDirectory = try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory, isDirectory {
-                    if !allowedDirectories.contains(url.lastPathComponent) {
-                        let _ = try? FileManager.default.removeItem(at: url)
-                    }
-                }
-            }
-        }
     }
     
     do {

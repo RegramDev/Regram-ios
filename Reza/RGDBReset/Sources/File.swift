@@ -75,22 +75,74 @@ public func rgDBResetIfNeeded(databasePath: String, present: ((UIViewController)
 }
 
 // MARK: Regram
+private let rgKnownSharedUserDefaultsKeys: [String] = [
+    "pinnedMessageNotifications",
+    "mentionsAndRepliesNotifications",
+    "pinnedMessageNotificationsExceptions",
+    "mentionsAndRepliesNotificationsExceptions",
+    "showRepostToStoryV2",
+    "migrated_showRepostToStory",
+    "migrated_saveEditHistory",
+    "messageFilterRules",
+    "blockedPeerIds",
+    "groupHiddenSenders",
+    "groupNotificationSenders",
+    "messageFilterDisabledPeerIds",
+    "antiRevokePeerIds",
+    "antiRevokeDisabledPeerIds",
+    "ghostDontReadStories",
+    "ghostDontSendOnline",
+    "ghostDontSendTyping",
+    "panguSpacing",
+    "filterNotifications",
+    "saveEditHistory",
+    "disableAllAds",
+    "antiRevoke",
+    "antiRevokeIgnoreBots",
+    "antiAutoDelete",
+    "customDoHEnabled",
+    "customDoHEndpoint",
+    "ipVersionPolicy",
+    "localDNSForProxyHost",
+    "disableBackupAddresses",
+    "notificationRecoveryExperiment",
+    "legacyNotificationsFix"
+]
+
 /// Deletes everything this build persists, and returns the names it could not remove.
 public func rgEraseAllLocalData() -> [String] {
     var failures: [String] = []
     let fileManager = FileManager.default
+    let ownsContainerExclusively = rgOwnsDataContainerExclusively()
 
-    // 1. The data container's contents (telegram-data, shared Library/Preferences, caches).
-    if let containerPath = rgDataContainerURL()?.path,
-       let items = try? fileManager.contentsOfDirectory(atPath: containerPath) {
-        for item in items {
-            let path = (containerPath as NSString).appendingPathComponent(item)
-            do {
-                try fileManager.removeItem(atPath: path)
-                NSLog("[RG.FullWipe] removed %@", item)
-            } catch {
-                NSLog("[RG.FullWipe] failed to remove %@: %@", item, "\(error)")
-                failures.append(item)
+    // 1. The data container's contents.
+    //    When sharing a borrowed App Group container with other apps signed under the same
+    //    enterprise / re-signing profile, only remove Telegram's own `telegram-data` directory so
+    //    co-resident apps' files and shared Library state remain intact.
+    if let containerPath = rgDataContainerURL()?.path {
+        if ownsContainerExclusively {
+            if let items = try? fileManager.contentsOfDirectory(atPath: containerPath) {
+                for item in items {
+                    let path = (containerPath as NSString).appendingPathComponent(item)
+                    do {
+                        try fileManager.removeItem(atPath: path)
+                        NSLog("[RG.FullWipe] removed %@", item)
+                    } catch {
+                        NSLog("[RG.FullWipe] failed to remove %@: %@", item, "\(error)")
+                        failures.append(item)
+                    }
+                }
+            }
+        } else {
+            let telegramDataPath = (containerPath as NSString).appendingPathComponent("telegram-data")
+            if fileManager.fileExists(atPath: telegramDataPath) {
+                do {
+                    try fileManager.removeItem(atPath: telegramDataPath)
+                    NSLog("[RG.FullWipe] removed telegram-data (shared container)")
+                } catch {
+                    NSLog("[RG.FullWipe] failed to remove telegram-data: %@", "\(error)")
+                    failures.append("telegram-data")
+                }
             }
         }
     }
@@ -113,24 +165,56 @@ public func rgEraseAllLocalData() -> [String] {
         }
     }
 
-    // 3. Standard and group defaults — the group suite is gone with its directory, but the in-memory
-    //    cache would otherwise write it straight back on exit.
+    // 3. Standard and group defaults — the group suite is gone with its directory when exclusive.
+    //    Never drop the entire shared App Group persistent domain when sharing the group with
+    //    other apps signed by the same certificate.
     if let bundleId = Bundle.main.bundleIdentifier {
         UserDefaults.standard.removePersistentDomain(forName: bundleId)
     }
     if !rgIsSandboxOnlyBuild {
         let appGroupIdentifier = rgAppGroupIdentifier()
-        UserDefaults(suiteName: appGroupIdentifier)?.removePersistentDomain(forName: appGroupIdentifier)
+        if ownsContainerExclusively {
+            UserDefaults(suiteName: appGroupIdentifier)?.removePersistentDomain(forName: appGroupIdentifier)
+        } else if let sharedDefaults = UserDefaults(suiteName: appGroupIdentifier) {
+            for key in rgKnownSharedUserDefaultsKeys {
+                sharedDefaults.removeObject(forKey: key)
+            }
+            sharedDefaults.synchronize()
+        }
     }
     UserDefaults.standard.synchronize()
 
     // 4. Keychain items (auth keys, encryption salt) live outside the container and would let the
-    //    next install decrypt any leftover data. Remove everything this app can see.
-    for secClass in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassCertificate, kSecClassKey, kSecClassIdentity] {
-        let query: [CFString: Any] = [kSecClass: secClass]
-        let status = SecItemDelete(query as CFDictionary)
-        if status != errSecSuccess && status != errSecItemNotFound {
-            NSLog("[RG.FullWipe] keychain class %@ delete status %d", "\(secClass)", status)
+    //    next install decrypt any leftover data. Only wipe unscoped keychain classes when this
+    //    build exclusively owns its container; in a shared enterprise-signed profile, delete only
+    //    this app's known services so co-resident apps signed with the same wildcard team prefix
+    //    keep their keychain items.
+    if ownsContainerExclusively {
+        for secClass in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassCertificate, kSecClassKey, kSecClassIdentity] {
+            let query: [CFString: Any] = [kSecClass: secClass]
+            let status = SecItemDelete(query as CFDictionary)
+            if status != errSecSuccess && status != errSecItemNotFound {
+                NSLog("[RG.FullWipe] keychain class %@ delete status %d", "\(secClass)", status)
+            }
+        }
+    } else {
+        let bundlePrefix = Bundle.main.bundleIdentifier ?? "Regram"
+        let knownServices: [String] = [
+            "org.telegram.passcode.v1",
+            "\(bundlePrefix).app-update",
+            "\(bundlePrefix).summary.llm",
+            "\(bundlePrefix).transcription.stt",
+            "\(bundlePrefix).translation.llm"
+        ]
+        for service in knownServices {
+            let query: [CFString: Any] = [
+                kSecClass: kSecClassGenericPassword,
+                kSecAttrService: service
+            ]
+            let status = SecItemDelete(query as CFDictionary)
+            if status != errSecSuccess && status != errSecItemNotFound {
+                NSLog("[RG.FullWipe] keychain service %@ delete status %d", service, status)
+            }
         }
     }
 
