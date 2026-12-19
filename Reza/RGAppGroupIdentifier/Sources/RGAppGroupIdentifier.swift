@@ -314,6 +314,19 @@ public func rgResolvedAppGroupIdentifier() -> String? {
     return RGAppGroupResolution.shared.resolve()?.identifier
 }
 
+/// Whether this process exclusively owns its resolved data container (`group.<bundle id>` or the
+/// private sandbox-only directory), rather than sharing an App Group borrowed from a third-party or
+/// enterprise re-signing profile that co-resident apps may also store data in.
+public func rgOwnsDataContainerExclusively() -> Bool {
+    if rgIsSandboxOnlyBuild {
+        return true
+    }
+    guard let resolved = rgResolvedAppGroupIdentifier() else {
+        return false
+    }
+    return resolved == rgOwnAppGroupIdentifier()
+}
+
 /// The App Group this process shares with the rest of the app.
 ///
 /// Returns the identifier that actually **resolved**, not `group.<bundle id>`: it is also used as a
