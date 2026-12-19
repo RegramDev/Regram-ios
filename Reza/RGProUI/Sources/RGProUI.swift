@@ -88,6 +88,7 @@ private enum RGProDisclosureLink: String {
     case appBages
     case fonts
     case backup
+    case inactiveChats
     case chatPreferences
     case revokedMessages
     case diagnostics
@@ -190,6 +191,7 @@ private func RGProControllerEntries(presentationData: PresentationData, page: RG
     entries.append(.disclosure(id: id.count, section: .appearance, link: .appIcons, text: presentationData.strings.Appearance_AppIcon))
     entries.append(.disclosure(id: id.count, section: .appearance, link: .appBages, text: "AppBadge.Title".i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .footer, link: .backup, text: "Backup.Title".i18n(lang)))
+    entries.append(.disclosure(id: id.count, section: .footer, link: .inactiveChats, text: "InactiveChats.Title".i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .network, link: .diagnostics, text: "Diagnostics.Title".i18n(lang)))
 
     entries.append(.action(id: id.count, section: .footer, actionType: .eraseAllData, text: "EraseData.Title".i18n(lang), kind: .destructive))
@@ -408,6 +410,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
             case .fonts:
                 pushControllerImpl?(rgFontSettingsController(context: context))
             case .backup: pushControllerImpl?(rgSettingsBackupController(context: context))
+            case .inactiveChats: pushControllerImpl?(rgInactiveChatsController(context: context))
             case .chatPreferences: pushControllerImpl?(rgChatPreferencesController(context: context))
             case .revokedMessages: pushControllerImpl?(rgRevokedMessagesController(context: context))
             case .diagnostics: pushControllerImpl?(rgDiagnosticsController(context: context))
@@ -482,6 +485,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
         case .networkPolicy: return RGSettingsIcons.network
         case .diagnostics: return RGSettingsIcons.diagnostics
         case .backup: return RGSettingsIcons.backup
+        case .inactiveChats: return RGSettingsIcons.inactiveChats
         case .localGifts: return RGSettingsIcons.localGifts
         case .appUpdate: return RGSettingsIcons.update
         default: return nil
@@ -504,6 +508,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
         if let category { return (category.titleKey + ".Description").i18n(lang) }
         switch link {
         case .localGifts: return "Showroom.Description".i18n(lang)
+        case .inactiveChats: return "InactiveChats.Description".i18n(lang)
         case .fonts, .appBages, .transcriptionSettings, .summarySettings, .linkPreviewSettings, .messageFilter, .networkPolicy, .diagnostics:
             return ("Settings.Editor." + link.rawValue + ".Description").i18n(lang)
         default: return nil

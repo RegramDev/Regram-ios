@@ -644,7 +644,8 @@ public final class AccountContextImpl: AccountContext {
         |> mapToSignal { peer, _ -> Signal<(Bool, Bool, EngineConfiguration.UserLimits), NoError> in
             let isPremium = peer?.isPremium ?? false
             let isRealPremium = peer?.rgIsRealPremium ?? false
-            return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: isPremium))
+            // MARK: Regram — server-checked user limits (caption/bio/story/reaction caps) must follow real Premium.
+            return self.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: isRealPremium))
             |> map { userLimits in
                 return (isPremium, isRealPremium, userLimits)
             }
@@ -674,7 +675,8 @@ public final class AccountContextImpl: AccountContext {
             rgLocalPremiumStateSignal()
         )
         |> mapToSignal { peer, _ -> Signal<AudioTranscription.TrialState, NoError> in
-            let isPremium = peer?.isPremium ?? false
+            // MARK: Regram — cloud audio transcription trial is enforced server-side.
+            let isPremium = peer?.rgIsRealPremium ?? false
             if isPremium {
                 return .single(AudioTranscription.TrialState(cooldownUntilTime: nil, remainingCount: 1))
             } else {

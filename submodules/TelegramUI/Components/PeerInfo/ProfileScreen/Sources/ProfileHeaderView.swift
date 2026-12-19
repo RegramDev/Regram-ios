@@ -951,8 +951,10 @@ final class ProfileHeaderView: UIView {
 
         // Level: today's 30 pt badge drawn at the prototype's 24 pt.
         if let levelValue = snapshot.level, let levelFrame = layout.levelFrame {
+            // MARK: Regram — place newly inserted or re-shown rating badges immediately instead of animating from (0, 0).
+            let levelWasHidden = self.level.view?.superview == nil || self.level.view?.isHidden == true
             let size = self.level.update(
-                transition: contentTransition,
+                transition: levelWasHidden ? .immediate : contentTransition,
                 component: AnyComponent(PeerInfoRatingComponent(
                     backgroundColor: colors.levelBackground,
                     borderColor: .clear,
@@ -972,17 +974,23 @@ final class ProfileHeaderView: UIView {
                 if levelView.superview == nil {
                     self.addSubview(levelView)
                 }
+                if levelWasHidden {
+                    levelView.layer.removeAnimation(forKey: "position")
+                    levelView.layer.removeAnimation(forKey: "bounds")
+                }
                 levelView.isHidden = false
                 levelView.alpha = 1.0
                 levelView.bounds = CGRect(origin: CGPoint(), size: size)
                 let scale = levelFrame.width / max(1.0, size.width)
                 levelView.transform = CGAffineTransform(scaleX: scale, y: scale)
-                transition.setPosition(view: levelView, position: CGPoint(x: levelFrame.midX, y: levelFrame.midY))
+                let levelTransition: ComponentTransition = levelWasHidden ? .immediate : transition
+                levelTransition.setPosition(view: levelView, position: CGPoint(x: levelFrame.midX, y: levelFrame.midY))
                 self.rest.levelCenter = CGPoint(x: levelFrame.midX, y: levelFrame.midY)
                 self.rest.levelBaseScale = scale
             }
         } else {
             self.level.view?.isHidden = true
+            self.rest.levelCenter = nil // MARK: Regram — clear stale rest position while hidden.
         }
 
         // The status's pill: "when?" after the status (the balance under it is the page's).

@@ -17,7 +17,7 @@ public struct RGSettingsCatalogEntry: Hashable {
             if let category = categories[String(page.dropFirst(9))] { return "Settings.ProCategory." + category }
             return "Settings.Category." + page.dropFirst(9)
         }
-        return ["inlineBots": "features.InlineBots.Title", "groupProfile": "features.GroupProfileSettings", "startupFolder": "features.ChatListStartupFolder", "textStyleMenu": "features.TextStyleMenu", "summary": "Summary.Title", "networkPolicy": "NetworkPolicy.Title", "bottomBar": "RG.BottomBarLayout", "llm": "LLMTranslation.Title", "stt": "RG.STTSettings", "localGifts": "Showroom.Title", "updates": "AppUpdate.Title", "linkPreview": "LinkPreview.Repair", "antiFeatures": "AntiFeatures.Header", "revokedMarker": "RevokedMarker.Title", "ghostMode": "Ghost.Header", "fonts": "Fonts.Title", "backup": "Backup.Title", "diagnostics": "Diagnostics.Title", "datacenters": "Diagnostics.DC.Title", "bookmarks": "Bookmarks.Title", "chatPreferences": "ChatPreferences.Title"][page] ?? "Settings.Pro.Title"
+        return ["inlineBots": "features.InlineBots.Title", "groupProfile": "features.GroupProfileSettings", "startupFolder": "features.ChatListStartupFolder", "textStyleMenu": "features.TextStyleMenu", "summary": "Summary.Title", "networkPolicy": "NetworkPolicy.Title", "bottomBar": "RG.BottomBarLayout", "llm": "LLMTranslation.Title", "stt": "RG.STTSettings", "localGifts": "Showroom.Title", "updates": "AppUpdate.Title", "linkPreview": "LinkPreview.Repair", "antiFeatures": "AntiFeatures.Header", "revokedMarker": "RevokedMarker.Title", "ghostMode": "Ghost.Header", "fonts": "Fonts.Title", "backup": "Backup.Title", "inactiveChats": "InactiveChats.Title", "diagnostics": "Diagnostics.Title", "datacenters": "Diagnostics.DC.Title", "bookmarks": "Bookmarks.Title", "chatPreferences": "ChatPreferences.Title"][page] ?? "Settings.Pro.Title"
     }
     public var id: String { destination.page + ":" + (destination.item ?? "") }
 }
@@ -182,6 +182,7 @@ public enum RGSettingsCatalog {
         .init("pro.appearance", "appIcons", "Catalog.AppIcons"),
         .init("pro.appearance", "appBages", "AppBadge.Title"),
         .init("pro.tools", "backup", "Backup.Title"),
+        .init("pro.tools", "inactiveChats", "InactiveChats.Title", keywords: "inactive stale leave group channel cleanup 退群 一键退群 不活跃 群组 频道 清理 退群 清理"),
         .init("pro.tools", "diagnostics", "Diagnostics.Title"),
         .init("pro.tools", "eraseAllData", "EraseData.Title"),
         .init("pro.input", "inputSettings", "Settings.Category.input"),
@@ -264,6 +265,7 @@ public enum RGSettingsCatalog {
         .init("stt", "test", "RG.STTTest"),
         .init("updates", "check", "AppUpdate.Check"),
         .init("updates", "github", "AppUpdate.OpenGitHub"),
+        .init("updates", "altStoreSource", "AppUpdate.AddAltStoreSource", keywords: "AltStore SideStore LiveContainer source 源 侧载 側載"),
         .init("updates", "installationMethod", "AppUpdate.InstallationMethod"),
         .init("updates", "liveActivity", "AppUpdate.LiveActivity", keywords: "ActivityKit 灵动岛 靈動島 实时活动 即時動態"),
         .init("updates", "automaticCheck", "AppUpdate.AutomaticCheck"),

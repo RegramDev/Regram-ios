@@ -1248,42 +1248,18 @@
 "AppIcon.Name.siamese" = "暹羅貓";
 "AppIcon.Name.tuxedo" = "黑白貓";
 "AppIcon.Name.conversation" = "絮語";
-"AppBadge.Name.conversation" = "絮語";
-
 "AppIcon.Name.gathering" = "合流";
-"AppBadge.Name.gathering" = "合流";
-
 "AppIcon.Name.azure" = "晴空";
-
-"AppBadge.Name.azure" = "晴空";
-
 "AppIcon.Name.iris" = "鳶尾";
-
-"AppBadge.Name.iris" = "鳶尾";
-
 "AppIcon.Name.mint" = "薄荷";
-
-"AppBadge.Name.mint" = "薄荷";
-
 "AppIcon.Name.amber" = "琥珀";
-
-"AppBadge.Name.amber" = "琥珀";
-
 "AppIcon.Name.nebula" = "星河";
 "AppIcon.Name.xchat" = "XChat";
 "AppIcon.Name.telegram" = "Telegram 原版";
-
-"AppBadge.Name.nebula" = "星河";
-
 "AppIcon.Name.jade" = "青嵐";
-
-"AppBadge.Name.jade" = "青嵐";
-
 "AppIcon.Name.classic" = "Regram 經典";
 
 "AppBadge.Name.reza" = "探頭橘貓";
-"AppBadge.Name.regram" = "Regram";
-
 "AppBadge.Name.zhiqiu" = "知秋";
 
 "features.HideTabBarPermissionWarnings.Notice" = "隱藏因系統通知或通訊錄權限關閉而顯示的驚嘆號。未讀數量及其他帳號提醒保留。";
@@ -1511,3 +1487,67 @@
 "Profile.RezaPro.Title" = "Reza Pro";
 "Profile.RezaPro.SummaryCount" = "%@ 項已設定";
 "Profile.RezaPro.ExemptChat" = "完全豁免此對話（不過濾不記錄）";
+
+"AdSamples.MarkNormalSelected" = "批次標為正常 (%@)";
+"AdSamples.MarkNormalSelectedTitle" = "將 %@ 條記錄標為正常";
+"AdSamples.MarkNormalSelectedMessage" = "請選擇此次正常內容更正的生效範圍。";
+"AdSamples.MarkNormalAction" = "標為正常";
+"AdSamples.ExportSanitizedDataset" = "匯出脫敏訓練資料集";
+"AdSamples.ExportSanitizedDatasetNotice" = "已準備好 %@ 條已審核樣本。網址、@提及、電子郵件、長數字編號與原始連結已於本機等長脫敏，字元區間偏移維持完整。分享前請核對以下脫敏預覽：";
+
+"AppUpdate.AddAltStoreSource" = "加入 AltStore / SideStore 來源";
+"AppUpdate.CopyAltStoreSource" = "複製 AltStore 來源網址";
+"AppUpdate.SourceCopied" = "已複製 AltStore 來源網址：\n%@";
+"AppUpdate.FallbackNotice" = "已透過 Cloudflare 備援來源取得（已通過 SHA-256 校驗）。";
+
+"ContextMenu.ForceForward" = "強制轉發";
+"ForceForward.Preparing" = "正在下載受保護媒體以便轉發…";
+"ForceForward.Done" = "已重新傳送為新訊息";
+"ForceForward.DoneSaved" = "已複製並傳送至收藏訊息";
+"ForceForward.DonePartial" = "已轉發（部分媒體未能下載）";
+"ForceForward.Failed" = "無法下載受保護媒體，強制轉發失敗。";
+"ForceForward.Unsupported" = "所選訊息不支援強制轉發（閱後即焚或不支援的媒體類型）。";
+
+"InactiveChats.Title" = "不活躍群組與頻道清理";
+"InactiveChats.Description" = "檢查並一鍵退出長期不活躍的群組和頻道";
+"InactiveChats.Notice" = "掃描長期無新訊息的群組和頻道。退群前建議先執行「伺服器核驗」，避免本機快取過舊導致誤退；退出本人建立的群組/頻道時絕不會解散。";
+"InactiveChats.Threshold" = "不活躍時長";
+"InactiveChats.Threshold.30" = "超過 30 天";
+"InactiveChats.Threshold.90" = "超過 90 天";
+"InactiveChats.Threshold.180" = "超過 180 天";
+"InactiveChats.Threshold.365" = "超過 1 年";
+"InactiveChats.Filter" = "對話類型";
+"InactiveChats.Filter.All" = "全部";
+"InactiveChats.Filter.Groups" = "僅群組";
+"InactiveChats.Filter.Channels" = "僅頻道";
+"InactiveChats.IncludeArchived" = "包含已封存對話";
+"InactiveChats.Search" = "依名稱或 @使用者名稱篩選";
+"InactiveChats.Summary" = "符合 %@ 個不活躍對話（共掃描 %@ 個）";
+"InactiveChats.HolesNotice" = "本機對話列表尚有未同步空洞。建議先執行伺服器核驗，或在聊天列表向下捲動載入更早對話。";
+"InactiveChats.VerifiedSummary" = "已向伺服器核驗 %@ 個對話（其中 %@ 個實際仍活躍，已移出列表）。";
+"InactiveChats.VerifyServer" = "伺服器核驗目前列表";
+"InactiveChats.Rescan" = "重新掃描本機對話";
+"InactiveChats.SelectSafe" = "全選安全項目";
+"InactiveChats.ClearSelection" = "取消全選";
+"InactiveChats.LeaveSelected" = "一鍵退出所選 (%@)";
+"InactiveChats.Scanning" = "正在掃描群組與頻道…";
+"InactiveChats.Empty" = "目前條件下暫無不活躍的群組或頻道。";
+"InactiveChats.Inspect" = "開啟對話檢查";
+"InactiveChats.Kind.Channel" = "頻道";
+"InactiveChats.Kind.Supergroup" = "超級群";
+"InactiveChats.Kind.Group" = "群組";
+"InactiveChats.NoActivityDate" = "無本機訊息記錄";
+"InactiveChats.DaysAgo" = "%@ 天前（%@）";
+"InactiveChats.Risk.Creator" = "建立者";
+"InactiveChats.Risk.Admin" = "管理員";
+"InactiveChats.Risk.Pinned" = "已置頂";
+"InactiveChats.Risk.Unread" = "未讀 %@";
+"InactiveChats.Tag.Archived" = "已封存";
+"InactiveChats.Tag.Verified" = "已核驗";
+"InactiveChats.Tag.NoLocalHistory" = "無本機記錄";
+"InactiveChats.ConfirmMessage" = "確定退出所選的 %@ 個群組/頻道嗎？僅退出本人帳號，絕不會解散群組或頻道。";
+"InactiveChats.ConfirmRiskWarning" = "包含 %@ 個建立者、管理員、已置頂或有未讀訊息的對話。";
+"InactiveChats.ConfirmUnverifiedWarning" = "有 %@ 個所選對話尚未經過伺服器核驗。";
+"InactiveChats.ConfirmAction" = "確認退出 %@ 個對話";
+"InactiveChats.Done" = "已退出 %@ 個不活躍對話";
+"InactiveChats.DonePartial" = "已退出 %@ 個對話（略過 %@ 個）";

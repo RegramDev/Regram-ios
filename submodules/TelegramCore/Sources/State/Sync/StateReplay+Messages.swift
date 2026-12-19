@@ -537,7 +537,12 @@ extension ReplayContext {
         if !transaction.messageExists(id: messageId) {
             // A message that is not stored: its reaction membership by id (min reactions carry no unread ones).
             if case let .messageReactions(messageReactionsData) = reactions, (messageReactionsData.flags & (1 << 0)) == 0 {
-                updateUnstoredMessageCounters(transaction: transaction, id: messageId, threadId: threadId, kinds: [.reaction], isMember: ReactionsMessageAttribute(apiReactions: reactions).hasUnseen)
+                // MARK: Regram — normalize missing top_msg_id to General topic (1) for forum supergroups.
+                var resolvedThreadId = threadId
+                if resolvedThreadId == nil, let channel = transaction.getPeer(messageId.peerId) as? TelegramChannel, channel.flags.contains(.isForum) {
+                    resolvedThreadId = 1
+                }
+                updateUnstoredMessageCounters(transaction: transaction, id: messageId, threadId: resolvedThreadId, kinds: [.reaction], isMember: ReactionsMessageAttribute(apiReactions: reactions).hasUnseen)
             }
             return
         }

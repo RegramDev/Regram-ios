@@ -299,71 +299,79 @@ final class StarsBalanceComponent: Component {
                 self.subtitle.view?.removeFromSuperview()
             }
             
-            if component.actionAvailable {
+            // MARK: Regram — render secondaryAction independently when primary StoreKit action is hidden.
+            let hasSecondaryAction = component.secondaryActionTitle != nil && component.secondaryAction != nil
+            if component.actionAvailable || hasSecondaryAction {
                 contentHeight += 12.0
                 
                 var withdrawWidth = availableSize.width - sideInset * 2.0
-                if let _ = component.secondaryAction {
+                if component.actionAvailable && hasSecondaryAction {
                     withdrawWidth = (withdrawWidth - 10.0) / 2.0
                 }
+                var rowHeight: CGFloat = 0.0
                 
-                let content: AnyComponentWithIdentity<Empty>
-                if remainingCooldownSeconds > 0 {
-                    content = AnyComponentWithIdentity(id: AnyHashable(1 as Int), component: AnyComponent(
-                        VStack([
-                            AnyComponentWithIdentity(id: AnyHashable(1 as Int), component: AnyComponent(Text(text: component.actionTitle, font: Font.semibold(17.0), color: component.theme.list.itemCheckColors.foregroundColor))),
-                            AnyComponentWithIdentity(id: AnyHashable(0 as Int), component: AnyComponent(HStack([
-                                AnyComponentWithIdentity(id: 1, component: AnyComponent(BundleIconComponent(name: "Chat List/StatusLockIcon", tintColor: component.theme.list.itemCheckColors.fillColor.mixedWith(component.theme.list.itemCheckColors.foregroundColor, alpha: 0.7)))),
-                                AnyComponentWithIdentity(id: 0, component: AnyComponent(Text(text: stringForRemainingTime(remainingCooldownSeconds), font: Font.with(size: 11.0, weight: .medium, traits: [.monospacedNumbers]), color: component.theme.list.itemCheckColors.fillColor.mixedWith(component.theme.list.itemCheckColors.foregroundColor, alpha: 0.7))))
-                            ], spacing: 3.0)))
-                        ], spacing: 1.0)
-                    ))
-                } else {
-                    var items: [AnyComponentWithIdentity<Empty>] = []
-                    if let icon = component.actionIcon {
-                        items.append(AnyComponentWithIdentity(id: "icon", component: AnyComponent(Image(image: icon, tintColor: component.theme.list.itemCheckColors.foregroundColor, size: icon.size))))
-                    }
-                    items.append(AnyComponentWithIdentity(id: "label", component: AnyComponent(Text(text: component.actionTitle, font: Font.semibold(17.0), color: component.theme.list.itemCheckColors.foregroundColor))))
-                    content = AnyComponentWithIdentity(
-                        id: AnyHashable(0 as Int),
-                        component: AnyComponent(
-                            HStack(items, spacing: 7.0)
-                        )
-                    )
-                }
-                                
-                let buttonSize = self.button.update(
-                    transition: transition,
-                    component: AnyComponent(ButtonComponent(
-                        background: ButtonComponent.Background(
-                            style: .glass,
-                            color: component.theme.list.itemCheckColors.fillColor,
-                            foreground: component.theme.list.itemCheckColors.foregroundColor,
-                            pressedColor: component.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.8)
-                        ),
-                        content: content,
-                        isEnabled: component.actionIsEnabled,
-                        allowActionWhenDisabled: false,
-                        displaysProgress: false,
-                        action: { [weak self] in
-                            guard let self, let component = self.component else {
-                                return
-                            }
-                            component.action()
+                if component.actionAvailable {
+                    let content: AnyComponentWithIdentity<Empty>
+                    if remainingCooldownSeconds > 0 {
+                        content = AnyComponentWithIdentity(id: AnyHashable(1 as Int), component: AnyComponent(
+                            VStack([
+                                AnyComponentWithIdentity(id: AnyHashable(1 as Int), component: AnyComponent(Text(text: component.actionTitle, font: Font.semibold(17.0), color: component.theme.list.itemCheckColors.foregroundColor))),
+                                AnyComponentWithIdentity(id: AnyHashable(0 as Int), component: AnyComponent(HStack([
+                                    AnyComponentWithIdentity(id: 1, component: AnyComponent(BundleIconComponent(name: "Chat List/StatusLockIcon", tintColor: component.theme.list.itemCheckColors.fillColor.mixedWith(component.theme.list.itemCheckColors.foregroundColor, alpha: 0.7)))),
+                                    AnyComponentWithIdentity(id: 0, component: AnyComponent(Text(text: stringForRemainingTime(remainingCooldownSeconds), font: Font.with(size: 11.0, weight: .medium, traits: [.monospacedNumbers]), color: component.theme.list.itemCheckColors.fillColor.mixedWith(component.theme.list.itemCheckColors.foregroundColor, alpha: 0.7))))
+                                ], spacing: 3.0)))
+                            ], spacing: 1.0)
+                        ))
+                    } else {
+                        var items: [AnyComponentWithIdentity<Empty>] = []
+                        if let icon = component.actionIcon {
+                            items.append(AnyComponentWithIdentity(id: "icon", component: AnyComponent(Image(image: icon, tintColor: component.theme.list.itemCheckColors.foregroundColor, size: icon.size))))
                         }
-                    )),
-                    environment: {},
-                    containerSize: CGSize(width: withdrawWidth, height: 52.0)
-                )
-                if let buttonView = self.button.view {
-                    if buttonView.superview == nil {
-                        self.addSubview(buttonView)
+                        items.append(AnyComponentWithIdentity(id: "label", component: AnyComponent(Text(text: component.actionTitle, font: Font.semibold(17.0), color: component.theme.list.itemCheckColors.foregroundColor))))
+                        content = AnyComponentWithIdentity(
+                            id: AnyHashable(0 as Int),
+                            component: AnyComponent(
+                                HStack(items, spacing: 7.0)
+                            )
+                        )
                     }
-                    let buttonFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: buttonSize)
-                    buttonView.frame = buttonFrame
+                                    
+                    let buttonSize = self.button.update(
+                        transition: transition,
+                        component: AnyComponent(ButtonComponent(
+                            background: ButtonComponent.Background(
+                                style: .glass,
+                                color: component.theme.list.itemCheckColors.fillColor,
+                                foreground: component.theme.list.itemCheckColors.foregroundColor,
+                                pressedColor: component.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.8)
+                            ),
+                            content: content,
+                            isEnabled: component.actionIsEnabled,
+                            allowActionWhenDisabled: false,
+                            displaysProgress: false,
+                            action: { [weak self] in
+                                guard let self, let component = self.component else {
+                                    return
+                                }
+                                component.action()
+                            }
+                        )),
+                        environment: {},
+                        containerSize: CGSize(width: withdrawWidth, height: 52.0)
+                    )
+                    if let buttonView = self.button.view {
+                        if buttonView.superview == nil {
+                            self.addSubview(buttonView)
+                        }
+                        let buttonFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: buttonSize)
+                        buttonView.frame = buttonFrame
+                    }
+                    rowHeight = max(rowHeight, buttonSize.height)
+                } else {
+                    self.button.view?.removeFromSuperview()
                 }
                 
-                if let secondaryActionTitle = component.secondaryActionTitle {
+                if let secondaryActionTitle = component.secondaryActionTitle, component.secondaryAction != nil {
                     let content: AnyComponentWithIdentity<Empty>
                     var items: [AnyComponentWithIdentity<Empty>] = []
                     if let icon = component.secondaryActionIcon {
@@ -389,7 +397,7 @@ final class StarsBalanceComponent: Component {
                         )
                     )
                     
-                    let buttonSize = self.secondaryButton.update(
+                    let secondaryButtonSize = self.secondaryButton.update(
                         transition: transition,
                         component: AnyComponent(ButtonComponent(
                             background: ButtonComponent.Background(
@@ -416,12 +424,16 @@ final class StarsBalanceComponent: Component {
                         if buttonView.superview == nil {
                             self.addSubview(buttonView)
                         }
-                        let buttonFrame = CGRect(origin: CGPoint(x: sideInset + withdrawWidth + 10.0, y: contentHeight), size: buttonSize)
+                        let originX = component.actionAvailable ? (sideInset + withdrawWidth + 10.0) : sideInset
+                        let buttonFrame = CGRect(origin: CGPoint(x: originX, y: contentHeight), size: secondaryButtonSize)
                         buttonView.frame = buttonFrame
                     }
+                    rowHeight = max(rowHeight, secondaryButtonSize.height)
+                } else {
+                    self.secondaryButton.view?.removeFromSuperview()
                 }
                 
-                contentHeight += buttonSize.height
+                contentHeight += rowHeight
             } else {
                 self.button.view?.removeFromSuperview()
                 self.secondaryButton.view?.removeFromSuperview()

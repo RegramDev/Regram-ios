@@ -23,7 +23,8 @@ public func fileSize(_ path: String, useTotalFileAllocatedSize: Bool = false) ->
         }
         
         if useTotalFileAllocatedSize {
-            return Int64(value.st_blocks) * Int64(value.st_blksize)
+            // MARK: Regram — POSIX/Darwin st_blocks is always in 512-byte (S_BLKSIZE) units, not st_blksize (4096 on APFS), which inflated partial cache sizes by 8x.
+            return Int64(value.st_blocks) * 512
         }
         
         return value.st_size

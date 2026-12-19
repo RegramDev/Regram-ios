@@ -51,6 +51,7 @@ final class RGChatListAdPreview {
     // Last confirmed visible message per peer, used as an immediate stand-in while a newly arrived
     // hidden message fetches locally stored fallbacks from Postbox.
     private var lastVisibleMessages: [EnginePeer.Id: EngineMessage] = [:]
+    private var lastFilterEpoch: UInt64 = 0
 
     init(context: AccountContext, queue: Queue) {
         self.context = context; self.queue = queue; self.session = RGAdFilterSession.get(context)
@@ -61,6 +62,13 @@ final class RGChatListAdPreview {
     func apply(to update: ChatListNodeViewUpdate) -> Signal<ChatListNodeViewUpdate, NoError> {
         let account = context.account.peerId
         let adEnabled = session.isEnabled
+        let currentEpoch = session.currentEpoch
+        if currentEpoch != lastFilterEpoch {
+            lastFilterEpoch = currentEpoch
+            recent.removeAll(keepingCapacity: false)
+            clearedAlbums.removeAll(keepingCapacity: false)
+            lastVisibleMessages.removeAll(keepingCapacity: false)
+        }
         if !adEnabled && RGContentFilterState(accountPeerId: account).isEmpty {
             if !recent.isEmpty { recent.removeAll(keepingCapacity: false) }
             if !clearedAlbums.isEmpty { clearedAlbums.removeAll(keepingCapacity: false) }

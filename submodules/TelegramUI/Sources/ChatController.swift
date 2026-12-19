@@ -295,6 +295,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var didSetCachedDataReady = false
     
     let navigationActionDisposable = MetaDisposable()
+    // MARK: Regram — avoid cancelling an in-flight unseen-reaction lookup on rapid taps.
+    var rgReactionsJumpInFlight = false
     var isRefreshingWalletAvailability = false
     let messageIndexDisposable = MetaDisposable()
     var networkStateDisposable: Disposable?
@@ -6599,7 +6601,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.accountPeerDisposable = (context.account.postbox.peerView(id: context.account.peerId)
         |> deliverOnMainQueue).startStrict(next: { [weak self] peerView in
             if let strongSelf = self {
-                let isPremium = peerView.peers[peerView.peerId]?.isPremium ?? false
+                // MARK: Regram — chat send/reaction/custom-emoji gates are enforced server-side and must follow real Premium.
+                let isPremium = (peerView.peers[peerView.peerId] as? TelegramUser)?.rgIsRealPremium ?? false
                 strongSelf.updateChatPresentationInterfaceState(animated: false, interactive: false, { state in
                     return state.updatedIsPremium(isPremium)
                 })
@@ -9620,8 +9623,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     skipAddingTransitions = true
                 }
                 
+                // MARK: Regram — preserve default outgoing formatting on media/attachment captions.
+                let rgDefaultFormat = RGSimpleSettings.shared.defaultOutgoingFormat(
+                    accountId: strongSelf.context.account.peerId.toInt64(),
+                    peerId: strongSelf.chatLocation.peerId?.toInt64() ?? 0
+                )
                 for item in items {
-                    var message = item.message
+                    var message = rgApplyingDefaultOutgoingFormatting(to: item.message, format: rgDefaultFormat)
                     if message.groupingKey != nil {
                         if items.count > 10 {
                             skipAddingTransitions = true

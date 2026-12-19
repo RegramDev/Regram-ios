@@ -58,6 +58,9 @@ func fillMessageCounterPage(transaction: Transaction, key: MessageCounterKey, ra
         }
         if messageCounterKinds(id: messageId, attributes: message.attributes, media: message.media).contains(key.kind) {
             memberIds.append(id)
+        } else if key.kind == .reaction {
+            // MARK: Regram — messages.getUnreadReactions can omit recent_reactions/unread in larger groups; trust server membership when not locally read.
+            memberIds.append(id)
         }
     }
     transaction.fillMessageCounterHole(key, range: range, memberIds: memberIds, count: count)

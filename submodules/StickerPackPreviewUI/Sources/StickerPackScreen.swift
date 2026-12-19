@@ -418,7 +418,7 @@ private final class StickerPackContainer: ASDisplayNode {
                 return
             }
             var hasPremium = false
-            if let peer = peer, peer.isPremium {
+            if let peer = peer, peer.rgIsRealPremium { // MARK: Regram — Premium stickers & custom emoji require real Premium server-side.
                 hasPremium = true
             }
             strongSelf.updateStickerPackContents(contents, hasPremium: hasPremium)
@@ -496,7 +496,7 @@ private final class StickerPackContainer: ASDisplayNode {
                         strongSelf.context.engine.stickers.isStickerSaved(id: item.file.fileId),
                         strongSelf.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId)) |> map { peer -> Bool in
                             var hasPremium = false
-                            if case let .user(user) = peer, user.isPremium {
+                            if case let .user(user) = peer, user.rgIsRealPremium { // MARK: Regram
                                 hasPremium = true
                             }
                             return hasPremium
@@ -833,7 +833,7 @@ private final class StickerPackContainer: ASDisplayNode {
         return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId))
         |> map { peer -> Bool in
             var hasPremium = false
-            if case let .user(user) = peer, user.isPremium {
+            if case let .user(user) = peer, user.rgIsRealPremium { // MARK: Regram
                 hasPremium = true
             }
             return hasPremium
@@ -1861,7 +1861,7 @@ private final class StickerPackContainer: ASDisplayNode {
         guard let (info, items, _) = self.currentStickerPack else {
             return
         }
-        let hasPremium = self.context.isPremium
+        let hasPremium = self.context.isRealPremium // MARK: Regram
         let previousEntries = self.currentEntries
         var entries: [StickerPackPreviewGridEntry] = []
         

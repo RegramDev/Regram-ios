@@ -10,6 +10,25 @@
 https://api.github.com/repos/RegramDev/Regram-ios/releases/latest
 ```
 
+当 GitHub API 触发 IP 限流（403 / 429）或网络不可达时，更新器会自动回退到部署在 Cloudflare Workers 的备用镜像源（仍严格校验标签、资产大小与 SHA-256，不会降低信任边界）：
+
+```text
+https://reza.vki.im/update/latest.json
+```
+
+同样，IPA 下载在 GitHub 直连与 `https://reza.vki.im/download/<tag>/<filename>` 之间自动容错切换，每次下载完成后均重新校验完整字节大小与 SHA-256。
+
+## AltStore / SideStore 软件源
+
+Reza 同时提供托管在 Cloudflare Workers（代码见 [`cloudflare/reza-source/`](../cloudflare/reza-source/README.md)）的官方 AltStore / SideStore v2 源，可在更新页一键添加或复制链接：
+
+```text
+https://reza.vki.im/source.json
+```
+
+- 每 15 分钟通过 Cron 自动同步 GitHub Releases（支持无令牌 Atom 回退同步）。
+- 下载路由透传 `Range` 与 `HEAD`，直接代理官方 GitHub Release IPA 并附带 SHA-256。
+
 发布标签使用 `v13.2-b34666` 形式，IPA 使用 `Reza-13.2-b34666.ipa` 形式。版本比较、标签、唯一候选文件名、下载路径、文件大小及 GitHub 资产 `digest: sha256:…` 均需通过检查；缺少 SHA-256、草稿、预发布、降级或重复候选不会用于更新。文件下载后继续检查包内版本、主应用及扩展结构与安装身份。
 
 b34665 及更早版本的更新器仅识别旧文件名前缀。首次升级到只提供 `Reza-13.2-b34666.ipa` 的版本时，手动下载并使用原安装身份覆盖安装。b34666 起可识别新旧两种文件名。

@@ -2486,6 +2486,24 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     f(.dismissWithoutContent)
                 }))
                 rgCollect(.forwardNoQuote, action)
+            } else if rgForwardRestricted && RGSimpleSettings.shared.allowSavingProtectedContent && !messages.contains(where: { $0.containsSecretMedia }) {
+                // MARK: Regram — force-forward copy-protected messages by materializing media locally and re-sending as fresh messages.
+                let forceForwardAction: ContextMenuItem = .action(ContextMenuActionItem(text: "ContextMenu.ForceForward".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
+                }, action: { _, f in
+                    interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForward")
+                    f(.dismissWithoutContent)
+                }))
+                rgCollect(.forward, forceForwardAction)
+                if message.id.peerId != context.account.peerId {
+                    let saveToCloudAction: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+                    }, action: { _, f in
+                        interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForwardToCloud")
+                        f(.dismissWithoutContent)
+                    }))
+                    rgCollect(.saveToCloud, saveToCloudAction)
+                }
             }
         }
         

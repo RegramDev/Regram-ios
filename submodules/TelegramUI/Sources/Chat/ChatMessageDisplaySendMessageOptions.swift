@@ -70,7 +70,7 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
         guard case let .user(user) = peer else {
             return false
         }
-        return user.isPremium
+        return user.rgIsRealPremium // MARK: Regram — message effects require real Premium server-side.
     }
     
     let editMessages: Signal<[EngineMessage], NoError>

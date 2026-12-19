@@ -18,7 +18,7 @@
     <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
     <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
     <a href="https://github.com/RegramDev/ReSieve">
-      <img src="https://img.shields.io/badge/ReSieve-1.5.0-10b981" alt="ReSieve 1.5.0" />
+      <img src="https://img.shields.io/badge/ReSieve-1.6.0-10b981" alt="ReSieve 1.6.0" />
     </a>
   </p>
 
@@ -38,7 +38,7 @@
 
 | 能力 | 特性概览 |
 | --- | --- |
-| **ReSieve 1.5.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
+| **ReSieve 1.6.0 端侧过滤** | 本机语义模型 + 关键词/正则规则，覆盖频道、群聊、置顶、ChatList v2 与动态流；消息不离设备，支持按会话查看与纠错。 |
 | **隐私控制与防撤回** | 全局／单会话防撤回（可选排除机器人）、本地撤回记录与自定义标记、编辑历史、幽灵模式、群成员定向屏蔽与特别提醒。 |
 | **AI 翻译、总结与语音转文字** | 支持 Telegram / Apple / Google / Yandex / 腾讯 TranSmart 及 OpenAI / Anthropic LLM；独立消息总结接口；支持 13.5 `tinyasr`、Apple 与 OpenAI 兼容 STT。 |
 | **13.5 原生体验与深度外观** | 完整适配新版 ChatList v2、Profile v2 与 Settings v2；提供 28 套明暗双版桌面图标（含 17 款猫咪系列，默认大围脖橘白·浅绿）、底栏精简定制、拉丁/CJK 分离字体与富文本编辑。 |
@@ -49,9 +49,10 @@
 
 ## 下载与安装
 
-最新正式版：**[Reza 13.5 (b34668)](https://github.com/RegramDev/Regram-ios/releases/latest)**（`master` 分支面向侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，详见 [CI 说明](build-system/ci/README.md)）。
+最新正式版：**[Reza 13.5 (b34673)](https://github.com/RegramDev/Regram-ios/releases/latest)**（`master` 分支面向侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，详见 [CI 说明](build-system/ci/README.md)）。
 
-- **应用内更新（推荐，`b34666+`）**：前往 **设置 → Reza Pro → 管理与工具 → Reza 更新**，检查并下载新版，支持配置个人 P12/PFX 证书与描述文件本地重签安装，或直接交给 TrollStore 安装。
+- **应用内更新（推荐，`b34666+`）**：前往 **设置 → Reza Pro → 管理与工具 → Reza 更新**，检查并下载新版（GitHub API 限流或不可达时自动回退至 Cloudflare 备用镜像源，全程严格校验 SHA-256），支持配置个人 P12/PFX 证书与描述文件本地重签安装，或直接交给 TrollStore 安装。
+- **AltStore / SideStore 软件源**：添加 `https://reza.vki.im/source.json`（或打开 [https://reza.vki.im](https://reza.vki.im) 一键导入），支持 AltStore、SideStore、Feather 与 LiveContainer 自动追踪新版。
 - **TrollStore**：在 [Releases](https://github.com/RegramDev/Regram-ios/releases/latest) 下载最新 `Reza-*.ipa`，直接导入覆盖安装。
 - **自签／侧载工具**（LCSign、AltStore、SideStore、LiveContainer 等）：下载最新参考 IPA，沿用原有的应用身份（Bundle ID / App Group）覆盖安装即可保留数据。
 
@@ -111,7 +112,7 @@
 | **通知与提醒** | 实验性通知恢复、通知内容过滤、置顶与提及／回复提醒 |
 | **网络与传输** | DNS / DoH / IP 策略、传输参数、通话连接、DC1–DC5 与 DNS 诊断 |
 | **显摆一下** | 本地会员、星币／TON 与本地礼物装扮、手机号显示、评级与资料卡 |
-| **管理与工具** | 分类设置备份与恢复、应用内更新（证书 / TrollStore）、本地数据清理 |
+| **管理与工具** | 分类设置备份与恢复、不活跃群组与频道清理（含服务端核验）、应用内更新（证书 / TrollStore / AltStore 源）、本地数据清理 |
 
 ---
 

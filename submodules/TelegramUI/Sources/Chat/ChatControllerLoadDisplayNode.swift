@@ -1494,11 +1494,17 @@ extension ChatControllerImpl {
         
         self.chatDisplayNode.navigateButtons.reactionsPressed = { [weak self] in
             if let strongSelf = self, strongSelf.isNodeLoaded, let peerId = strongSelf.chatLocation.peerId {
+                // MARK: Regram — do not restart an already in-flight unread-reaction lookup on rapid re-taps.
+                if strongSelf.rgReactionsJumpInFlight {
+                    return
+                }
+                strongSelf.rgReactionsJumpInFlight = true
                 let signal = strongSelf.context.engine.messages.earliestUnseenPersonalReactionMessage(peerId: peerId, threadId: strongSelf.chatLocation.threadId)
                 strongSelf.navigationActionDisposable.set((signal |> deliverOnMainQueue).startStrict(next: { result in
                     if let strongSelf = self {
                         switch result {
                             case let .result(messageId):
+                                strongSelf.rgReactionsJumpInFlight = false
                                 if let messageId = messageId {
                                     strongSelf.chatDisplayNode.historyNode.suspendReadingReactions = true
                                     strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)), scrollPosition: .center(.top), completion: {
@@ -1511,11 +1517,16 @@ extension ChatControllerImpl {
                                         
                                         strongSelf.chatDisplayNode.historyNode.suspendReadingReactions = false
                                     })
+                                } else {
+                                    // MARK: Regram — clear stale unread reaction badge when server reports no unseen reaction messages.
+                                    let _ = clearPeerUnseenReactionsAndPollVotesInteractively(account: strongSelf.context.account, peerId: peerId, threadId: strongSelf.chatLocation.threadId).startStandalone()
                                 }
                             case .loading:
                                 break
                         }
                     }
+                }, completed: {
+                    self?.rgReactionsJumpInFlight = false
                 }))
             }
         }
@@ -2002,6 +2013,10 @@ extension ChatControllerImpl {
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false, resetCurrent: true)
                         case "hideNames":
                             strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                        case "rgForceForward":
+                            strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: false, resetSelection: true)
+                        case "rgForceForwardToCloud":
+                            strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: true, resetSelection: true)
                         default:
                             strongSelf.forwardMessages(messageIds: forwardMessageIds)
                         }
@@ -2034,6 +2049,10 @@ extension ChatControllerImpl {
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false)
                         case "forwardMessagesWithNoNames":
                             strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                        case "rgForceForward":
+                            strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: false, resetSelection: false)
+                        case "rgForceForwardToCloud":
+                            strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: true, resetSelection: false)
                         default:
                             strongSelf.forwardMessages(messageIds: forwardMessageIds)
                     }

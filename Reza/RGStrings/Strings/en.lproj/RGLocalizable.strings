@@ -1257,42 +1257,18 @@ Matching is case-insensitive.";
 "AppIcon.Name.siamese" = "Siamese";
 "AppIcon.Name.tuxedo" = "Tuxedo";
 "AppIcon.Name.conversation" = "Whisper";
-"AppBadge.Name.conversation" = "Whisper";
-
 "AppIcon.Name.gathering" = "Confluence";
-"AppBadge.Name.gathering" = "Confluence";
-
 "AppIcon.Name.azure" = "Azure";
-
-"AppBadge.Name.azure" = "Azure";
-
 "AppIcon.Name.iris" = "Iris";
-
-"AppBadge.Name.iris" = "Iris";
-
 "AppIcon.Name.mint" = "Mint";
-
-"AppBadge.Name.mint" = "Mint";
-
 "AppIcon.Name.amber" = "Amber";
-
-"AppBadge.Name.amber" = "Amber";
-
 "AppIcon.Name.nebula" = "Nebula";
 "AppIcon.Name.xchat" = "XChat";
 "AppIcon.Name.telegram" = "Telegram Classic";
-
-"AppBadge.Name.nebula" = "Nebula";
-
 "AppIcon.Name.jade" = "Jade";
-
-"AppBadge.Name.jade" = "Jade";
-
 "AppIcon.Name.classic" = "Regram Classic";
 
 "AppBadge.Name.reza" = "Peeking Tabby";
-"AppBadge.Name.regram" = "Regram";
-
 "AppBadge.Name.zhiqiu" = "Zhiqiu";
 
 "features.HideTabBarPermissionWarnings.Notice" = "Hide exclamation badges caused by disabled notification or contacts access. Unread counts and other account reminders remain visible.";
@@ -1520,3 +1496,67 @@ Matching is case-insensitive.";
 "Profile.RezaPro.Title" = "Reza Pro";
 "Profile.RezaPro.SummaryCount" = "%@ Active";
 "Profile.RezaPro.ExemptChat" = "Exempt This Chat (No Filter / Record)";
+
+"AdSamples.MarkNormalSelected" = "Mark Selected as Normal (%@)";
+"AdSamples.MarkNormalSelectedTitle" = "Mark %@ Records as Normal";
+"AdSamples.MarkNormalSelectedMessage" = "Choose how broadly this normal-content correction should apply.";
+"AdSamples.MarkNormalAction" = "Normal";
+"AdSamples.ExportSanitizedDataset" = "Export Sanitized Training Dataset";
+"AdSamples.ExportSanitizedDatasetNotice" = "Ready to export %@ reviewed samples. URLs, @mentions, emails, long numeric IDs, and raw links are redacted locally while keeping character span offsets intact. Review the sample preview below before sharing:";
+
+"AppUpdate.AddAltStoreSource" = "Add AltStore / SideStore Source";
+"AppUpdate.CopyAltStoreSource" = "Copy AltStore Source URL";
+"AppUpdate.SourceCopied" = "Copied AltStore source URL:\n%@";
+"AppUpdate.FallbackNotice" = "Fetched via Cloudflare fallback mirror (SHA-256 verified).";
+
+"ContextMenu.ForceForward" = "Force Forward";
+"ForceForward.Preparing" = "Preparing protected media for forwarding…";
+"ForceForward.Done" = "Forwarded as new message";
+"ForceForward.DoneSaved" = "Saved copy to Saved Messages";
+"ForceForward.DonePartial" = "Forwarded (some media could not be downloaded)";
+"ForceForward.Failed" = "Could not download protected media to forward.";
+"ForceForward.Unsupported" = "These messages cannot be force-forwarded (secret or unsupported content).";
+
+"InactiveChats.Title" = "Inactive Chats Cleanup";
+"InactiveChats.Description" = "Inspect and batch-leave stale groups and channels";
+"InactiveChats.Notice" = "Scans groups and channels with no recent activity. Use Server Verification before leaving to confirm stale local caches against Telegram servers. Leaving an owned chat never deletes it globally.";
+"InactiveChats.Threshold" = "Inactive For";
+"InactiveChats.Threshold.30" = "30 Days";
+"InactiveChats.Threshold.90" = "90 Days";
+"InactiveChats.Threshold.180" = "180 Days";
+"InactiveChats.Threshold.365" = "1 Year";
+"InactiveChats.Filter" = "Chat Type";
+"InactiveChats.Filter.All" = "All";
+"InactiveChats.Filter.Groups" = "Groups";
+"InactiveChats.Filter.Channels" = "Channels";
+"InactiveChats.IncludeArchived" = "Include Archived Chats";
+"InactiveChats.Search" = "Search by name or @username";
+"InactiveChats.Summary" = "Showing %@ inactive chats (of %@ scanned)";
+"InactiveChats.HolesNotice" = "Your local chat list has unsynced gaps. Run Server Verification before batch leaving, or scroll your chat list to load older chats.";
+"InactiveChats.VerifiedSummary" = "Verified %@ chats with server (%@ turned out active and were removed from list).";
+"InactiveChats.VerifyServer" = "Verify Filtered Chats with Server";
+"InactiveChats.Rescan" = "Rescan Local Chats";
+"InactiveChats.SelectSafe" = "Select All Safe Candidates";
+"InactiveChats.ClearSelection" = "Clear Selection";
+"InactiveChats.LeaveSelected" = "Leave Selected (%@)";
+"InactiveChats.Scanning" = "Scanning groups and channels…";
+"InactiveChats.Empty" = "No inactive groups or channels match this filter.";
+"InactiveChats.Inspect" = "Open chat to inspect";
+"InactiveChats.Kind.Channel" = "Channel";
+"InactiveChats.Kind.Supergroup" = "Supergroup";
+"InactiveChats.Kind.Group" = "Group";
+"InactiveChats.NoActivityDate" = "No local messages";
+"InactiveChats.DaysAgo" = "%@ days ago (%@)";
+"InactiveChats.Risk.Creator" = "Creator";
+"InactiveChats.Risk.Admin" = "Admin";
+"InactiveChats.Risk.Pinned" = "Pinned";
+"InactiveChats.Risk.Unread" = "Unread %@";
+"InactiveChats.Tag.Archived" = "Archived";
+"InactiveChats.Tag.Verified" = "Verified";
+"InactiveChats.Tag.NoLocalHistory" = "No Local History";
+"InactiveChats.ConfirmMessage" = "Leave %@ selected groups/channels? You will only leave them; owned chats are never deleted for other members.";
+"InactiveChats.ConfirmRiskWarning" = "Includes %@ creator, admin, pinned, or unread chat(s).";
+"InactiveChats.ConfirmUnverifiedWarning" = "%@ selected chat(s) have not been verified with the server yet.";
+"InactiveChats.ConfirmAction" = "Leave %@ Chats";
+"InactiveChats.Done" = "Left %@ inactive chats";
+"InactiveChats.DonePartial" = "Left %@ chats (%@ skipped)";

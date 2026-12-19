@@ -1070,9 +1070,11 @@ final class ListAnimationController {
                              property: pending.property,
                              generation: pending.generation,
                              at: time) else {
-            if model.track(for: pending.owner, property: pending.property)?.generation
-                == pending.generation {
+            if let activeTrack = model.track(for: pending.owner, property: pending.property),
+               activeTrack.generation == pending.generation {
                 pendingCompletions[serial] = pending
+                // MARK: Regram — arm an analytic fallback when CA finishes slightly before the model deadline so exit overlays are never stranded.
+                scheduleAnalyticCompletion(serial: serial, deadline: activeTrack.startTime + activeTrack.duration)
             }
             return
         }

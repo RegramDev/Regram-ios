@@ -2283,7 +2283,8 @@ public func getRGMaxPendingParts(_ default: Int) -> Int {
     let currentDownloadSetting = RGSimpleSettings.shared.downloadSpeedBoost
     switch (currentDownloadSetting) {
         case RGSimpleSettings.DownloadSpeedBoostValues.enabled.rawValue:
-            return 8
+            // MARK: Regram — never throttle Rust fast-download windows (16/32) down to 8.
+            return max(`default`, 8)
         default:
             return `default`
     }

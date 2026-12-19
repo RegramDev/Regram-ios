@@ -21,7 +21,7 @@ extension ReactionsMessageAttribute {
                     }
                 }
             }
-            let parsedRecentReactions: [ReactionsMessageAttribute.RecentPeer]
+            var parsedRecentReactions: [ReactionsMessageAttribute.RecentPeer]
             if let recentReactions = recentReactions {
                 parsedRecentReactions = recentReactions.compactMap { recentReaction -> ReactionsMessageAttribute.RecentPeer? in
                     switch recentReaction {
@@ -46,13 +46,44 @@ extension ReactionsMessageAttribute {
                 for reaction in self.reactions {
                     if let chosenOrder = reaction.chosenOrder {
                         currentSelectedReactions[reaction.value] = chosenOrder
-                        break
                     }
                 }
                 if !currentSelectedReactions.isEmpty {
                     for i in 0 ..< reactions.count {
                         if let chosenOrder = currentSelectedReactions[reactions[i].value] {
                             reactions[i].chosenOrder = chosenOrder
+                        }
+                    }
+                }
+                // MARK: Regram — min reaction refreshes omit per-user unseen/my flags; preserve existing unseen state so MessageCountersIndex keeps the reaction jump target.
+                if !self.recentPeers.isEmpty {
+                    let existingReactionValues = Set(reactions.map(\.value))
+                    var existingByPeerAndValue: [String: ReactionsMessageAttribute.RecentPeer] = [:]
+                    for recent in self.recentPeers {
+                        let key = "\(recent.peerId.toInt64()):\(recent.value)"
+                        existingByPeerAndValue[key] = recent
+                    }
+                    if !parsedRecentReactions.isEmpty {
+                        for i in 0 ..< parsedRecentReactions.count {
+                            let item = parsedRecentReactions[i]
+                            let key = "\(item.peerId.toInt64()):\(item.value)"
+                            if let existing = existingByPeerAndValue[key] {
+                                parsedRecentReactions[i] = ReactionsMessageAttribute.RecentPeer(
+                                    value: item.value,
+                                    isLarge: item.isLarge,
+                                    isUnseen: item.isUnseen || existing.isUnseen,
+                                    isMy: item.isMy || existing.isMy,
+                                    peerId: item.peerId,
+                                    timestamp: item.timestamp
+                                )
+                            }
+                        }
+                    }
+                    let parsedKeys = Set(parsedRecentReactions.map { "\($0.peerId.toInt64()):\($0.value)" })
+                    for existing in self.recentPeers where existing.isUnseen && existingReactionValues.contains(existing.value) {
+                        let key = "\(existing.peerId.toInt64()):\(existing.value)"
+                        if !parsedKeys.contains(key) {
+                            parsedRecentReactions.append(existing)
                         }
                     }
                 }

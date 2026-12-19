@@ -2,18 +2,61 @@
 import Foundation
 
 public struct RGUpdateRelease: Equatable, Codable, Sendable {
+    public static let fallbackOriginHost = "reza.vki.im"
+    public static let fallbackLatestURL = URL(string: "https://reza.vki.im/update/latest.json")!
+    public static let altStoreSourceURL = URL(string: "https://reza.vki.im/source.json")!
+    public static let altStoreAddURL = URL(string: "altstore://source?url=https%3A%2F%2Freza.vki.im%2Fsource.json")!
+    public static let fallbackHomeURL = URL(string: "https://reza.vki.im")!
+
     public let version: String
     public let build: Int64
     public let downloadURL: URL
     public let sha256: String
     public let size: Int64
     public let notes: String
+    public let fallbackDownloadURL: URL?
+
+    public init(
+        version: String,
+        build: Int64,
+        downloadURL: URL,
+        sha256: String,
+        size: Int64,
+        notes: String,
+        fallbackDownloadURL: URL? = nil
+    ) {
+        self.version = version
+        self.build = build
+        self.downloadURL = downloadURL
+        self.sha256 = sha256
+        self.size = size
+        self.notes = notes
+        self.fallbackDownloadURL = fallbackDownloadURL
+    }
+
     public var releaseURL: URL {
         URL(string: "https://github.com/RegramDev/Regram-ios/releases/tag")!.appendingPathComponent("v\(version)-b\(build)")
     }
 
+    public var mirrorDownloadURL: URL {
+        URL(string: "https://\(Self.fallbackOriginHost)/download/v\(version)-b\(build)/\(downloadURL.lastPathComponent)")!
+    }
+
+    public func acceptsDownloadURL(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return url == downloadURL || url == (fallbackDownloadURL ?? mirrorDownloadURL)
+    }
+
+    public static func allowedHost(_ host: String) -> Bool {
+        let normalized = host.lowercased()
+        return normalized == "github.com"
+            || normalized == "api.github.com"
+            || normalized.hasSuffix(".githubusercontent.com")
+            || normalized == fallbackOriginHost
+    }
+
     public static func parseGitHub(_ data: Data) throws -> RGUpdateRelease {
-        struct Asset: Decodable { let name: String; let size: Int64; let digest: String?; let browser_download_url: String }
+        struct Asset: Decodable { let name: String; let size: Int64; let digest: String?; let browser_download_url: String; let fallback_download_url: String? }
         struct Release: Decodable { let tag_name: String; let draft: Bool; let prerelease: Bool; let body: String?; let assets: [Asset] }
         let value = try JSONDecoder().decode(Release.self, from: data)
         guard !value.draft, !value.prerelease else { throw RGUpdateError.invalidRelease }
@@ -31,9 +74,19 @@ public struct RGUpdateRelease: Equatable, Codable, Sendable {
               let url = URL(string: asset.browser_download_url), validHTTPS(url),
               url.host?.lowercased() == "github.com", url.path == "/RegramDev/Regram-ios/releases/download/v\(version)-b\(build)/\(asset.name)",
               url.lastPathComponent == asset.name, let digest = asset.digest, digest.hasPrefix("sha256:") else { throw RGUpdateError.invalidRelease }
+        let fallbackURL: URL?
+        if let rawFallback = asset.fallback_download_url {
+            guard let parsedFallback = URL(string: rawFallback), validHTTPS(parsedFallback),
+                  parsedFallback.host?.lowercased() == fallbackOriginHost,
+                  parsedFallback.path == "/download/v\(version)-b\(build)/\(asset.name)",
+                  parsedFallback.lastPathComponent == asset.name else { throw RGUpdateError.invalidRelease }
+            fallbackURL = parsedFallback
+        } else {
+            fallbackURL = nil
+        }
         let hash = String(digest.dropFirst(7)).lowercased()
         guard hash.count == 64, hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }), asset.size > 0, asset.size <= 256 * 1024 * 1024 else { throw RGUpdateError.invalidRelease }
-        return RGUpdateRelease(version: version, build: build, downloadURL: url, sha256: hash, size: asset.size, notes: String((value.body ?? "").prefix(12000)))
+        return RGUpdateRelease(version: version, build: build, downloadURL: url, sha256: hash, size: asset.size, notes: String((value.body ?? "").prefix(12000)), fallbackDownloadURL: fallbackURL)
     }
 
     public func isNewer(version: String, build: String) -> Bool {
@@ -54,9 +107,18 @@ public struct RGUpdateRelease: Equatable, Codable, Sendable {
     }
 
     func validateCachedMetadata() throws {
+        var asset: [String: Any] = [
+            "name": downloadURL.lastPathComponent,
+            "size": size,
+            "digest": "sha256:" + sha256,
+            "browser_download_url": downloadURL.absoluteString
+        ]
+        if let fallbackDownloadURL {
+            asset["fallback_download_url"] = fallbackDownloadURL.absoluteString
+        }
         let data = try JSONSerialization.data(withJSONObject: [
             "tag_name": "v\(version)-b\(build)", "draft": false, "prerelease": false, "body": notes,
-            "assets": [["name": downloadURL.lastPathComponent, "size": size, "digest": "sha256:" + sha256, "browser_download_url": downloadURL.absoluteString]]
+            "assets": [asset]
         ])
         guard try Self.parseGitHub(data) == self else { throw RGUpdateError.invalidRelease }
     }

@@ -78,6 +78,29 @@ import Foundation
         try RGLCSignNode.validateManifest(plist, bundleId: "com.example.Regram", build: "34592", packageURL: packageURL)
         do { try RGLCSignNode.validateManifest(plist, bundleId: "com.other.app", build: "34592", packageURL: packageURL); fatalError("Wrong app manifest accepted") } catch {}
         do { try RGLCSignNode.validateManifest(plist, bundleId: "com.example.Regram", build: "1", packageURL: packageURL); fatalError("Wrong build manifest accepted") } catch {}
+        let withFallback = try RGUpdateRelease.parseGitHub(fixture { value in
+            var assets = value["assets"] as! [[String: Any]]
+            assets[0]["fallback_download_url"] = "https://reza.vki.im/download/v13.0-b34592/Regram-13.0-b34592.ipa"
+            value["assets"] = assets
+        })
+        assert(withFallback.fallbackDownloadURL?.absoluteString == "https://reza.vki.im/download/v13.0-b34592/Regram-13.0-b34592.ipa")
+        try withFallback.validateCachedMetadata()
+        assert(withFallback.acceptsDownloadURL(withFallback.downloadURL))
+        assert(withFallback.acceptsDownloadURL(withFallback.fallbackDownloadURL))
+        assert(RGUpdateRelease.allowedHost("reza.vki.im"))
+        assert(!RGUpdateRelease.allowedHost("reza.vki.im.evil.example"))
+        for badFallback in [
+            "http://reza.vki.im/download/v13.0-b34592/Regram-13.0-b34592.ipa",
+            "https://evil.example/download/v13.0-b34592/Regram-13.0-b34592.ipa",
+            "https://reza.vki.im/download/v13.0-b1/Regram-13.0-b34592.ipa",
+            "https://reza.vki.im/other/v13.0-b34592/Regram-13.0-b34592.ipa"
+        ] {
+            rejected(try fixture { value in
+                var assets = value["assets"] as! [[String: Any]]
+                assets[0]["fallback_download_url"] = badFallback
+                value["assets"] = assets
+            })
+        }
         print("Update release checks passed: identity, build ordering, checksum, channel and installation URL boundaries.")
     }
 }

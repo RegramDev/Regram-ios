@@ -84,9 +84,9 @@ public enum RGAppIconNames {
 
 public enum RGAppBadgeNames {
     public static let defaultName = "RGRezaBadge"
-    public static let alternateName = "RGGatheringBadge"
+    public static let alternateName = "ZhiqiuAppBadge"
     static let legacyHiddenName = "hidden"
-    public static let allNames = [defaultName, "RGConversationBadge", "RGAzureBadge", "RGIrisBadge", "RGMintBadge", alternateName, "RGAmberBadge", "RGNebulaBadge", "RGJadeBadge", "RegramAppBadge", "ZhiqiuAppBadge"]
+    public static let allNames = [defaultName, alternateName]
 
     public static func titleKey(_ name: String) -> String {
         let style = canonicalName(name)

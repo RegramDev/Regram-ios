@@ -860,8 +860,8 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
 
     override init() {
         self.coreList = CoreVirtualListView(forEmbedding: .zero)
-        // MARK: Regram — match ChatListV2's preload band so fast chat flings do not stall on 160pt edge bursts.
-        self.coreList.preloadMargin = 560.0
+        // MARK: Regram — balanced preload band for smooth scrolling without overly wide overlap windows on jumps.
+        self.coreList.preloadMargin = 240.0
         super.init()
         // Force the ASDisplayNode's view to load eagerly. The composed ChatHistoryListNode wrapper
         // gates its history dequeue on isNodeLoaded, mirroring ListViewImpl's eager view load.

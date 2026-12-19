@@ -232,7 +232,7 @@ if CommandLine.arguments.contains("--legacy") {
     try writeJSON(["info": info], to: branding.appendingPathComponent("Images.xcassets/Contents.json"))
 
     for design in Design.allCases {
-        var appImages: [[String: Any]] = [], previews: [[String: Any]] = [], badges: [[String: Any]] = []
+        var appImages: [[String: Any]] = [], previews: [[String: Any]] = []
         for appearance in Appearance.allCases {
             let name = design.rawValue + "-" + appearance.rawValue + ".png"
             var appImage: [String: Any] = ["filename": name, "idiom": "universal", "platform": "ios", "size": "1024x1024"]
@@ -245,14 +245,6 @@ if CommandLine.arguments.contains("--legacy") {
             previews.append(preview)
             try icon(design, appearance, path: branding.appendingPathComponent("AppIcons.xcassets/\(design.rawValue).appiconset/\(name)"))
             try icon(design, appearance, path: branding.appendingPathComponent("Images.xcassets/\(design.rawValue)Preview.imageset/\(name)"), size: 256)
-            // Both badge appearances share one asset name and one saved style selection.
-            for scale in 1...3 {
-                let filename = "\(design.rawValue)Badge-\(appearance.rawValue)@\(scale)x.png"
-                var item: [String: Any] = ["filename": filename, "idiom": "universal", "scale": "\(scale)x"]
-                if appearance == .dark { item["appearances"] = appearance.catalogAppearances }
-                badges.append(item)
-                try badge(design, appearance, path: root.appendingPathComponent("Reza/RGAppBadgeAssets/Images.xcassets/\(design.rawValue)Badge.imageset/\(filename)"), scale: scale)
-            }
             let paths = layers(design, appearance, background: appearance.background(design)).map { layer -> String in
                 let stroke = layer.stroke.map { " stroke=\"#\($0)\" stroke-width=\"\(layer.width)\" stroke-linejoin=\"round\" paint-order=\"stroke fill\"" } ?? ""
                 return "<path fill=\"#\(layer.fill)\"\(stroke) d=\"\(svgPath(layer.path))\"/>"
@@ -264,7 +256,6 @@ if CommandLine.arguments.contains("--legacy") {
         }
         try writeJSON(["images": appImages, "info": info], to: branding.appendingPathComponent("AppIcons.xcassets/\(design.rawValue).appiconset/Contents.json"))
         try writeJSON(["images": previews, "info": info], to: branding.appendingPathComponent("Images.xcassets/\(design.rawValue)Preview.imageset/Contents.json"))
-        try writeJSON(["images": badges, "info": info], to: root.appendingPathComponent("Reza/RGAppBadgeAssets/Images.xcassets/\(design.rawValue)Badge.imageset/Contents.json"))
         // Remove only the previously exported custom tinted appearance.
         for retired in ["tinted"] {
             for relativePath in ["AppIcons.xcassets/\(design.rawValue).appiconset/\(design.rawValue)-\(retired).png",

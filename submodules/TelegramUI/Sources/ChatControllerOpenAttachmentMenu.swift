@@ -591,8 +591,16 @@ extension ChatControllerImpl {
                             var attributes: [EngineMessage.Attribute] = []
                             var text = ""
                             if let caption {
-                                text = caption.string
-                                let entities = generateTextEntities(text, enabledTypes: .all, currentEntities: generateChatInputTextEntities(caption))
+                                // MARK: Regram — apply default outgoing formatting to new file captions (not edits).
+                                let effectiveCaption = isEditingMessage ? caption : rgApplyDefaultOutgoingFormatting(
+                                    caption,
+                                    format: RGSimpleSettings.shared.defaultOutgoingFormat(
+                                        accountId: self.context.account.peerId.toInt64(),
+                                        peerId: self.chatLocation.peerId?.toInt64() ?? 0
+                                    )
+                                )
+                                text = effectiveCaption.string
+                                let entities = generateTextEntities(text, enabledTypes: .all, currentEntities: generateChatInputTextEntities(effectiveCaption))
                                 if !entities.isEmpty {
                                     attributes.append(TextEntitiesMessageAttribute(entities: entities))
                                 }
@@ -693,8 +701,16 @@ extension ChatControllerImpl {
                             var attributes: [EngineMessage.Attribute] = []
                             var text = ""
                             if let caption {
-                                text = caption.string
-                                let entities = generateTextEntities(text, enabledTypes: .all, currentEntities: generateChatInputTextEntities(caption))
+                                // MARK: Regram — apply default outgoing formatting to audio attachment captions.
+                                let effectiveCaption = rgApplyDefaultOutgoingFormatting(
+                                    caption,
+                                    format: RGSimpleSettings.shared.defaultOutgoingFormat(
+                                        accountId: self.context.account.peerId.toInt64(),
+                                        peerId: self.chatLocation.peerId?.toInt64() ?? 0
+                                    )
+                                )
+                                text = effectiveCaption.string
+                                let entities = generateTextEntities(text, enabledTypes: .all, currentEntities: generateChatInputTextEntities(effectiveCaption))
                                 if !entities.isEmpty {
                                     attributes.append(TextEntitiesMessageAttribute(entities: entities))
                                 }
@@ -1101,7 +1117,7 @@ extension ChatControllerImpl {
                                 let peerSpecificEmojiPack = (strongSelf.contentData?.state.peerView?.cachedData as? CachedChannelData)?.emojiPack
                                 let content = chatInputContent(fromDocument: document, media: media, emojiFiles: emojiFiles)
                                 var inputText = trimChatInputText(entityPreservingFallbackAttributedString(from: content, preserveCustomEmoji: { _, file in
-                                    if strongSelf.context.isPremium {
+                                    if strongSelf.context.isRealPremium { // MARK: Regram — custom emoji in outgoing messages is server-checked Premium.
                                         return true
                                     }
                                     guard let file else {

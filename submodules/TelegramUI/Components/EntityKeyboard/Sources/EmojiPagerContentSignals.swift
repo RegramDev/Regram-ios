@@ -11,7 +11,7 @@ import FlatBuffers
 import FlatSerialization
 
 public extension EmojiPagerContentComponent {    
-    private static func hasPremium(context: AccountContext, chatPeerId: EnginePeer.Id?, premiumIfSavedMessages: Bool) -> Signal<Bool, NoError> {
+    private static func hasPremium(context: AccountContext, chatPeerId: EnginePeer.Id?, premiumIfSavedMessages: Bool, allowLocalStatus: Bool = false) -> Signal<Bool, NoError> {
         let hasPremium: Signal<Bool, NoError>
         if premiumIfSavedMessages, let chatPeerId = chatPeerId, chatPeerId == context.account.peerId {
             hasPremium = .single(true)
@@ -21,7 +21,8 @@ public extension EmojiPagerContentComponent {
                 guard case let .user(user) = peer else {
                     return false
                 }
-                return user.isPremium
+                // MARK: Regram — only local emoji status honors Local Premium; messages/reactions/stickers/tags require real Premium server-side.
+                return allowLocalStatus ? user.isPremium : user.rgIsRealPremium
             }
             |> distinctUntilChanged
         }
@@ -201,7 +202,7 @@ public extension EmojiPagerContentComponent {
         
         let emojiItems: Signal<EmojiPagerContentComponent, NoError> = combineLatest(
             context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: orderedItemListCollectionIds, namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 10000000),
-            forceHasPremium ? .single(true) : hasPremium(context: context, chatPeerId: chatPeerId, premiumIfSavedMessages: premiumIfSavedMessages),
+            forceHasPremium ? .single(true) : hasPremium(context: context, chatPeerId: chatPeerId, premiumIfSavedMessages: premiumIfSavedMessages, allowLocalStatus: subject == .status), // MARK: Regram
             context.account.viewTracker.featuredEmojiPacks(),
             availableReactions,
             searchCategories,

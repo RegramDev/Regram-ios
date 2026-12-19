@@ -1250,42 +1250,18 @@
 "AppIcon.Name.siamese" = "暹罗猫";
 "AppIcon.Name.tuxedo" = "黑白猫";
 "AppIcon.Name.conversation" = "絮语";
-"AppBadge.Name.conversation" = "絮语";
-
 "AppIcon.Name.gathering" = "合流";
-"AppBadge.Name.gathering" = "合流";
-
 "AppIcon.Name.azure" = "晴空";
-
-"AppBadge.Name.azure" = "晴空";
-
 "AppIcon.Name.iris" = "鸢尾";
-
-"AppBadge.Name.iris" = "鸢尾";
-
 "AppIcon.Name.mint" = "薄荷";
-
-"AppBadge.Name.mint" = "薄荷";
-
 "AppIcon.Name.amber" = "琥珀";
-
-"AppBadge.Name.amber" = "琥珀";
-
 "AppIcon.Name.nebula" = "星河";
 "AppIcon.Name.xchat" = "XChat";
 "AppIcon.Name.telegram" = "Telegram 原版";
-
-"AppBadge.Name.nebula" = "星河";
-
 "AppIcon.Name.jade" = "青岚";
-
-"AppBadge.Name.jade" = "青岚";
-
 "AppIcon.Name.classic" = "Regram 经典";
 
 "AppBadge.Name.reza" = "探头橘猫";
-"AppBadge.Name.regram" = "Regram";
-
 "AppBadge.Name.zhiqiu" = "知秋";
 
 "features.HideTabBarPermissionWarnings.Notice" = "隐藏因系统通知或通讯录权限关闭而显示的感叹号。未读数量及其他账号提醒保留。";
@@ -1513,3 +1489,67 @@
 "Profile.RezaPro.Title" = "Reza Pro";
 "Profile.RezaPro.SummaryCount" = "%@ 项已设置";
 "Profile.RezaPro.ExemptChat" = "完全豁免此会话（不过滤不记录）";
+
+"AdSamples.MarkNormalSelected" = "批量标为正常 (%@)";
+"AdSamples.MarkNormalSelectedTitle" = "将 %@ 条记录标为正常";
+"AdSamples.MarkNormalSelectedMessage" = "请选择此次正常内容纠错的生效范围。";
+"AdSamples.MarkNormalAction" = "标为正常";
+"AdSamples.ExportSanitizedDataset" = "导出脱敏训练数据集";
+"AdSamples.ExportSanitizedDatasetNotice" = "已准备好 %@ 条已审核样本。网址、@提及、邮箱、长数字编号与原始链接已在本地等长脱敏，字符区间偏移保持完整。分享前请核对以下脱敏预览：";
+
+"AppUpdate.AddAltStoreSource" = "添加到 AltStore / SideStore 源";
+"AppUpdate.CopyAltStoreSource" = "复制 AltStore 源地址";
+"AppUpdate.SourceCopied" = "已复制 AltStore 源地址：\n%@";
+"AppUpdate.FallbackNotice" = "已通过 Cloudflare 备用源拉取（已通过 SHA-256 校验）。";
+
+"ContextMenu.ForceForward" = "强制转发";
+"ForceForward.Preparing" = "正在拉取受保护媒体以便转发…";
+"ForceForward.Done" = "已重新发送为新消息";
+"ForceForward.DoneSaved" = "已复制并发送到收藏夹";
+"ForceForward.DonePartial" = "已转发（部分媒体未能下载）";
+"ForceForward.Failed" = "无法下载受保护媒体，强制转发失败。";
+"ForceForward.Unsupported" = "所选消息不支持强制转发（阅后即焚或不支持的媒体类型）。";
+
+"InactiveChats.Title" = "不活跃群组与频道清理";
+"InactiveChats.Description" = "检查并一键退出长期不活跃的群组和频道";
+"InactiveChats.Notice" = "扫描长期无新消息的群组和频道。退群前建议先点“服务端核验”，避免本地缓存过旧导致误退；退出本人创建的群组/频道时绝不会全员解散。";
+"InactiveChats.Threshold" = "不活跃时长";
+"InactiveChats.Threshold.30" = "超过 30 天";
+"InactiveChats.Threshold.90" = "超过 90 天";
+"InactiveChats.Threshold.180" = "超过 180 天";
+"InactiveChats.Threshold.365" = "超过 1 年";
+"InactiveChats.Filter" = "会话类型";
+"InactiveChats.Filter.All" = "全部";
+"InactiveChats.Filter.Groups" = "仅群组";
+"InactiveChats.Filter.Channels" = "仅频道";
+"InactiveChats.IncludeArchived" = "包含已归档会话";
+"InactiveChats.Search" = "按名称或 @用户名筛选";
+"InactiveChats.Summary" = "匹配 %@ 个不活跃会话（共扫描 %@ 个）";
+"InactiveChats.HolesNotice" = "本地会话列表尚有未同步空洞。建议先执行服务端核验，或在聊天列表向下滚动加载更早会话。";
+"InactiveChats.VerifiedSummary" = "已向服务端核验 %@ 个会话（其中 %@ 个实际仍活跃，已移出列表）。";
+"InactiveChats.VerifyServer" = "服务端核验当前列表";
+"InactiveChats.Rescan" = "重新扫描本地会话";
+"InactiveChats.SelectSafe" = "全选安全项";
+"InactiveChats.ClearSelection" = "取消全选";
+"InactiveChats.LeaveSelected" = "一键退出所选 (%@)";
+"InactiveChats.Scanning" = "正在扫描群组与频道…";
+"InactiveChats.Empty" = "当前条件下暂无不活跃的群组或频道。";
+"InactiveChats.Inspect" = "打开会话检查";
+"InactiveChats.Kind.Channel" = "频道";
+"InactiveChats.Kind.Supergroup" = "超级群";
+"InactiveChats.Kind.Group" = "群组";
+"InactiveChats.NoActivityDate" = "无本地消息记录";
+"InactiveChats.DaysAgo" = "%@ 天前（%@）";
+"InactiveChats.Risk.Creator" = "创建者";
+"InactiveChats.Risk.Admin" = "管理员";
+"InactiveChats.Risk.Pinned" = "已置顶";
+"InactiveChats.Risk.Unread" = "未读 %@";
+"InactiveChats.Tag.Archived" = "已归档";
+"InactiveChats.Tag.Verified" = "已核验";
+"InactiveChats.Tag.NoLocalHistory" = "无本地记录";
+"InactiveChats.ConfirmMessage" = "确定退出所选的 %@ 个群组/频道吗？仅退出本人账号，绝不会解散群组或频道。";
+"InactiveChats.ConfirmRiskWarning" = "包含 %@ 个创建者、管理员、已置顶或有未读消息的会话。";
+"InactiveChats.ConfirmUnverifiedWarning" = "有 %@ 个所选会话尚未经过服务端核验。";
+"InactiveChats.ConfirmAction" = "确认退出 %@ 个会话";
+"InactiveChats.Done" = "已退出 %@ 个不活跃会话";
+"InactiveChats.DonePartial" = "已退出 %@ 个会话（跳过 %@ 个）";

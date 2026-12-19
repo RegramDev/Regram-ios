@@ -968,7 +968,8 @@ final class RustNetworkSession: NetworkEngineSession, RustEngineEventHandler {
             return
         }
         rustEngineLog("\(self.logPrefix) failed #\(event.requestId) \(event.code) \(event.text)")
-        if rustEngineKeepsWaitingAfterLostAnswer(code: event.code, text: event.text) {
+        // MARK: Regram — only hold main-session non-idempotent requests on PROTOCOL_ERROR_ANSWER_LOST; worker upload/download parts are idempotent and must fail so MultiplexedRequestManager releases the slot and retries.
+        if self.isMain && rustEngineKeepsWaitingAfterLostAnswer(code: event.code, text: event.text) {
             rustEngineImportantLog("\(self.logPrefix) #\(event.requestId) ran on the server but its answer is gone; it stays waiting")
             self.finish(pending)
             return

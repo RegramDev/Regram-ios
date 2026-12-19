@@ -158,7 +158,8 @@ public final class ChatEntityKeyboardInputNode: ChatInputNode {
                 guard case let .user(user) = peer else {
                     return false
                 }
-                return user.isPremium
+                // MARK: Regram — Premium stickers and custom emoji in the keyboard are verified server-side.
+                return user.rgIsRealPremium
             }
             |> distinctUntilChanged
         }

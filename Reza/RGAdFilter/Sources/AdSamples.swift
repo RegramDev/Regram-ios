@@ -317,7 +317,11 @@ public final class RGAdSampleStore {
         for entry in dated.prefix(overflow) {
             let file = directory.appendingPathComponent(entry.id + ".json")
             if FileManager.default.fileExists(atPath: file.path) {
-                try? FileManager.default.removeItem(at: file)
+                do {
+                    try FileManager.default.removeItem(at: file)
+                } catch {
+                    continue
+                }
             }
             storedIds?.remove(entry.id)
             evicted.insert(entry.id)
@@ -399,6 +403,13 @@ public final class RGAdSampleStore {
             guard FileManager.default.fileExists(atPath: file.path),
                   var sample = try? autoreleasepool(invoking: { try read(file) }),
                   sample.reviewedAt == nil else { continue }
+            // Resolve leftover .uncertain labels on confirmed detections so confirmed trim records become training-ready.
+            for (buttonId, label) in sample.buttonLabels where label == .uncertain {
+                sample.buttonLabels[buttonId] = (sample.detection?.removedButtonIds.contains(buttonId) == true) ? .ad : .normal
+            }
+            if sample.mediaLabel == .uncertain {
+                sample.mediaLabel = (sample.detection?.hidMessage == true) ? .ad : .normal
+            }
             sample.reviewedAt = now
             try sample.validate()
             let data = try encoder.encode(sample)
@@ -412,6 +423,44 @@ public final class RGAdSampleStore {
         if !confirmedIds.isEmpty {
             if var contentMap = pendingContentIndex {
                 contentMap = contentMap.filter { !confirmedIds.contains($0.value) }
+                pendingContentIndex = contentMap
+            }
+            saveReviewIndex()
+        }
+        return updated
+    }
+
+    /// Marks multiple records (pending or reviewed) as normal in one pass with the chosen correction scope (#58).
+    @discardableResult
+    public func markNormal(ids: [String], scope: RGAdCorrectionScope = .chat) throws -> [RGAdSample] {
+        try prepare()
+        try loadStoredIds()
+        if reviewedIds == nil { _ = try load(reviewedOnly: true) }
+        let now = Date().timeIntervalSince1970
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var updated: [RGAdSample] = []
+        var markedIds = Set<String>()
+        for id in Set(ids) where id.count == 64 && id.allSatisfy(\.isHexDigit) {
+            let file = directory.appendingPathComponent(id + ".json")
+            guard FileManager.default.fileExists(atPath: file.path),
+                  var sample = try? autoreleasepool(invoking: { try read(file) }) else { continue }
+            sample.spans = []
+            sample.buttonLabels = sample.buttonLabels.mapValues { _ in .normal }
+            sample.mediaLabel = .normal
+            sample.scope = scope
+            sample.reviewedAt = now
+            try sample.validate()
+            let data = try encoder.encode(sample)
+            guard data.count <= 1_048_576 else { continue }
+            try data.write(to: file, options: .atomic)
+            storedIds?.insert(sample.id)
+            reviewedIds?.insert(sample.id)
+            markedIds.insert(sample.id)
+            updated.append(sample)
+        }
+        if !markedIds.isEmpty {
+            if var contentMap = pendingContentIndex {
+                contentMap = contentMap.filter { !markedIds.contains($0.value) }
                 pendingContentIndex = contentMap
             }
             saveReviewIndex()
@@ -475,6 +524,8 @@ public final class RGAdSampleStore {
         if storedIds?.contains(sample.id) != true {
             try evictPendingIfNeeded(forNewIds: [sample.id])
         }
+        // Snapshot the fresh pending-content index BEFORE the atomic write bumps directory mtime.
+        let existingContentMap = loadPendingContentIndexIfFresh() ?? pendingContentIndex
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(sample)
         guard data.count <= 1_048_576 else { throw RGAdSampleError.capacity }
@@ -482,16 +533,18 @@ public final class RGAdSampleStore {
         storedIds?.insert(sample.id)
         if sample.reviewedAt != nil {
             reviewedIds?.insert(sample.id)
-            if var contentMap = pendingContentIndex {
+            if var contentMap = existingContentMap {
                 contentMap = contentMap.filter { $0.value != sample.id }
                 pendingContentIndex = contentMap
             }
         } else {
             reviewedIds?.remove(sample.id)
             if let contentHash {
-                var contentMap = loadPendingContentIndexIfFresh() ?? pendingContentIndex ?? [:]
+                var contentMap = existingContentMap ?? [:]
                 contentMap[contentHash] = sample.id
                 pendingContentIndex = contentMap
+            } else if let existingContentMap {
+                pendingContentIndex = existingContentMap
             }
         }
         saveReviewIndex()
@@ -518,9 +571,12 @@ public final class RGAdSampleStore {
             reviewedIds?.remove(id)
             removed.insert(id)
         }
-        if !removed.isEmpty, var contentMap = pendingContentIndex {
-            contentMap = contentMap.filter { !removed.contains($0.value) }
-            pendingContentIndex = contentMap
+        if !removed.isEmpty {
+            if var contentMap = pendingContentIndex {
+                contentMap = contentMap.filter { !removed.contains($0.value) }
+                pendingContentIndex = contentMap
+            }
+            countedDuplicateIds.removeAll()
         }
         saveReviewIndex()
         if let firstError { throw firstError }
@@ -577,11 +633,186 @@ public final class RGAdSampleStore {
     public func export(trainingOnly: Bool = false) throws -> Data {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var data = Data()
-        for sample in try load() where !trainingOnly || sample.isTrainingReady {
+        for sample in try load(reviewedOnly: trainingOnly) where !trainingOnly || sample.isTrainingReady {
             data.append(try encoder.encode(sample)); data.append(0x0a)
             guard data.count <= 64 * 1024 * 1024 else { throw RGAdSampleError.capacity }
         }
         return data
+    }
+
+    public struct SanitizedDatasetExport: Equatable {
+        public let data: Data
+        public let count: Int
+        public let preview: String
+    }
+
+    /// Exports an anonymized, offset-preserving JSONL dataset suitable for ReSieve model training (#61-2).
+    /// Redacts URLs, emails, @mentions, and 5+ digit numbers while remapping UTF-16 ranges; strips raw link/button
+    /// targets, re-hashes identifiers with a fresh per-export nonce, and day-buckets timestamps.
+    public func exportSanitizedDataset(trainingOnly: Bool = true) throws -> SanitizedDatasetExport {
+        let samples = try load(reviewedOnly: trainingOnly).filter { !trainingOnly || $0.isTrainingReady }
+        let exportNonce = UUID().uuidString
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var data = Data()
+        var previewLines: [String] = []
+        var exportedCount = 0
+        for sample in samples {
+            let sanitized = Self.sanitizeForDataset(sample, exportNonce: exportNonce)
+            let lineData = try encoder.encode(sanitized)
+            data.append(lineData); data.append(0x0a)
+            guard data.count <= 64 * 1024 * 1024 else { throw RGAdSampleError.capacity }
+            if previewLines.count < 2, let str = String(data: lineData, encoding: .utf8) {
+                previewLines.append(str)
+            }
+            exportedCount += 1
+        }
+        return SanitizedDatasetExport(data: data, count: exportedCount, preview: previewLines.joined(separator: "\n"))
+    }
+
+    private struct SanitizedDatasetRecord: Codable {
+        let schemaVersion: Int
+        let sanitized: Bool
+        let policyRevision: Int
+        let offsetUnit: String
+        let sampleHash: String
+        let groupHash: String
+        let input: RGAdInput
+        let mediaKinds: [String]
+        let spans: [RGAdSpan]
+        let buttonLabels: [String: RGAdLabel]
+        let mediaLabel: RGAdLabel
+        let reviewedDay: Int64?
+        let detection: RGAdDetection?
+        let scope: RGAdCorrectionScope?
+        let hitCount: Int?
+    }
+
+    private static let piiPatterns: [(NSRegularExpression, String)] = [
+        (try! NSRegularExpression(pattern: "https?://[^\\s]+|(?:t\\.me|telegram\\.me)/[^\\s]+", options: .caseInsensitive), "[URL]"),
+        (try! NSRegularExpression(pattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "[EMAIL]"),
+        (try! NSRegularExpression(pattern: "@[A-Za-z0-9_]{3,}"), "[USER]"),
+        (try! NSRegularExpression(pattern: "(?:\\+?[0-9][0-9\\s-]{6,}[0-9]|[0-9]{5,})"), "[NUM]"),
+    ]
+
+    public static func redactPIIPreservingOffsets(_ text: String) -> (text: String, remap: (RGAdRange) -> RGAdRange?) {
+        let ns = text as NSString
+        let fullLen = ns.length
+        struct Edit { let lower: Int; let upper: Int; let replacement: String }
+        var candidates: [Edit] = []
+        for (regex, token) in piiPatterns {
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: fullLen)) {
+                let r = match.range
+                guard r.length > 0 else { continue }
+                candidates.append(Edit(lower: r.location, upper: NSMaxRange(r), replacement: token))
+            }
+        }
+        candidates.sort { lhs, rhs in
+            if lhs.lower != rhs.lower { return lhs.lower < rhs.lower }
+            return lhs.upper > rhs.upper
+        }
+        var edits: [Edit] = []
+        var lastEnd = 0
+        for edit in candidates where edit.lower >= lastEnd {
+            edits.append(edit)
+            lastEnd = edit.upper
+        }
+        guard !edits.isEmpty else {
+            return (text, { range in range.upper > range.lower ? range : nil })
+        }
+        let output = NSMutableString()
+        var cursor = 0
+        var offsetMap: [(origStart: Int, origEnd: Int, newStart: Int, newEnd: Int)] = []
+        for edit in edits {
+            if edit.lower > cursor {
+                let plainLen = edit.lower - cursor
+                let newStart = output.length
+                output.append(ns.substring(with: NSRange(location: cursor, length: plainLen)))
+                offsetMap.append((cursor, edit.lower, newStart, output.length))
+            }
+            let newStart = output.length
+            output.append(edit.replacement)
+            offsetMap.append((edit.lower, edit.upper, newStart, output.length))
+            cursor = edit.upper
+        }
+        if cursor < fullLen {
+            let newStart = output.length
+            output.append(ns.substring(with: NSRange(location: cursor, length: fullLen - cursor)))
+            offsetMap.append((cursor, fullLen, newStart, output.length))
+        }
+        let redactedText = output as String
+        let redactedLen = output.length
+        func mapPos(_ pos: Int, isUpper: Bool) -> Int {
+            let clamped = max(0, min(fullLen, pos))
+            for seg in offsetMap {
+                if clamped >= seg.origStart && clamped <= seg.origEnd {
+                    if seg.origEnd - seg.origStart == seg.newEnd - seg.newStart && !edits.contains(where: { $0.lower == seg.origStart && $0.upper == seg.origEnd }) {
+                        return seg.newStart + (clamped - seg.origStart)
+                    }
+                    if clamped == seg.origStart { return seg.newStart }
+                    if clamped == seg.origEnd { return seg.newEnd }
+                    return isUpper ? seg.newEnd : seg.newStart
+                }
+            }
+            return redactedLen
+        }
+        let boundaries = rgAdBoundaryList(redactedText)
+        return (redactedText, { range in
+            let lo = rgAdSearchBoundary(mapPos(range.lower, isUpper: false), in: boundaries, floor: true)
+            let hi = rgAdSearchBoundary(mapPos(range.upper, isUpper: true), in: boundaries, floor: false)
+            guard hi > lo, lo >= 0, hi <= redactedLen else { return nil }
+            return RGAdRange(lo, hi)
+        })
+    }
+
+    private static func sanitizeForDataset(_ sample: RGAdSample, exportNonce: String) -> SanitizedDatasetRecord {
+        let (redactedText, remap) = redactPIIPreservingOffsets(sample.input.text)
+        let redactedEntities: [RGAdEntity] = sample.input.entities.compactMap { entity in
+            guard let mapped = remap(entity.range) else { return nil }
+            return RGAdEntity(range: mapped, kind: entity.kind, value: nil)
+        }
+        let redactedButtons: [[RGAdButton]] = sample.input.buttons.map { row in
+            row.map { button in
+                let (title, _) = redactPIIPreservingOffsets(button.title)
+                return RGAdButton(id: button.id, title: title, target: nil)
+            }
+        }
+        let redactedInput = RGAdInput(text: redactedText, entities: redactedEntities, buttons: redactedButtons, hasMedia: sample.input.hasMedia, previewTarget: nil)
+        var remappedSpans: [RGAdSpan] = []
+        for span in sample.spans {
+            guard let mapped = remap(span.range) else { continue }
+            if let last = remappedSpans.last, last.label == span.label, mapped.lower <= last.range.upper {
+                remappedSpans[remappedSpans.count - 1] = RGAdSpan(RGAdRange(last.range.lower, max(last.range.upper, mapped.upper)), span.label)
+            } else if mapped.lower >= (remappedSpans.last?.range.upper ?? 0) {
+                remappedSpans.append(RGAdSpan(mapped, span.label))
+            }
+        }
+        let dayBucket: (Double) -> Double = { floor($0 / 86_400.0) * 86_400.0 }
+        let sanitizedDetection = sample.detection.map { det in
+            RGAdDetection(
+                recordedAt: dayBucket(det.recordedAt),
+                policyRevision: det.policyRevision,
+                removedRanges: det.removedRanges.compactMap(remap),
+                removedButtonIds: det.removedButtonIds,
+                hidMessage: det.hidMessage
+            )
+        }
+        return SanitizedDatasetRecord(
+            schemaVersion: 2,
+            sanitized: true,
+            policyRevision: RGAdPolicy.revision,
+            offsetUnit: sample.offsetUnit,
+            sampleHash: digest(exportNonce + ":sample:" + sample.id),
+            groupHash: digest(exportNonce + ":group:" + sample.sourceGroup),
+            input: redactedInput,
+            mediaKinds: sample.mediaKinds,
+            spans: remappedSpans,
+            buttonLabels: sample.buttonLabels,
+            mediaLabel: sample.mediaLabel,
+            reviewedDay: sample.reviewedAt.map { Int64(floor($0 / 86_400.0) * 86_400.0) },
+            detection: sanitizedDetection,
+            scope: sample.scope,
+            hitCount: sample.hitCount
+        )
     }
 
     public func isEnabled() throws -> Bool {

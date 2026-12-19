@@ -763,6 +763,14 @@ final class ChatListV2ScreenComponent: Component {
                 bake.end(at: chatListV2HeaderInput(previous.listView.offset, searchFold: self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold))
             }
             previous?.selectionRecognizer.cancel()
+            // MARK: Regram — release swiped row reveal options when leaving a folder (matches legacy ChatListControllerNode).
+            if let previous, previous.data.interactionHost.currentState.peerIdWithRevealedOptions != nil {
+                previous.data.interactionHost.updateState { state in
+                    var state = state
+                    state.peerIdWithRevealedOptions = nil
+                    return state
+                }
+            }
             previous?.setIsShown(false)
             self.suppressesPageLayout = true
             component.shared.setSelectedFolder(id)
@@ -1134,6 +1142,14 @@ final class ChatListV2ScreenComponent: Component {
             switch recognizer.state {
             case .began:
                 screen.dismissAllUndoControllers()
+                // MARK: Regram — close any revealed row swipe options when beginning a folder pager drag.
+                if let page = self.page, page.data.interactionHost.currentState.peerIdWithRevealedOptions != nil {
+                    page.data.interactionHost.updateState { state in
+                        var state = state
+                        state.peerIdWithRevealedOptions = nil
+                        return state
+                    }
+                }
                 self.pagerFractionOffset = 0.0
                 let presentedFraction = self.page?.layer.presentation().flatMap { $0.frame.minX / size.width } ?? 0.0
                 if canOpenStoryCamera, !hasLiveStream, self.pagerFraction.isZero, abs(presentedFraction) <= 0.001 {

@@ -8397,7 +8397,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
             }
             let fromLanguage = recognizedTranslationLanguage(in: String(item.message.text.prefix(128)), supportedLanguages: supportedTranslationLanguages) // MARK: Regram
-            let _ = translateMessageIds(context: context, messageIds: [messageId], fromLang: fromLanguage, toLang: translateToLanguage, viaText: !context.isPremium || RGSimpleSettings.shared.translationBackendIsExternal, forQuickTranslate: true).startStandalone(completed: { [weak self] in
+            let _ = translateMessageIds(context: context, messageIds: [messageId], fromLang: fromLanguage, toLang: translateToLanguage, viaText: !context.isRealPremium || RGSimpleSettings.shared.translationBackendIsExternal, forQuickTranslate: true).startStandalone(completed: { [weak self] in // MARK: Regram
                 let _ = (context.account.postbox.transaction { transaction in
                     transaction.updateMessage(messageId, update: { currentMessage in
                         if currentMessage.attributes.contains(where: { $0 is QuickTranslationMessageAttribute }) {
