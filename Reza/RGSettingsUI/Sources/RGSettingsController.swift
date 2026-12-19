@@ -542,9 +542,10 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.quickTranslateButton = value
         case .downloadSpeedBoost:
             RGSimpleSettings.shared.downloadSpeedBoost = value ? RGSimpleSettings.DownloadSpeedBoostValues.enabled.rawValue : RGSimpleSettings.DownloadSpeedBoostValues.none.rawValue
+            // MARK: Regram — keep FetchV2 enabled; toggling boost off must not downgrade to legacy MultipartFetch V1.
             let _ = updateNetworkSettingsInteractively(postbox: context.account.postbox, network: context.account.network, { settings in
                 var settings = settings
-                settings.useExperimentalDownload = value
+                settings.useExperimentalDownload = true
                 return settings
             }).start(completed: { Queue.mainQueue().async { askForRestart?() } })
         case .uploadSpeedBoost:

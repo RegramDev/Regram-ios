@@ -171,6 +171,10 @@ public final class RGAdFilterSession {
         lock.lock(); defer { lock.unlock() }
         return enabledSnapshot
     }
+    public var currentEpoch: UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        return cacheEpoch
+    }
     private final class Cached {
         let input: RGAdInput; let mediaIdentity: String; let projection: RGAdProjection?; let revision: UInt32; let preservesMedia: Bool; let completed: Bool
         // Weak identity memoization avoids re-extracting entities on every bubble/preview read.
@@ -462,7 +466,7 @@ public final class RGAdFilterSession {
                 } else if let semantic = semanticCache?.inMemoryResult(for: semanticCache?.key(for: input), input: input) {
                     resolved = try knowledge.project(input, sourceGroup: group, semantic: semantic, sampleId: sampleId)
                     completed = true
-                    shouldRecord = false
+                    shouldRecord = true // MARK: Regram — still record detections on semantic-cache hits (matches prepareFastResult).
                 } else if initial.projection.disposition != .keep {
                     resolved = initial.projection
                     completed = false

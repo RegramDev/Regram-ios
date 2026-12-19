@@ -120,19 +120,21 @@ import RGSwiftUI
             }
             RGSettingsSection(header: Text("LocalRating.Title".i18n(lang)), footer: Text("LocalRating.Hint".i18n(lang)).foregroundColor(secondary)) {
                 TextField("LocalRating.Level".i18n(lang), text: $model.ratingText).keyboardType(.numbersAndPunctuation)
-                    .focused($focusedField, equals: .rating).id(InputField.rating)
-                    .accessibilityLabel("LocalRating.Level".i18n(lang)).rgSettingsLink("rating")
+                    .focused($focusedField, equals: .rating)
+                    .accessibilityLabel("LocalRating.Level".i18n(lang))
+                    .id(InputField.rating)
                 Toggle("LocalRating.Enabled".i18n(lang), isOn: Binding(get: { model.state.ratingEnabled }, set: { value in
                     guard !value || Int32(model.ratingText.trimmingCharacters(in: .whitespacesAndNewlines)).map({ (-RGLocalGiftsStore.maximumRatingLevel...RGLocalGiftsStore.maximumRatingLevel).contains($0) }) == true else {
                         showMessage("LocalRating.Invalid".i18n(lang)); return
                     }
                     let level = value ? (Int32(model.ratingText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? model.state.ratingLevel) : model.state.ratingLevel
                     handle(RGLocalGiftsStore.shared.setRating(account: model.account, enabled: value, level: level))
-                }))
+                })).rgSettingsLink("rating")
                 Button("LocalRating.Save".i18n(lang)) {
                     guard let level = Int32(model.ratingText.trimmingCharacters(in: .whitespacesAndNewlines)), (-RGLocalGiftsStore.maximumRatingLevel...RGLocalGiftsStore.maximumRatingLevel).contains(level) else { showMessage("LocalRating.Invalid".i18n(lang)); return }
                     handle(RGLocalGiftsStore.shared.setRating(account: model.account, enabled: true, level: level))
                     focusedField = nil
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
             Group {

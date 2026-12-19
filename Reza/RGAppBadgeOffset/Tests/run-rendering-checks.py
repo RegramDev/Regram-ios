@@ -126,9 +126,9 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
     func checkDark() {
         results["dark_asset_automatically_reloaded"] = showsPeekingTabby(badge.image, style: .dark)
         let before = Probe.assignments
-        RGSimpleSettings.shared.customAppBadge = "RGGatheringBadge"
+        RGSimpleSettings.shared.customAppBadge = "ZhiqiuAppBadge"
         badge.reloadArtwork()
-        results["one_selection_reloads_once"] = Probe.assignments == before + 1 && background(badge.image, matches: [36, 36, 38])
+        results["one_selection_reloads_once"] = Probe.assignments == before + 1 && badge.image != nil && badge.image?.size.height == 22
         let overlay = RGAppBadgeOverlay(badgeView: badge)
         let fallback = window!.rootViewController!.view!
         let frame = CGRect(x: 50, y: 80, width: 112, height: 28)
@@ -141,7 +141,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         let moved = frame.offsetBy(dx: 40, dy: 15)
         overlay.update(hostWindow: window, fallbackView: fallback, badgeFrame: moved, enabled: true)
         results["changed_geometry_updates_mask"] = mask.path !== original && mask.path?.boundingBoxOfPath == overlayWindow.convert(moved, from: window)
-        results["overlay_inherits_dark_appearance"] = overlayWindow.traitCollection.userInterfaceStyle == .dark && background(badge.image, matches: [36, 36, 38])
+        results["overlay_inherits_dark_appearance"] = overlayWindow.traitCollection.userInterfaceStyle == .dark && badge.image != nil
         badge.isHidden = true; overlay.updateVisibility()
         results["hidden_badge_hides_overlay"] = overlayWindow.isHidden
         badge.isHidden = false; overlay.updateVisibility()
@@ -153,7 +153,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         RGSimpleSettings.shared.screenshotBadgeEnabled = true
         badge.reloadArtwork()
         overlay.updateVisibility()
-        results["reenabled_preference_restores_selected_artwork"] = RGSimpleSettings.shared.customAppBadge == "RGGatheringBadge" && background(badge.image, matches: [36, 36, 38]) && !overlayWindow.isHidden
+        results["reenabled_preference_restores_selected_artwork"] = RGSimpleSettings.shared.customAppBadge == "ZhiqiuAppBadge" && badge.image != nil && !overlayWindow.isHidden
         overlay.update(hostWindow: window, fallbackView: fallback, badgeFrame: moved, enabled: false)
         results["fallback_reattaches_without_window"] = badge.superview === fallback && overlayWindow.isHidden && overlayWindow.rootViewController == nil
         window!.overrideUserInterfaceStyle = .light
@@ -172,8 +172,9 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         fallback.addSubview(themedBadge)
         let themedWindow = AppThemeWindow(themedBadge)
         // Saved dark app theme on a light system window: this was missing from the old fixture.
+        RGSimpleSettings.shared.customAppBadge = "RGRezaBadge"
         themedWindow.updateAppBadgeAppearance(isDark: true)
-        results["saved_app_dark_theme_on_light_window"] = window!.traitCollection.userInterfaceStyle == .light && background(themedBadge.image, matches: [36, 36, 38])
+        results["saved_app_dark_theme_on_light_window"] = window!.traitCollection.userInterfaceStyle == .light && showsPeekingTabby(themedBadge.image, style: .dark)
         Probe.view = themedBadge
         let before = Probe.assignments
         for _ in 0..<1000 { themedWindow.updateAppBadgeAppearance(isDark: true) }
@@ -184,21 +185,18 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         let overlayWindow = window!.windowScene!.windows.first { $0 is RGAppBadgeWindow }!
         let mask = overlayWindow.layer.mask as! CAShapeLayer
         let original = mask.path
-        results["overlay_uses_app_dark_theme_on_light_system"] = overlayWindow.overrideUserInterfaceStyle == .dark && background(themedBadge.image, matches: [36, 36, 38])
+        results["overlay_uses_app_dark_theme_on_light_system"] = overlayWindow.overrideUserInterfaceStyle == .dark && showsPeekingTabby(themedBadge.image, style: .dark)
         themedWindow.updateAppBadgeAppearance(isDark: false)
         overlay.update(hostWindow: window, fallbackView: fallback, badgeFrame: frame, enabled: true, userInterfaceStyle: themedBadge.artworkUserInterfaceStyle)
-        results["app_theme_change_without_geometry_change"] = overlayWindow.overrideUserInterfaceStyle == .light && background(themedBadge.image, matches: [243, 234, 220]) && mask.path === original
+        results["app_theme_change_without_geometry_change"] = overlayWindow.overrideUserInterfaceStyle == .light && showsPeekingTabby(themedBadge.image, style: .light) && mask.path === original
         RGSimpleSettings.shared.customAppBadge = "RGRezaBadge"
         themedWindow.updateAppBadgeAppearance(isDark: true)
         let darkTabby = showsPeekingTabby(themedBadge.image, style: .dark)
         themedWindow.updateAppBadgeAppearance(isDark: false)
         results["wordless_tabby_follows_app_theme"] = darkTabby && showsPeekingTabby(themedBadge.image, style: .light)
-        for name in ["RGConversationBadge", "RGAzureBadge", "RGIrisBadge", "RGMintBadge", "RGGatheringBadge", "RGAmberBadge", "RGNebulaBadge", "RGJadeBadge"] {
+        for name in ["RGConversationBadge", "RGAzureBadge", "RGIrisBadge", "RGMintBadge", "RGGatheringBadge", "RGAmberBadge", "RGNebulaBadge", "RGJadeBadge", "RegramAppBadge"] {
             RGSimpleSettings.shared.customAppBadge = name
-            themedWindow.updateAppBadgeAppearance(isDark: true)
-            let dark = background(themedBadge.image, matches: [36, 36, 38])
-            themedWindow.updateAppBadgeAppearance(isDark: false)
-            results[name + "_both_app_theme_appearances"] = dark && background(themedBadge.image, matches: [243, 234, 220])
+            results[name + "_falls_back_to_default"] = RGSimpleSettings.shared.customAppBadge == RGAppBadgeNames.defaultName
         }
         for name in ["RGCatFluffyMintPreview", "RGCatFluffySkyPreview", "RGCatFluffyNightPreview",
                      "RGCatSitOrangePreview", "RGCatSitSilverPreview", "RGCatSitBlackPreview", "RGCatSitCalicoPreview", "RGCatSitMidnightPreview",
@@ -208,7 +206,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
             let dark = UIImage(named: name, in: Bundle.main, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))
             results[name + "_distinct_appearances"] = light != nil && dark != nil && light?.pngData() != dark?.pngData()
         }
-        for name in ["RegramAppBadge", "ZhiqiuAppBadge"] {
+        for name in ["ZhiqiuAppBadge"] {
             RGSimpleSettings.shared.customAppBadge = name
             themedBadge.reloadArtwork()
             results[name + "_retained_original_asset"] = themedBadge.image != nil && themedBadge.image?.size.height == 22

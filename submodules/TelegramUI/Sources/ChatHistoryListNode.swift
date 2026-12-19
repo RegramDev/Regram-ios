@@ -1349,7 +1349,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     guard !work.keys.isEmpty else { return }
                     let request = MetaDisposable()
                     self.rgTranslationRequests[work.generation] = request
-                    request.set((translateMessageIds(context: context, messageIds: work.keys, fromLang: translationLang.fromLang, toLang: translationLang.toLang, viaText: !context.isPremium || RGSimpleSettings.shared.translationBackendIsExternal)
+                    request.set((translateMessageIds(context: context, messageIds: work.keys, fromLang: translationLang.fromLang, toLang: translationLang.toLang, viaText: !context.isRealPremium || RGSimpleSettings.shared.translationBackendIsExternal) // MARK: Regram — Telegram batch translate RPC requires real Premium.
                     |> deliverOnMainQueue).start(completed: { [weak self, weak request] in
                         guard let self, let request, self.rgTranslationRequests[work.generation] === request else { return }
                         self.rgTranslationRequests.removeValue(forKey: work.generation)
@@ -1358,7 +1358,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }))
                     return
                 }
-                let _ = translateMessageIds(context: context, messageIds: Array(messageIds.map(\.messageId)), fromLang: translationLang.fromLang, toLang: translationLang.toLang, viaText: !context.isPremium || RGSimpleSettings.shared.translationBackendIsExternal).startStandalone()
+                let _ = translateMessageIds(context: context, messageIds: Array(messageIds.map(\.messageId)), fromLang: translationLang.fromLang, toLang: translationLang.toLang, viaText: !context.isRealPremium || RGSimpleSettings.shared.translationBackendIsExternal).startStandalone() // MARK: Regram
             }
         }
         self.factCheckProcessingManager.process = { [weak context] messageIds in
@@ -2331,7 +2331,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             )
         )
         |> map { setting, peer -> Bool in
-            let isPremium = peer?.isPremium ?? false
+            let isPremium = peer?.rgIsRealPremium ?? false // MARK: Regram
             return setting && isPremium
         }
         |> distinctUntilChanged
@@ -5065,7 +5065,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         } else {
             filter = RGContentFilterState(accountPeerId: self.context.account.peerId)
             messages = historyView.originalView.entries.map(\.message)
-            hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId, scope: .history)
+            hiddenAds = RGAdFilterSession.get(self.context).hiddenMessageIds(in: messages, accountPeerId: self.context.account.peerId, scope: nil) // MARK: Regram — check active historyView scopes too.
         }
         guard !filter.isEmpty || !hiddenAds.isEmpty else { return }
         let messageIds = rgFilteredMentionIdsToRead(messages: messages, peerId: peerId, threadId: self.chatLocation.threadId, readThrough: index, isHidden: { message in

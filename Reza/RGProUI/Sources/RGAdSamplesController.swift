@@ -146,7 +146,7 @@ private final class RGAdAlbumController: RGAdTableController {
 private final class RGAdLibraryController: RGAdTableController {
     private enum Section { case automatic, export, actions, records }
     private enum StatusFilter: Int, CaseIterable { case all = 0, pending = 1, reviewed = 2 }
-    private enum ActionRow { case filter, confirmSelected, deleteSelected, deleteAllPending, deleteAll }
+    private enum ActionRow { case filter, confirmSelected, markNormalSelected, deleteSelected, deleteAllPending, deleteAll }
     private let sections: [Section]
     private let peerId: Int64?
     private var samples: [RGAdSample] = []
@@ -266,7 +266,7 @@ private final class RGAdLibraryController: RGAdTableController {
         if failed { return peerId == nil && !table.isEditing ? [.deleteAll] : [] }
         guard !samples.isEmpty else { return [] }
         if table.isEditing {
-            return [.filter, .confirmSelected, .deleteSelected]
+            return [.filter, .confirmSelected, .markNormalSelected, .deleteSelected]
         }
         var rows: [ActionRow] = [.filter]
         if pendingCount > 0 { rows.append(.deleteAllPending) }
@@ -290,7 +290,7 @@ private final class RGAdLibraryController: RGAdTableController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
         case .automatic: return 1
-        case .export: return 2
+        case .export: return 3
         case .actions: return actionRows.count
         case .records: return max(1, filteredSamples.count)
         }
@@ -325,9 +325,21 @@ private final class RGAdLibraryController: RGAdTableController {
             toggle.onTintColor = data.theme.list.itemAccentColor; toggle.addTarget(self, action: #selector(toggleEnabled(_:)), for: .valueChanged); toggle.accessibilityLabel = "AdSamples.Enabled".i18n(lang); row.accessoryView = toggle; return row
         }
         if sections[indexPath.section] == .export {
-            let training = indexPath.row == 1
-            let row = cell((training ? "AdSamples.ExportTraining" : "AdSamples.Export").i18n(lang), action: true)
-            row.isUserInteractionEnabled = !loading && !failed && (training ? samples.contains(where: { $0.isTrainingReady }) : !samples.isEmpty)
+            let key: String
+            let enabledRow: Bool
+            switch indexPath.row {
+            case 0:
+                key = "AdSamples.Export"
+                enabledRow = !samples.isEmpty
+            case 1:
+                key = "AdSamples.ExportTraining"
+                enabledRow = samples.contains(where: { $0.isTrainingReady })
+            default:
+                key = "AdSamples.ExportSanitizedDataset"
+                enabledRow = samples.contains(where: { $0.isTrainingReady })
+            }
+            let row = cell(key.i18n(lang), action: true)
+            row.isUserInteractionEnabled = !loading && !failed && enabledRow
             row.textLabel?.isEnabled = row.isUserInteractionEnabled
             return row
         }
@@ -348,6 +360,12 @@ private final class RGAdLibraryController: RGAdTableController {
             case .confirmSelected:
                 let count = selectedPendingIds.count
                 let row = cell("AdSamples.ConfirmSelected".i18n(lang, args: "\(count)"), action: true)
+                row.isUserInteractionEnabled = count > 0
+                row.textLabel?.isEnabled = count > 0
+                return row
+            case .markNormalSelected:
+                let count = selectedIds.count
+                let row = cell("AdSamples.MarkNormalSelected".i18n(lang, args: "\(count)"), action: true)
                 row.isUserInteractionEnabled = count > 0
                 row.textLabel?.isEnabled = count > 0
                 return row
@@ -443,6 +461,7 @@ private final class RGAdLibraryController: RGAdTableController {
             switch rows[indexPath.row] {
             case .filter: break
             case .confirmSelected: confirmSelectedPending()
+            case .markNormalSelected: promptMarkNormalSelected()
             case .deleteSelected: confirmDeleteSelected()
             case .deleteAllPending: confirmDeleteAllPending()
             case .deleteAll: confirmDeleteAll()
@@ -461,7 +480,11 @@ private final class RGAdLibraryController: RGAdTableController {
                 }))
             }
         } else if sections[indexPath.section] == .export, !samples.isEmpty, !failed {
-            confirmExport(trainingOnly: indexPath.row == 1)
+            if indexPath.row == 2 {
+                confirmExportSanitizedDataset()
+            } else {
+                confirmExport(trainingOnly: indexPath.row == 1)
+            }
         }
     }
     func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
@@ -533,8 +556,9 @@ private final class RGAdLibraryController: RGAdTableController {
             let expected = actionRows.count
             if exitedEditing || table.numberOfRows(inSection: index) != expected {
                 table.reloadSections(IndexSet(integer: index), with: .none)
-            } else if table.isEditing && expected >= 3 {
-                table.reloadRows(at: [IndexPath(row: 1, section: index), IndexPath(row: 2, section: index)], with: .none)
+            } else if table.isEditing && expected > 1 {
+                let paths = (1 ..< expected).map { IndexPath(row: $0, section: index) }
+                table.reloadRows(at: paths, with: .none)
             }
         }
     }
@@ -546,6 +570,12 @@ private final class RGAdLibraryController: RGAdTableController {
         let previous = samples
         // Optimistic UI update: never block on disk/model reload.
         for index in samples.indices where idSet.contains(samples[index].id) {
+            for (buttonId, label) in samples[index].buttonLabels where label == .uncertain {
+                samples[index].buttonLabels[buttonId] = (samples[index].detection?.removedButtonIds.contains(buttonId) == true) ? .ad : .normal
+            }
+            if samples[index].mediaLabel == .uncertain {
+                samples[index].mediaLabel = (samples[index].detection?.hidMessage == true) ? .ad : .normal
+            }
             samples[index].reviewedAt = now
         }
         samples.sort { $0.recordedAt > $1.recordedAt }
@@ -555,6 +585,61 @@ private final class RGAdLibraryController: RGAdTableController {
         table.reloadData()
         updateSelectionControls()
         session.perform(changes: true, { try $0.confirmPending(ids: ids) }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case let .success(updated):
+                let byId = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+                for index in self.samples.indices {
+                    if let saved = byId[self.samples[index].id] { self.samples[index] = saved }
+                }
+                self.samples.sort { $0.recordedAt > $1.recordedAt }
+                self.rebuildFilteredSamples()
+                self.table.reloadData()
+                self.updateSelectionControls()
+            case let .failure(error):
+                self.samples = previous
+                self.rebuildFilteredSamples()
+                self.table.reloadData()
+                self.updateSelectionControls()
+                self.showError(error)
+            }
+        }
+    }
+    private func promptMarkNormalSelected() {
+        let ids = Array(selectedIds)
+        guard !ids.isEmpty else { return }
+        let sheet = UIAlertController(
+            title: "AdSamples.MarkNormalSelectedTitle".i18n(lang, args: "\(ids.count)"),
+            message: "AdSamples.MarkNormalSelectedMessage".i18n(lang),
+            preferredStyle: .actionSheet
+        )
+        for scope in RGAdCorrectionScope.allCases {
+            sheet.addAction(UIAlertAction(title: scopeShortTitle(scope), style: .default) { [weak self] _ in
+                self?.markNormalSelected(ids: ids, scope: scope)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: data.strings.Common_Cancel, style: .cancel))
+        show(sheet)
+    }
+    private func markNormalSelected(ids: [String], scope: RGAdCorrectionScope) {
+        guard !ids.isEmpty else { return }
+        let idSet = Set(ids)
+        let now = Date().timeIntervalSince1970
+        let previous = samples
+        for index in samples.indices where idSet.contains(samples[index].id) {
+            samples[index].spans = []
+            samples[index].buttonLabels = samples[index].buttonLabels.mapValues { _ in .normal }
+            samples[index].mediaLabel = .normal
+            samples[index].scope = scope
+            samples[index].reviewedAt = now
+        }
+        samples.sort { $0.recordedAt > $1.recordedAt }
+        selectedIds.removeAll()
+        if table.isEditing { table.setEditing(false, animated: true) }
+        rebuildFilteredSamples()
+        table.reloadData()
+        updateSelectionControls()
+        session.perform(changes: true, { try $0.markNormal(ids: ids, scope: scope) }) { [weak self] result in
             guard let self else { return }
             switch result {
             case let .success(updated):
@@ -679,6 +764,12 @@ private final class RGAdLibraryController: RGAdTableController {
                 guard let self else { done(false); return }
                 let previous = self.samples
                 var optimistic = sample
+                for (buttonId, label) in optimistic.buttonLabels where label == .uncertain {
+                    optimistic.buttonLabels[buttonId] = (optimistic.detection?.removedButtonIds.contains(buttonId) == true) ? .ad : .normal
+                }
+                if optimistic.mediaLabel == .uncertain {
+                    optimistic.mediaLabel = (optimistic.detection?.hidMessage == true) ? .ad : .normal
+                }
                 optimistic.reviewedAt = Date().timeIntervalSince1970
                 self.applySavedSample(optimistic)
                 done(true)
@@ -698,6 +789,35 @@ private final class RGAdLibraryController: RGAdTableController {
             }
             confirm.backgroundColor = rgSettingsSwipeActionColor(data.theme.list.itemAccentColor)
             actions.append(confirm)
+        }
+        if sample.reviewedAt == nil || sample.hasAds || sample.hasUncertainty {
+            let markNormal = UIContextualAction(style: .normal, title: "AdSamples.MarkNormalAction".i18n(lang)) { [weak self] _, _, done in
+                guard let self else { done(false); return }
+                let previous = self.samples
+                var optimistic = sample
+                optimistic.spans = []
+                optimistic.buttonLabels = optimistic.buttonLabels.mapValues { _ in .normal }
+                optimistic.mediaLabel = .normal
+                optimistic.scope = .chat
+                optimistic.reviewedAt = Date().timeIntervalSince1970
+                self.applySavedSample(optimistic)
+                done(true)
+                self.session.perform(changes: true, { try $0.markNormal(ids: [sample.id], scope: .chat) }) { [weak self] result in
+                    guard let self else { return }
+                    switch result {
+                    case let .success(updated):
+                        if let saved = updated.first { self.applySavedSample(saved) }
+                    case let .failure(error):
+                        self.samples = previous
+                        self.rebuildFilteredSamples()
+                        self.table.reloadData()
+                        self.updateSelectionControls()
+                        self.showError(error)
+                    }
+                }
+            }
+            markNormal.backgroundColor = rgSettingsSwipeActionColor(UIColor(red: 0.20, green: 0.72, blue: 0.42, alpha: 1.0))
+            actions.append(markNormal)
         }
         let config = UISwipeActionsConfiguration(actions: actions); config.performsFirstActionWithFullSwipe = false; return config
     }
@@ -719,6 +839,33 @@ private final class RGAdLibraryController: RGAdTableController {
                 let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
                 share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: directory) }
                 self.show(share)
+            } catch { self.showError(error) }
+        }
+    }
+    private func confirmExportSanitizedDataset() {
+        guard samples.contains(where: { $0.isTrainingReady }) else { return }
+        session.perform({ try $0.exportSanitizedDataset(trainingOnly: true) }) { [weak self] result in
+            guard let self else { return }
+            do {
+                let exported = try result.get()
+                guard exported.count > 0 else { return }
+                let snippet = String(exported.preview.prefix(600))
+                let message = "AdSamples.ExportSanitizedDatasetNotice".i18n(lang, args: "\(exported.count)") + "\n\n" + snippet
+                let alert = UIAlertController(title: "AdSamples.ExportSanitizedDataset".i18n(lang), message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: self.data.strings.Common_Cancel, style: .cancel))
+                alert.addAction(UIAlertAction(title: "AdSamples.Export".i18n(lang), style: .default) { [weak self] _ in
+                    guard let self else { return }
+                    do {
+                        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("resieve-dataset-" + UUID().uuidString)
+                        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                        let file = directory.appendingPathComponent("Reza-resieve-dataset-sanitized.jsonl")
+                        do { try exported.data.write(to: file, options: .atomic) } catch { try? FileManager.default.removeItem(at: directory); throw error }
+                        let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                        share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: directory) }
+                        self.show(share)
+                    } catch { self.showError(error) }
+                })
+                self.show(alert)
             } catch { self.showError(error) }
         }
     }
@@ -948,7 +1095,7 @@ private final class RGAdEditorController: RGAdTableController, UITextViewDelegat
     @objc private func changeScope(_ sender: UISegmentedControl) {
         guard !busy, scopes.indices.contains(sender.selectedSegmentIndex) else { return }
         let chosen = scopes[sender.selectedSegmentIndex]
-        sample?.scope = chosen == .chat ? nil : chosen
+        sample?.scope = chosen
     }
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         super.tableView(tableView, didSelectRowAt: indexPath)

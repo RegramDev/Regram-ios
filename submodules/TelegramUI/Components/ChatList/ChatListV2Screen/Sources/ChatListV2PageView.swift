@@ -77,6 +77,9 @@ final class ChatListV2PageView: UIView {
 
         super.init(frame: CGRect())
 
+        // MARK: Regram — clip swiped row content to the folder page bounds (matches legacy ListViewImpl).
+        self.clipsToBounds = true
+
         // The chat side list scrolls only as far as its rows reach (`ChatListContainerItemNode`).
         self.listView.keepsMinimalScrollHeight = !data.interactionHost.isSideList
         // VoiceOver's page status (CIN:331-333).

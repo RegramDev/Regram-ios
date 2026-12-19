@@ -231,6 +231,94 @@ func rgApplyDefaultOutgoingFormatting(_ text: NSAttributedString, format: RGSimp
     return result
 }
 
+// MARK: Regram — apply default outgoing formatting to media/attachment captions without overriding code/quote/custom-emoji entities.
+func rgApplyingDefaultOutgoingFormatting(to message: EnqueueMessage, format: RGSimpleSettings.DefaultOutgoingFormat) -> EnqueueMessage {
+    let entityType: MessageTextEntityType
+    switch format {
+    case .none:
+        return message
+    case .bold:
+        entityType = .Bold
+    case .italic:
+        entityType = .Italic
+    case .underline:
+        entityType = .Underline
+    case .strikethrough:
+        entityType = .Strikethrough
+    case .spoiler:
+        entityType = .Spoiler
+    }
+
+    guard case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets) = message else {
+        return message
+    }
+    let fullLength = (text as NSString).length
+    guard fullLength > 0, !text.hasPrefix("/") else {
+        return message
+    }
+
+    var updatedAttributes = attributes
+    var existingIndex: Int?
+    var entities: [MessageTextEntity] = []
+    for (index, attribute) in attributes.enumerated() {
+        if let textEntities = attribute as? TextEntitiesMessageAttribute {
+            existingIndex = index
+            entities = textEntities.entities
+            break
+        }
+    }
+
+    var excluded: [Range<Int>] = []
+    for entity in entities {
+        let lower = max(0, min(fullLength, entity.range.lowerBound))
+        let upper = max(lower, min(fullLength, entity.range.upperBound))
+        guard upper > lower else { continue }
+        switch entity.type {
+        case .Code, .Pre, .BlockQuote, .CustomEmoji:
+            excluded.append(lower ..< upper)
+        default:
+            if entity.type == entityType {
+                excluded.append(lower ..< upper)
+            }
+        }
+    }
+    excluded.sort { lhs, rhs in
+        lhs.lowerBound != rhs.lowerBound ? lhs.lowerBound < rhs.lowerBound : lhs.upperBound < rhs.upperBound
+    }
+    var mergedExcluded: [Range<Int>] = []
+    for range in excluded {
+        if let last = mergedExcluded.last, range.lowerBound <= last.upperBound {
+            mergedExcluded[mergedExcluded.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
+        } else {
+            mergedExcluded.append(range)
+        }
+    }
+
+    var cursor = 0
+    var added = false
+    for range in mergedExcluded {
+        if cursor < range.lowerBound {
+            entities.append(MessageTextEntity(range: cursor ..< range.lowerBound, type: entityType))
+            added = true
+        }
+        cursor = max(cursor, range.upperBound)
+    }
+    if cursor < fullLength {
+        entities.append(MessageTextEntity(range: cursor ..< fullLength, type: entityType))
+        added = true
+    }
+    guard added else {
+        return message
+    }
+
+    if let existingIndex {
+        updatedAttributes[existingIndex] = TextEntitiesMessageAttribute(entities: entities)
+    } else {
+        updatedAttributes.append(TextEntitiesMessageAttribute(entities: entities))
+    }
+    return .message(text: text, attributes: updatedAttributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: correlationId, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets)
+}
+
 // MARK: Regram — apply Pangu spacing and default outgoing formatting to rich ChatInputContent before sending/editing.
 private func rgProtectedPanguRanges(in text: String) -> [Range<Int>] {
     return generateTextEntities(text, enabledTypes: .all).compactMap { entity -> Range<Int>? in
@@ -5893,7 +5981,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let requiresRichContent = isNewMessage && !composeContent.isEmpty && !composeContent.isEntityExpressible(options: [])
             let peerSpecificEmojiPack = (self.controller?.contentData?.state.peerView?.cachedData as? CachedChannelData)?.emojiPack
 
-            if requiresRichContent && (isSecretChat || !self.context.isPremium) && !sendWithoutFormatting {
+            if requiresRichContent && (isSecretChat || !self.context.isRealPremium) && !sendWithoutFormatting { // MARK: Regram — rich messages are server-checked Premium.
                 if let controller = self.controller {
                     let strings = controller.presentationData.strings
                     var actions: [TextAlertAction] = []
@@ -5923,7 +6011,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     guard let self else {
                         return false
                     }
-                    if self.context.isPremium {
+                    if self.context.isRealPremium { // MARK: Regram — custom emoji in outgoing messages is server-checked Premium.
                         return true
                     }
                     guard let file else {

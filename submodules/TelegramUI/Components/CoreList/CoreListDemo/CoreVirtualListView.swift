@@ -2508,6 +2508,10 @@ public final class CoreVirtualListView: UIView {
                 if case .immediate = mutation {
                     resetViewportCarries()
                 }
+                // MARK: Regram — overlapping scroll does not account for prior carousel ghost strips; tear them down immediately so opaque ghosts never stack over live rows.
+                retimeCarouselExitStrips(excluding: Set(newGhostBlockIDs),
+                                         transition: .immediate,
+                                         transactionTime: transactionTime)
             } else if isCarouselScroll {
                 let oldRenderedOffset = oldBoundsOriginY + currentViewportCorrection
                 let oldLoadedTop = oldContainerOriginY - oldRenderedOffset
@@ -2599,6 +2603,15 @@ public final class CoreVirtualListView: UIView {
             overlapCoordinateShift = anchorCoordinateShift
             if case .immediate = mutation {
                 resetViewportCarries()
+                // MARK: Regram — tear down prior carousel ghosts on immediate viewport displacement so they do not rebase back over live rows.
+                retimeCarouselExitStrips(excluding: Set(newGhostBlockIDs),
+                                         transition: .immediate,
+                                         transactionTime: transactionTime)
+            } else {
+                // MARK: Regram — keep prior carousel strips timed to the replacing viewport displacement.
+                retimeCarouselExitStrips(excluding: Set(newGhostBlockIDs),
+                                         transition: transition,
+                                         transactionTime: transactionTime)
             }
         }
 
@@ -5346,10 +5359,11 @@ public final class CoreVirtualListView: UIView {
     private func retimeCarouselExitStrips(excluding: Set<GhostBlockID>,
                                           transition: CoreListTransition,
                                           transactionTime: TimeInterval) {
-        for block in ghostLedger.snapshots
+        // MARK: Regram — iterate over copies so synchronous `.immediate` teardown safely mutates ghostLedger/ghostRenders.
+        for block in Array(ghostLedger.snapshots)
             where block.anchoring == .viewport && !excluding.contains(block.id) {
             guard let render = ghostRenders[block.id] else { continue }
-            for member in render.members.values {
+            for member in Array(render.members.values) {
                 let blockID = block.id
                 animationController.retimeExit(
                     owner: member.owner,

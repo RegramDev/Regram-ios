@@ -921,7 +921,10 @@ private final class MultipartFetchManager {
                 let _ = strongSelf.fetchingParts.removeValue(forKey: downloadRange.lowerBound)
                 switch error {
                     case .generic:
-                        break
+                        // MARK: Regram — schedule retry instead of silently stranding V1 download after transient part error.
+                        strongSelf.queue.after(0.5, { [weak strongSelf] in
+                            strongSelf?.checkState()
+                        })
                     case .fatal:
                         strongSelf.finishWithError(.generic)
                     case .revalidateMediaReference:
@@ -950,9 +953,16 @@ private final class MultipartFetchManager {
                                         strongSelf.checkState()
                                     }
                                 }, error: { _ in
+                                    // MARK: Regram — clear revalidation flag and fail cleanly instead of hanging forever.
+                                    if let strongSelf = self {
+                                        strongSelf.revalidatingMediaReference = false
+                                        strongSelf.finishWithError(.generic)
+                                    }
                                 }))
                             } else {
                                 Logger.shared.log("MultipartFetch", "reference invalidation requested, but no valid reference given")
+                                strongSelf.revalidatingMediaReference = false
+                                strongSelf.finishWithError(.generic)
                             }
                         }
                     case let .switchToCdn(id, token, key, iv, partHashes):

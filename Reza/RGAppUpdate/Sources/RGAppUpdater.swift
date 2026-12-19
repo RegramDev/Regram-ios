@@ -19,7 +19,7 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
             guard RGLCSignNode.trustedURL(url), RGLCSignNode.trustedURL(service) else { completionHandler(nil); return }
         } else {
             let host = url.host?.lowercased() ?? ""
-            guard host == "github.com" || host == "api.github.com" || host.hasSuffix(".githubusercontent.com") else { completionHandler(nil); return }
+            guard RGUpdateRelease.allowedHost(host) else { completionHandler(nil); return }
         }
         completionHandler(request)
     }
@@ -59,6 +59,7 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
     @Published public private(set) var hasDownloadedUpdate = false
     @Published public private(set) var failure: RGUpdateError?
     @Published public private(set) var release: RGUpdateRelease?
+    @Published public private(set) var usedFallbackSource = false
     @Published public private(set) var certificateName: String
     @Published public private(set) var savedProfileCount: Int
     @Published public var automaticallyCheck: Bool {
@@ -94,6 +95,9 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
     public var isConfigured: Bool { installationMethod == .trollStore || !certificateName.isEmpty }
     public var hasPreparedUpdate: Bool { preparedIPA != nil }
     public var githubReleaseURL: URL { release?.releaseURL ?? URL(string: "https://github.com/RegramDev/Regram-ios/releases/latest")! }
+    public var altStoreSourceURL: URL { RGUpdateRelease.altStoreSourceURL }
+    public var altStoreAddURL: URL { RGUpdateRelease.altStoreAddURL }
+    public var fallbackHomeURL: URL { RGUpdateRelease.fallbackHomeURL }
     private var operation: Task<Void, Never>?
     private var operationId: UUID?
     private var preparedIPA: URL?
@@ -245,12 +249,24 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
     }
 
     private func downloadPackage(_ release: RGUpdateRelease, id: UUID) async throws -> URL {
-        let file = try await RGUpdateBackgroundDownload.shared.download(release: release) { value, bytes in
+        let preferFallback = self.usedFallbackSource
+        let onProgress: @Sendable (Double, Int64) -> Void = { value, bytes in
             Task { @MainActor in
                 guard self.operationId == id, self.stage == .downloading else { return }
                 self.progress = value; self.downloadedBytes = bytes
                 self.updateLiveActivity()
             }
+        }
+        let file: URL
+        do {
+            file = try await RGUpdateBackgroundDownload.shared.download(release: release, useFallback: preferFallback, onProgress: onProgress)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw error }
+            guard operationId == id else { throw CancellationError() }
+            // MARK: Regram — fall back between GitHub release download and Cloudflare mirror while preserving exact SHA-256 verification.
+            self.progress = 0; self.downloadedBytes = 0; self.updateLiveActivity()
+            file = try await RGUpdateBackgroundDownload.shared.download(release: release, useFallback: !preferFallback, onProgress: onProgress)
+            self.usedFallbackSource = !preferFallback
         }
         try Task.checkCancellation()
         guard operationId == id else { throw CancellationError() }
@@ -411,16 +427,10 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
                 let delegate = RGUpdateNetworkDelegate(service: nil, maximumSize: 1024 * 1024)
                 let session = makeSession(delegate)
                 defer { session.invalidateAndCancel() }
-                var request = URLRequest(url: URL(string: "https://api.github.com/repos/RegramDev/Regram-ios/releases/latest")!)
-                request.cachePolicy = .reloadIgnoringLocalCacheData
-                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                request.setValue("Reza/\(installedVersion)", forHTTPHeaderField: "User-Agent")
-                let (data, response) = try await session.data(for: request)
+                let (latest, fromFallback) = try await fetchLatestRelease(session: session)
                 try Task.checkCancellation()
-                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 1024 * 1024 else { throw RGUpdateError.network }
-                let latest = try RGUpdateRelease.parseGitHub(data)
                 guard operationId == id else { return }
+                usedFallbackSource = fromFallback
                 if latest.isNewer(version: installedVersion, build: installedBuild) {
                     if release?.hasSameArtifact(as: latest) != true {
                         invalidateInstallation(cancelOperation: false)
@@ -442,6 +452,45 @@ private final class RGUpdateNetworkDelegate: NSObject, URLSessionTaskDelegate, U
                     publishPrompt()
                 }
             }
+        }
+    }
+
+    private func fetchLatestRelease(session: URLSession) async throws -> (RGUpdateRelease, Bool) {
+        let primaryURL = URL(string: "https://api.github.com/repos/RegramDev/Regram-ios/releases/latest")!
+        let primaryError: Error
+        do {
+            var request = URLRequest(url: primaryURL)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("Reza/\(installedVersion)", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 1024 * 1024 else {
+                throw RGUpdateError.network
+            }
+            return (try RGUpdateRelease.parseGitHub(data), false)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw error }
+            primaryError = error
+        }
+
+        // MARK: Regram — fall back to Cloudflare mirror when GitHub API is rate-limited or unreachable.
+        do {
+            var fallbackRequest = URLRequest(url: RGUpdateRelease.fallbackLatestURL)
+            fallbackRequest.cachePolicy = .reloadIgnoringLocalCacheData
+            fallbackRequest.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            fallbackRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            fallbackRequest.setValue("Reza/\(installedVersion)", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: fallbackRequest)
+            try Task.checkCancellation()
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 1024 * 1024 else {
+                throw RGUpdateError.network
+            }
+            return (try RGUpdateRelease.parseGitHub(data), true)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw error }
+            throw primaryError
         }
     }
 

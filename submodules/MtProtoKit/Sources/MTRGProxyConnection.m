@@ -106,7 +106,7 @@
     if (MTLogEnabled()) MTLog(@"[Reza proxy attempt %lu/%lu IPv%d]", (unsigned long)_index, (unsigned long)_addresses.count, [ip containsString:@":"] ? 6 : 4);
     __weak MTRGProxyConnection *weakSelf = self;
     __weak MTTcpConnection *attempt = _child;
-    _attemptTimer = [[MTTimer alloc] initWithTimeout:4.0 repeat:false completion:^{
+    _attemptTimer = [[MTTimer alloc] initWithTimeout:8.0 repeat:false completion:^{ // MARK: Regram — allow slower proxy handshakes / initial upload bursts before rotating.
         MTRGProxyConnection *strongSelf = weakSelf;
         if (strongSelf && !strongSelf->_confirmed && strongSelf->_child == attempt) [strongSelf nextAddress];
     } queue:[MTTcpConnection tcpQueue].nativeQueue];
@@ -135,7 +135,7 @@
         [self->_replay addObject:packet];
         [self sendPacket:packet];
         // Fail an unresponsive attempt before retaining an unbounded upload window; never cache an unconfirmed IP as successful.
-        if (self->_replayBytes > 8 * 1024 * 1024) [self finish:true];
+        if (self->_replayBytes > 16 * 1024 * 1024) [self finish:true]; // MARK: Regram
     }];
 }
 

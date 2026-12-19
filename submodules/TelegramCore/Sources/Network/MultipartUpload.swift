@@ -155,7 +155,8 @@ final class MultipartUploadManager {
         self.fileId = fileId
         
         if increaseParallelParts {
-            self.parallelParts = 30
+            // MARK: Regram — cap boosted parallel upload parts at 8 (4 MB window) so uploads saturate workers without choking sockets or proxies.
+            self.parallelParts = 8
         } else {
             self.parallelParts = 3
         }

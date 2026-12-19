@@ -1123,7 +1123,9 @@ private final class FetchImpl {
                     self.update()
                 })
             } else {
-                //assertionFailure()
+                // MARK: Regram — fail cleanly if apiInputLocation cannot be constructed instead of stranding the pending part.
+                self.state = .failed
+                self.update()
             }
         }
         
@@ -1160,7 +1162,8 @@ private final class FetchImpl {
                         return
                     }
                     
-                    if self.fastDownloads, case let .cdn(cdnData) = state.fetchLocation {
+                    // MARK: Regram — apply CDN hash failure retry & master fallback on both Rust and MtProtoKit engines so failed getCdnFileHashes never deadlocks.
+                    if case let .cdn(cdnData) = state.fetchLocation {
                         let filledRange = result.map { self.storeHashes($0, into: state) } ?? RangeSet<Int64>()
                         if let hashRange, let index = state.pendingHashRanges.firstIndex(where: { $0 === hashRange }) {
                             if filledRange.contains(hashRange.range.lowerBound) {

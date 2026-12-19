@@ -18,7 +18,7 @@
     <img src="https://img.shields.io/badge/Telegram-13.5-26A5E4?logo=telegram&logoColor=white" alt="Telegram 13.5" />
     <img src="https://img.shields.io/badge/iOS-15.0%2B-000000?logo=apple&logoColor=white" alt="iOS 15.0+" />
     <a href="https://github.com/RegramDev/ReSieve">
-      <img src="https://img.shields.io/badge/ReSieve-1.5.0-10b981" alt="ReSieve 1.5.0" />
+      <img src="https://img.shields.io/badge/ReSieve-1.6.0-10b981" alt="ReSieve 1.6.0" />
     </a>
   </p>
 
@@ -38,7 +38,7 @@
 
 | Area | What Reza Adds |
 | --- | --- |
-| **ReSieve 1.5.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
+| **ReSieve 1.6.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
 | **Privacy & Anti-Revoke** | Global and per-chat anti-revoke (with optional bot exclusion), local revoked archive and customizable markers, local edit history, ghost controls, per-group member hiding, and member alerts. |
 | **AI Translation, Summary & STT** | Telegram, Apple, Google, Yandex, TranSmart, and custom LLM (OpenAI / Anthropic) translation; dedicated message summarization; 13.5 `tinyasr`, Apple, and OpenAI-compatible speech transcription. |
 | **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (including 17 cat icons, Fluffy Mint Cat by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
@@ -49,9 +49,10 @@
 
 ## Download & Install
 
-Latest public release: **[Reza 13.5 (b34668)](https://github.com/RegramDev/Regram-ios/releases/latest)** (`master` builds sideload reference IPAs; TestFlight runs from `regram-beta` — see the [CI guide](build-system/ci/README.md)).
+Latest public release: **[Reza 13.5 (b34673)](https://github.com/RegramDev/Regram-ios/releases/latest)** (`master` builds sideload reference IPAs; TestFlight runs from `regram-beta` — see the [CI guide](build-system/ci/README.md)).
 
-- **In-App Updater (Recommended for `b34666+`)**: Open **Settings → Reza Pro → Management & Tools → Reza Updates**. Supports local re-signing with your own P12/PFX certificate and provisioning profile, or direct installation via TrollStore.
+- **In-App Updater (Recommended for `b34666+`)**: Open **Settings → Reza Pro → Management & Tools → Reza Updates**. Automatically falls back to the Cloudflare mirror (`https://reza.vki.im/update/latest.json`) with full SHA-256 verification when GitHub API is rate-limited or unreachable. Supports local re-signing with your own P12/PFX certificate and provisioning profile, or direct installation via TrollStore.
+- **AltStore / SideStore Source**: Add `https://reza.vki.im/source.json` (or open [https://reza.vki.im](https://reza.vki.im)) to track releases in AltStore, SideStore, Feather, or LiveContainer.
 - **TrollStore**: Download the latest `Reza-*.ipa` from [Releases](https://github.com/RegramDev/Regram-ios/releases/latest) and install over your existing copy.
 - **Sideloading / Re-signing Tools** (LCSign, AltStore, SideStore, LiveContainer, etc.): Download the latest reference IPA and install with the same Bundle ID and App Group to preserve local data.
 

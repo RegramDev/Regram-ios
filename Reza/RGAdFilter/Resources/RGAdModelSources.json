@@ -1,6 +1,6 @@
 {
-  "modelVersion": "2026-12-05.1",
-  "releaseVersion": "1.5.0",
+  "modelVersion": "2026-12-19.1",
+  "releaseVersion": "1.6.0",
   "purpose": "Chinese channel and group text under reviewed promotional-intent policy. Preserve normal sharing, official benefits, and reviewed channel-related service/package information. No general channel-topic inference or ad-free guarantee.",
   "base": {
     "repository": "https://huggingface.co/hfl/minirbt-h256",
@@ -781,11 +781,11 @@
     },
     "nativeConversion": {
       "parity": {
-        "maxProbabilityError": 0.0009021759033203125,
+        "maxProbabilityError": 0.0010881498456001282,
         "vectors": 100
       },
       "windowBoundaryVectors": 12,
-      "modelSHA256": "bf587118f837838f3ecbb2e86f2254bd741b0a4b5cb35bd31f3143b6e55a5833"
+      "modelSHA256": "07a2f5a873ccce02cf904def25d1e62c7bd40c4fce38ee95cf32bdb32896a1c7"
     },
     "linkedUserExamples": {
       "posts": 8,

@@ -541,9 +541,11 @@ public final class PeerInfoRatingComponent: Component {
             }
             
             let backgroundFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - iconSize.width) * 0.5), y: floorToScreenPixels((size.height - iconSize.height) * 0.5)), size: iconSize)
-            transition.setFrame(layer: self.backgroundLayer, frame: backgroundFrame)
-            transition.setFrame(layer: self.borderLayer, frame: backgroundFrame)
-            transition.setFrame(layer: self.numberLayer, frame: backgroundFrame)
+            // MARK: Regram — avoid animating inner rating layers from .zero on initial mount.
+            let frameTransition: ComponentTransition = self.backgroundLayer.frame.isEmpty ? .immediate : transition
+            frameTransition.setFrame(layer: self.backgroundLayer, frame: backgroundFrame)
+            frameTransition.setFrame(layer: self.borderLayer, frame: backgroundFrame)
+            frameTransition.setFrame(layer: self.numberLayer, frame: backgroundFrame)
 
             return size
         }

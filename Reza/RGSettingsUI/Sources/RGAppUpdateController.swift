@@ -26,6 +26,17 @@ import PresentationDataUtils
                 LabeledContentCompat(title: "AppUpdate.CurrentVersion".i18n(lang), value: "\(updater.installedVersion) (\(updater.installedBuild))")
                 Button("AppUpdate.Check".i18n(lang)) { updater.check() }.disabled(updater.stage.isBusy || credentialBusy).rgSettingsLink("check")
                 Button("AppUpdate.OpenGitHub".i18n(lang)) { UIApplication.shared.open(updater.githubReleaseURL, options: [:]) }.rgSettingsLink("github")
+                Button("AppUpdate.AddAltStoreSource".i18n(lang)) {
+                    UIApplication.shared.open(updater.altStoreAddURL, options: [:]) { opened in
+                        if !opened {
+                            UIApplication.shared.open(updater.fallbackHomeURL, options: [:])
+                        }
+                    }
+                }.rgSettingsLink("altStoreSource")
+                Button("AppUpdate.CopyAltStoreSource".i18n(lang)) {
+                    UIPasteboard.general.string = updater.altStoreSourceURL.absoluteString
+                    presentMessage("AppUpdate.SourceCopied".i18n(lang, args: updater.altStoreSourceURL.absoluteString))
+                }.rgSettingsLink("copyAltStoreSource")
                 if let release = updater.release {
                     Text(verbatim: "\(release.version) (\(release.build))").font(.headline) // MARK: Regram — no digit grouping in build numbers
                     if !release.notes.isEmpty {
@@ -84,6 +95,9 @@ import PresentationDataUtils
     private var updateStatus: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(updater.stage.localizationKey.i18n(lang)).foregroundColor(secondary)
+            if updater.usedFallbackSource {
+                Text("AppUpdate.FallbackNotice".i18n(lang)).font(.footnote).foregroundColor(secondary)
+            }
             if let failure = updater.failure {
                 if let bundle = failure.profileBundle { Text("AppUpdate.ProfileBundle".i18n(lang, args: bundle)).font(.footnote) }
                 if let entitlement = failure.profileEntitlement { Text("AppUpdate.ProfileEntitlement".i18n(lang, args: entitlement)).font(.footnote).textSelection(.enabled) }

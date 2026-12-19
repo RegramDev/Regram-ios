@@ -365,7 +365,12 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             return
         }
         if let actions = self.actions, actions.isCopyProtected {
-            self.interfaceInteraction?.displayCopyProtectionTip(self.forwardButton, false)
+            // MARK: Regram — route multi-select forward in copy-protected chats to local-copy force forward when enabled.
+            if RGSimpleSettings.shared.allowSavingProtectedContent && !self.forwardButton.isImplicitlyDisabled {
+                self.interfaceInteraction?.forwardSelectedMessages("rgForceForward")
+            } else {
+                self.interfaceInteraction?.displayCopyProtectionTip(self.forwardButton, false)
+            }
         } else if !self.forwardButton.isImplicitlyDisabled {
             self.interfaceInteraction?.forwardSelectedMessages(nil)
         }
@@ -382,7 +387,12 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             return
         }
         if let actions = self.actions, actions.isCopyProtected {
-            self.interfaceInteraction?.displayCopyProtectionTip(self.cloudButton, false)
+            // MARK: Regram — allow saving copy-protected selections to Saved Messages via local-copy force forward.
+            if RGSimpleSettings.shared.allowSavingProtectedContent && !self.cloudButton.isImplicitlyDisabled {
+                self.interfaceInteraction?.forwardSelectedMessages("rgForceForwardToCloud")
+            } else {
+                self.interfaceInteraction?.displayCopyProtectionTip(self.cloudButton, false)
+            }
         } else {
             self.interfaceInteraction?.forwardSelectedMessages("toCloud")
         }
@@ -393,7 +403,12 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             return
         }
         if let actions = self.actions, actions.isCopyProtected {
-            self.interfaceInteraction?.displayCopyProtectionTip(self.forwardHideNamesButton, false)
+            // MARK: Regram — force forward inherently strips sender attribution.
+            if RGSimpleSettings.shared.allowSavingProtectedContent && !self.forwardHideNamesButton.isImplicitlyDisabled {
+                self.interfaceInteraction?.forwardSelectedMessages("rgForceForward")
+            } else {
+                self.interfaceInteraction?.displayCopyProtectionTip(self.forwardHideNamesButton, false)
+            }
         } else {
             self.interfaceInteraction?.forwardSelectedMessages("hideNames")
         }

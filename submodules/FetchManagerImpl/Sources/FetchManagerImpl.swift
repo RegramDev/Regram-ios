@@ -342,8 +342,8 @@ private final class FetchManagerCategoryContext {
                         Logger.shared.log("FetchManager", "Completed fetching \(entry.resourceReference.resource.id.stringRepresentation)")
                         finish(true)
                     }, error: { _ in
-                        // MARK: Regram — do not strand a bounded scheduler slot on failure.
-                        if RGSimpleSettings.shared.mediaLoadingExperiment { finish(false) }
+                        // MARK: Regram — always release scheduler slot on failure instead of stranding the category queue.
+                        finish(false)
                     })
                 } else {
                     assertionFailure()
@@ -476,7 +476,8 @@ private final class FetchManagerCategoryContext {
                         |> deliverOnMainQueue).start(next: { _ in
                             finish(true)
                         }, error: { _ in
-                            if RGSimpleSettings.shared.mediaLoadingExperiment { finish(false) }
+                            // MARK: Regram — release preload queue slot on failure.
+                            finish(false)
                         })
                     } else if ranges.isEmpty {
                     } else {
@@ -521,7 +522,8 @@ private final class FetchManagerCategoryContext {
                             Logger.shared.log("FetchManager", "Completed fetching \(entry.resourceReference.resource.id.stringRepresentation)")
                             finish(true)
                         }, error: { _ in
-                            if RGSimpleSettings.shared.mediaLoadingExperiment { finish(false) }
+                            // MARK: Regram — always release fetch queue slot on failure.
+                            finish(false)
                         })
                     }
                     return true

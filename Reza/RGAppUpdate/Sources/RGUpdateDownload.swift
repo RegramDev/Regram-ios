@@ -60,7 +60,7 @@ final class RGUpdateDownload: NSObject, URLSessionDownloadDelegate, @unchecked S
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard let url = request.url, RGUpdateRelease.validHTTPS(url) else { completionHandler(nil); return }
         let host = url.host?.lowercased() ?? ""
-        completionHandler(host == "github.com" || host == "api.github.com" || host.hasSuffix(".githubusercontent.com") ? request : nil)
+        completionHandler(RGUpdateRelease.allowedHost(host) ? request : nil)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {

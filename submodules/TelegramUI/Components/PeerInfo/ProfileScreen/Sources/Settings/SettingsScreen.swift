@@ -168,6 +168,8 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         let localGiftsEnabled: Bool
         let localStarsBalance: Int64?
         let localTonBalance: Int64?
+        let localRatingEnabled: Bool
+        let localRatingLevel: Int32
     }
     private var rgFeatureShowCallsTab: Bool = false
     private var rgRevision: Int = 0
@@ -448,6 +450,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         if case let .user(user) = self.currentData?.peer {
             displayedPhone = rgFormattedDisplayedPhone(context: self.context, peerId: user.id, phone: user.phone)
         }
+        let localGiftsState = RGLocalGiftsStore.shared.state(account: rgLocalGiftsAccount(self.context))
         return RGRezaStateSnapshot(
             alternateIconName: self.context.sharedContext.applicationBindings.getAlternateIconName(),
             showCallsTab: self.rgFeatureShowCallsTab,
@@ -460,7 +463,9 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             localPremium: RGSimpleSettings.shared.localPremium,
             localGiftsEnabled: rgLocalGiftsEnabled(context: self.context),
             localStarsBalance: rgLocalGiftBalance(context: self.context),
-            localTonBalance: rgLocalGiftBalance(context: self.context, ton: true)
+            localTonBalance: rgLocalGiftBalance(context: self.context, ton: true),
+            localRatingEnabled: localGiftsState.ratingEnabled,
+            localRatingLevel: localGiftsState.ratingLevel
         )
     }
 

@@ -432,9 +432,13 @@ extension UserDefaults {
         let oldBadgeBackup = RGSettingsBackup(values: ["customAppBadge": .string("Components/AppBadge")])
         expect(oldBadgeBackup.values["customAppBadge"] == .string(RGAppBadgeNames.defaultName), "Legacy badge backups normalize to current artwork")
         expect(oldBadgeBackup.values["screenshotBadgeEnabled"] == .bool(true), "Visible styles in older backups enable the badge")
-        for name in ["RegramAppBadge", "ZhiqiuAppBadge", "RGAzureBadge", "RGJadeBadge"] {
+        for name in ["RegramAppBadge", "RGAzureBadge", "RGJadeBadge", "RGGatheringBadge"] {
             RGSimpleSettings.shared.customAppBadge = name
-            expect(RGSimpleSettings.shared.customAppBadge == name, "Retained and recolored badges persist")
+            expect(RGSimpleSettings.shared.customAppBadge == RGAppBadgeNames.defaultName, "Retired Regram badges fall back to default")
+        }
+        for name in ["RGRezaBadge", "ZhiqiuAppBadge"] {
+            RGSimpleSettings.shared.customAppBadge = name
+            expect(RGSimpleSettings.shared.customAppBadge == name, "Retained badges persist")
             let backup = RGSettingsBackup(values: ["customAppBadge": .string(name)])
             expect(backup.values["customAppBadge"] == .string(name), "Backups retain available badge styles")
         }
@@ -445,9 +449,9 @@ extension UserDefaults {
         settings.screenshotBadgeEnabled = true
         settings.customAppBadge = RGAppBadgeNames.defaultName
         settings.applyPreferences(disabledBadgeValues)
-        expect(!settings.screenshotBadgeEnabled && settings.customAppBadge == "RGJadeBadge", "Backup restores both visibility and the last style")
+        expect(!settings.screenshotBadgeEnabled && settings.customAppBadge == "ZhiqiuAppBadge", "Backup restores both visibility and the last style")
         settings.screenshotBadgeEnabled = true
-        expect(settings.customAppBadge == "RGJadeBadge", "Turning the badge back on preserves the last style")
+        expect(settings.customAppBadge == "ZhiqiuAppBadge", "Turning the badge back on preserves the last style")
         settings.applyPreferences(["customAppBadge": .string("hidden")])
         expect(!settings.screenshotBadgeEnabled && settings.customAppBadge == RGAppBadgeNames.defaultName, "An old hidden backup restores as disabled")
         settings.customAppBadge = originalBadge

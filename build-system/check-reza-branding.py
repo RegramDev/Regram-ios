@@ -71,7 +71,7 @@ def catalog(path, modes):
 assert {path.stem for path in (BRAND / 'AppIcons.xcassets').glob('*.appiconset')} == set(NAMES)
 assert {path.stem for path in (BRAND / 'Images.xcassets').glob('*.imageset')} == {name + 'Preview' for name in NAMES}
 badge_root = ROOT / 'Reza/RGAppBadgeAssets/Images.xcassets'
-assert {path.stem for path in badge_root.glob('*.imageset')} == {name + 'Badge' for name in VECTOR_NAMES} | {'RGRezaBadge', 'RegramAppBadge', 'ZhiqiuAppBadge'}
+assert {path.stem for path in badge_root.glob('*.imageset')} == {'RGRezaBadge', 'ZhiqiuAppBadge'}
 reza_badge = badge_root / 'RGRezaBadge.imageset'
 peek_master = ET.parse(BRAND / 'Artwork/PeekingTabby.svg').getroot()
 assert peek_master.get('viewBox') == '0 0 48 28' and not any(node.tag.endswith('}text') for node in peek_master.iter())
@@ -108,15 +108,6 @@ for name in LEGACY_NAMES:
     assert (iconset / f'{name}-light.png').read_bytes() != (iconset / f'{name}-dark.png').read_bytes(), name
     if name == 'RGClassic':
         continue
-    badge = badge_root / (name + 'Badge.imageset')
-    images = catalog(badge, {'light', 'dark'})
-    assert {(appearance(image), image['scale']) for image in images} == {
-        (mode, f'{scale}x') for mode in ('light', 'dark') for scale in (1, 2, 3)
-    }
-    for image in images:
-        scale = int(image['scale'][0])
-        width, height, depth, kind = png(badge / image['filename'])
-        assert (width, height, depth, kind) == (112 * scale, 28 * scale, 8, 6), image
 
     for mode, expected in [('light', '#F3EADC'), ('dark', '#242426')]:
         vector = ET.parse(BRAND / f'Artwork/{name}-{mode}.svg').getroot()
@@ -124,7 +115,7 @@ for name in LEGACY_NAMES:
         assert background == expected, (name, mode, 'background must use the requested palette')
 
 assert {path.name for path in (BRAND / 'Artwork').glob('*.svg')} == {f'{name}-{mode}.svg' for name in VECTOR_NAMES for mode in ('light', 'dark')} | {'PeekingTabby.svg'}
-for name, size in [('Regram', (261, 66)), ('Zhiqiu', (235, 66))]:
+for name, size in [('Zhiqiu', (235, 66))]:
     imageset = badge_root / f'{name}AppBadge.imageset'
     images = json.loads((imageset / 'Contents.json').read_text())['images']
     files = [entry for entry in images if 'filename' in entry]
@@ -181,9 +172,10 @@ if args.compiled_catalog is not None:
 for lang in ('en', 'zh-hans', 'zh-hant'):
     strings = (ROOT / f'Reza/RGStrings/Strings/{lang}.lproj/RGLocalizable.strings').read_text()
     for kind in ('conversation', 'azure', 'iris', 'mint', 'gathering', 'amber', 'nebula', 'jade'):
-        assert f'"AppIcon.Name.{kind}"' in strings and f'"AppBadge.Name.{kind}"' in strings
-    for key in ('AppIcon.Name.classic', 'AppIcon.Name.xchat', 'AppIcon.Name.telegram', 'AppBadge.Name.regram', 'AppBadge.Name.zhiqiu', 'AppBadge.Enable', 'AppBadge.Preview'):
+        assert f'"AppIcon.Name.{kind}"' in strings
+    for key in ('AppIcon.Name.classic', 'AppIcon.Name.xchat', 'AppIcon.Name.telegram', 'AppBadge.Name.zhiqiu', 'AppBadge.Enable', 'AppBadge.Preview'):
         assert f'"{key}"' in strings
+    assert '"AppBadge.Name.regram"' not in strings
     for key in ('AppIcon.Name.fluffyGingerMint', 'AppIcon.Name.fluffyGingerSky', 'AppIcon.Name.fluffyGingerNight',
                 'AppIcon.Name.sitOrange', 'AppIcon.Name.sitSilver', 'AppIcon.Name.sitBlack', 'AppIcon.Name.sitCalico', 'AppIcon.Name.sitMidnight',
                 'AppIcon.Name.loafCalico', 'AppIcon.Name.loafSiamese', 'AppIcon.Name.loafWhite', 'AppIcon.Name.loafOrange', 'AppIcon.Name.loafBlack',

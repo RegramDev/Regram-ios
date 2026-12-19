@@ -47,8 +47,9 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
         self.session = session; return session
     }
 
-    func download(release: RGUpdateRelease, onProgress: @escaping @Sendable (Double, Int64) -> Void) async throws -> URL {
+    func download(release: RGUpdateRelease, useFallback: Bool = false, onProgress: @escaping @Sendable (Double, Int64) -> Void) async throws -> URL {
         try release.validateCachedMetadata()
+        let preferredURL = useFallback ? (release.fallbackDownloadURL ?? release.mirrorDownloadURL) : release.downloadURL
         let callToken = UUID()
         return try await withTaskCancellationHandler(operation: {
             try Task.checkCancellation()
@@ -77,12 +78,12 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
                         self.restoring = false
                         guard self.job?.release.hasSameArtifact(as: release) == true else { return }
                         if self.job?.complete == true { self.complete(.success(self.package)); return }
-                        let matches = tasks.compactMap { $0 as? URLSessionDownloadTask }.filter { $0.originalRequest?.url == release.downloadURL && $0.taskDescription == self.job?.token.uuidString }
+                        let matches = tasks.compactMap { $0 as? URLSessionDownloadTask }.filter { release.acceptsDownloadURL($0.originalRequest?.url) && $0.taskDescription == self.job?.token.uuidString }
                         for task in tasks where !matches.contains(where: { $0.taskIdentifier == task.taskIdentifier }) { task.cancel() }
                         if let existing = matches.first { self.task = existing; for duplicate in matches.dropFirst() { duplicate.cancel() } }
                         else {
                             self.job?.received = 0
-                            self.task = self.getSession().downloadTask(with: release.downloadURL)
+                            self.task = self.getSession().downloadTask(with: preferredURL)
                             self.task?.taskDescription = self.job?.token.uuidString
                         }
                         let bytes = max(self.job?.received ?? 0, self.task?.countOfBytesReceived ?? 0)
@@ -153,7 +154,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
     }
 
     private func isCurrent(_ task: URLSessionTask) -> Bool {
-        guard let job, task.taskDescription == job.token.uuidString, task.originalRequest?.url == job.release.downloadURL else { return false }
+        guard let job, task.taskDescription == job.token.uuidString, job.release.acceptsDownloadURL(task.originalRequest?.url) else { return false }
         return self.task == nil || self.task?.taskIdentifier == task.taskIdentifier
     }
 
@@ -174,8 +175,7 @@ final class RGUpdateBackgroundDownload: NSObject, URLSessionDownloadDelegate, @u
     }
 
     static func allowedDownloadHost(_ host: String) -> Bool {
-        let host = host.lowercased()
-        return host == "github.com" || host == "api.github.com" || host.hasSuffix(".githubusercontent.com")
+        return RGUpdateRelease.allowedHost(host)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

@@ -373,7 +373,8 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
                 guard case let .user(user) = peer else {
                     return false
                 }
-                return user.isPremium
+                // MARK: Regram — inline custom emoji autocomplete must follow real Premium.
+                return user.rgIsRealPremium
             }
             |> distinctUntilChanged
         
