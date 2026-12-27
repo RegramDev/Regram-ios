@@ -23,6 +23,7 @@ import ListMultilineTextFieldItemComponent
 import ButtonComponent
 import BundleIconComponent
 import GlassBarButtonComponent
+import RGStrings // MARK: Regram
 
 private enum ReportResult {
     case reported
@@ -120,6 +121,7 @@ private final class SheetPageContent: CombinedComponent {
             let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
             let theme = environment.theme
             let strings = environment.strings
+            let languageCode = strings.rgLanguageCode // MARK: Regram
             
             // Each side keeps its own inset: beside iPhone Duo's side strip (folded portrait) only one side has one, and
             // the centred title and animation keep to the band between them.
@@ -142,7 +144,7 @@ private final class SheetPageContent: CombinedComponent {
             
             let titleString: String
             if let title = component.title {
-                titleString = title
+                titleString = rgLocalizedReportText(title, languageCode: languageCode) // MARK: Regram
             } else {
                 titleString = ""
             }
@@ -164,7 +166,9 @@ private final class SheetPageContent: CombinedComponent {
             switch component.content {
             case let .options(options):
                 for item in options  {
-                    items.append(AnyComponentWithIdentity(id: item.title, component: AnyComponent(ListActionItemComponent(
+                    // MARK: Regram — key rows by opaque server option bytes when present so localized titles cannot collide.
+                    let itemId: AnyHashable = item.option.isEmpty ? AnyHashable(item.title) : AnyHashable(item.option)
+                    items.append(AnyComponentWithIdentity(id: itemId, component: AnyComponent(ListActionItemComponent(
                         theme: theme,
                         style: .glass,
                         title: AnyComponent(VStack([
@@ -212,7 +216,7 @@ private final class SheetPageContent: CombinedComponent {
                         strings: strings,
                         initialText: "",
                         resetText: nil,
-                        placeholder: isOptional ? strings.Report_Comment_Placeholder_Optional : strings.Report_Comment_Placeholder,
+                        placeholder: rgLocalizedReportText(isOptional ? strings.Report_Comment_Placeholder_Optional : strings.Report_Comment_Placeholder, languageCode: languageCode), // MARK: Regram
                         autocapitalizationType: .none,
                         autocorrectionType: .no,
                         returnKeyType: .done,
@@ -231,7 +235,7 @@ private final class SheetPageContent: CombinedComponent {
                 
                 footer = AnyComponent(MultilineTextComponent(
                     text: .plain(
-                        NSAttributedString(string: strings.Report_Comment_Info, font: Font.regular(presentationData.listsFontSize.itemListBaseHeaderFontSize), textColor: theme.list.freeTextColor)
+                        NSAttributedString(string: rgLocalizedReportText(strings.Report_Comment_Info, languageCode: languageCode), font: Font.regular(presentationData.listsFontSize.itemListBaseHeaderFontSize), textColor: theme.list.freeTextColor) // MARK: Regram
                     ),
                     maximumNumberOfLines: 0
                 ))
@@ -243,7 +247,7 @@ private final class SheetPageContent: CombinedComponent {
                     style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
-                            string: component.subtitle.uppercased(),
+                            string: rgLocalizedReportText(component.subtitle, languageCode: languageCode).uppercased(), // MARK: Regram
                             font: Font.regular(presentationData.listsFontSize.itemListBaseHeaderFontSize),
                             textColor: theme.list.freeTextColor
                         )),
@@ -280,7 +284,7 @@ private final class SheetPageContent: CombinedComponent {
                             foreground: theme.list.itemCheckColors.foregroundColor,
                             pressedColor: theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.8)
                         ),
-                        content: AnyComponentWithIdentity(id: AnyHashable(0 as Int), component: AnyComponent(Text(text: strings.Report_Send, font: Font.semibold(17.0), color: theme.list.itemCheckColors.foregroundColor))),
+                        content: AnyComponentWithIdentity(id: AnyHashable(0 as Int), component: AnyComponent(Text(text: rgLocalizedReportText(strings.Report_Send, languageCode: languageCode), font: Font.semibold(17.0), color: theme.list.itemCheckColors.foregroundColor))), // MARK: Regram
                         isEnabled: isOptional || state.textInputState.hasText,
                         allowActionWhenDisabled: false,
                         displaysProgress: false,
@@ -461,6 +465,7 @@ private final class SheetContent: CombinedComponent {
                 mainTitle = environment.strings.Report_Title_Story
             }
             
+            let languageCode = environment.strings.rgLanguageCode // MARK: Regram
             var items: [AnyComponentWithIdentity<EnvironmentType>] = []
             items.append(AnyComponentWithIdentity(id: items.count, component: AnyComponent(
                 SheetPageContent(
@@ -469,7 +474,7 @@ private final class SheetContent: CombinedComponent {
                     title: mainTitle,
                     subtitle: component.title,
                     content: .options(items: component.options.map {
-                        SheetPageContent.Content.Item(title: $0.text, option: $0.option)
+                        SheetPageContent.Content.Item(title: rgLocalizedReportText($0.text, languageCode: languageCode), option: $0.option) // MARK: Regram
                     }),
                     action: { item, message in
                         action(item, message)
@@ -480,13 +485,23 @@ private final class SheetContent: CombinedComponent {
                 )
             )))
             for pushedOption in state.pushedOptions {
+                // MARK: Regram — localize server-returned submenu option labels dynamically for the active language.
+                let localizedContent: SheetPageContent.Content
+                switch pushedOption.content {
+                case let .options(optionItems):
+                    localizedContent = .options(items: optionItems.map {
+                        SheetPageContent.Content.Item(title: rgLocalizedReportText($0.title, languageCode: languageCode), option: $0.option)
+                    })
+                case .comment:
+                    localizedContent = pushedOption.content
+                }
                 items.append(AnyComponentWithIdentity(id: items.count, component: AnyComponent(
                     SheetPageContent(
                         context: component.context,
                         isFirst: false,
                         title: pushedOption.title,
                         subtitle: pushedOption.subtitle,
-                        content: pushedOption.content,
+                        content: localizedContent,
                         action: { item, message in
                             action(item, message)
                         },
@@ -752,7 +767,7 @@ public final class ContentReportScreen: ViewControllerComponentContainer {
                 Queue.mainQueue().after(0.4, {
                     completed()
                     
-                    (navigationController?.viewControllers.last as? ViewController)?.present(UndoOverlayController(presentationData: presentationData, content: .emoji(name: "PoliceCar", text: presentationData.strings.Report_Succeed), elevatedLayout: false, action: { _ in return true }), in: .current)
+                    (navigationController?.viewControllers.last as? ViewController)?.present(UndoOverlayController(presentationData: presentationData, content: .emoji(name: "PoliceCar", text: rgLocalizedReportText(presentationData.strings.Report_Succeed, languageCode: presentationData.strings.rgLanguageCode)), elevatedLayout: false, action: { _ in return true }), in: .current) // MARK: Regram
                 })
             case .requestedMessageSelection:
                 break

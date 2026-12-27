@@ -49,7 +49,7 @@
 
 ## Download & Install
 
-Latest public release: **[Reza 13.5 (b34673)](https://github.com/RegramDev/Regram-ios/releases/latest)** (`master` builds sideload reference IPAs; TestFlight runs from `regram-beta` — see the [CI guide](build-system/ci/README.md)).
+Latest public release: **[Reza 13.5 (b34674)](https://github.com/RegramDev/Regram-ios/releases/latest)** (`master` builds sideload reference IPAs; TestFlight runs from `regram-beta` — see the [CI guide](build-system/ci/README.md)).
 
 - **In-App Updater (Recommended for `b34666+`)**: Open **Settings → Reza Pro → Management & Tools → Reza Updates**. Automatically falls back to the Cloudflare mirror (`https://reza.vki.im/update/latest.json`) with full SHA-256 verification when GitHub API is rate-limited or unreachable. Supports local re-signing with your own P12/PFX certificate and provisioning profile, or direct installation via TrollStore.
 - **AltStore / SideStore Source**: Add `https://reza.vki.im/source.json` (or open [https://reza.vki.im](https://reza.vki.im)) to track releases in AltStore, SideStore, Feather, or LiveContainer.

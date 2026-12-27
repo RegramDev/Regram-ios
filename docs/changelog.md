@@ -1,6 +1,20 @@
 # Reza 近期更新记录
 
-本文汇总截至 **13.5 / b34673** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+本文汇总截至 **13.5 / b34674** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+
+## b34674 共享 App Group 安全清理、分组排序、强制转发、举报菜单中文化与界面修复（2026-12-27）
+
+### 问题修复与体验改进
+- **共享 App Group 与钥匙串安全清理（PR #56）**：停止 `performAppGroupUpgrades` 在启动时删除共享 App Group 容器根目录下的同证书其他应用（如 Surge 等）数据目录，并将 `telegram-data` 创建改为同步执行避免首次启动竞态；基于代码签名 `application-identifier`、`keychain-access-groups` 与 `application-groups` 精确判断数据容器与钥匙串独占所有权，在共享容器或通配钥匙串组环境下，本地重置（`rgEraseAllLocalData`）仅定向清理 `telegram-data`、35 项 Reza 共享 `UserDefaults` 键与 Telegram／Reza 已知钥匙串条目（含 TON Wallet、TMASecureStorage、BuildConfig／LocalAuth 硬件 EC 密钥），Debug 存储统计同步限定至 `telegram-data`。
+- **本地会员「全部对话」分组顺序持久化（#65）**：为本地会员按账号持久化「全部对话」分组位置，修复重启应用或远端同步后「全部对话」跳回首位的问题；真实会员同步合并（含多端调整与远端删除）保持以服务端顺序为准，关闭本地会员后在聊天列表与「设置 → 聊天文件夹」中自动复位到首位并保持自定义分组拖动排序可用。
+- **受保护机器人消息多选底栏强制转发（#66）**：修复开启「允许保存受保护内容」后，多选带 `protect_content` 标记的机器人消息（或普通／受保护混选）时底栏转发、隐藏发送者与保存到收藏夹未走强制转发的问题；在 `chatAvailableMessageActionsImpl` 保留原始 `MessageFlags.CopyProtected` 判定并通过 Postbox 校验路由避免异步状态过期，同时保持分享按钮可用并继续排除私密聊天、阅后即焚与系统服务消息。
+- **聊天输入框输入 Emoji 出现多余边框（#68）**：移除 `textInputContextPanel()` 中上游 13.5 遗留的重复 `hasBannedInlineContent` 分支，修复在禁用内联／贴纸权限的群聊中输入单个 Emoji 时输入框上方冒出旧版白色方框与截断提示文字的问题；将禁止内联面板限定在已解析的 `@bot` 内联查询，并升级为贴合 `bottomInset` 的 Liquid Glass 浮层卡片（同步兼容普通群权限）。
+- **服务端下发举报菜单中文化（#69）**：为 `ContentReportScreen` 与 `AdsReportScreen` 的服务端动态英文举报标题、选项与子菜单接入中文本地化映射（覆盖简体中文、繁体中文及常用社区中文语言包别名，完整透传原始 `option` 数据载荷且不影响非中文语言）。
+- **资料页 v2 吸顶面板圆角灰边修复（#71）**：修复浅色模式下群组／用户资料页标签栏吸顶后，`PeerInfoPaneWrapper` 因缓存布局参数短路跳过更新导致列表圆角遮罩停留在分组灰色（`blocksBackgroundColor`）的问题；覆盖全部 4 个 `PeerInfoIslandPane` 面板并同步处理待挂载面板与侧滑壁纸切换，同时保留彩色背景取消吸顶时的原生过渡约束。
+
+Xcode 27.3（27C47）+ Bazel 9.2.0 完整 `arm64` Release 构建（`Reza-13.5-b34674.ipa`，SHA-256 `91f0fd1dd2f5403708a786814dc89b9906099674abceef7597ffad6d6b3cd6e7`）、93 项 `RGAdFilter` 单元测试、89 项 `check-reza-features.py` 离线回归与存储／强制转发／资料页遮罩／本地化／分组排序／品牌／CI 专项检查均已通过；主应用、6 个扩展、严格 ad-hoc 签名、28 套明暗图标（`Assets.car`）、三语资源及 13 份匹配 dSYM 校验通过，并已完成真机实测验收。
+
+[版本说明与下载](https://github.com/RegramDev/Regram-ios/releases/tag/v13.5-b34674)
 
 ## b34673 ReSieve 1.6.0、不活跃群清理、强制转发、Cloudflare 源与全量问题修复（2026-12-19）
 

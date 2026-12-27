@@ -338,13 +338,30 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
     var pushControllerImpl: ((ViewController) -> Void)?
     var presentControllerImpl: ((ViewController) -> Void)?
     
-    let filtersWithCountsSignal = context.engine.peers.updatedChatListFilters()
-    |> distinctUntilChanged
-    |> mapToSignal { filters -> Signal<[(ChatListFilter, Int)], NoError> in
-        return .single(filters.map { filter -> (ChatListFilter, Int) in
-            return (filter, 0)
-        })
+    // MARK: Regram — keep non-Premium display order consistent with ChatListV2 and ChatListController.
+    let accountPeerSignal = combineLatest(
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+        rgLocalPremiumStateSignal()
+    )
+    |> map { peer, _ -> EnginePeer? in
+        return peer
     }
+    let filtersWithCountsSignal = combineLatest(
+        context.engine.peers.updatedChatListFilters(),
+        accountPeerSignal
+    )
+    |> map { filters, peer -> [(ChatListFilter, Int)] in
+        let displayFilters = rgDisplayChatListFilters(filters, allowMovingAllChats: peer?.isPremium ?? true)
+        return displayFilters.map { filter -> (ChatListFilter, Int) in
+            return (filter, 0)
+        }
+    }
+    |> distinctUntilChanged(isEqual: { lhs, rhs in
+        guard lhs.count == rhs.count else {
+            return false
+        }
+        return zip(lhs, rhs).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+    })
     
     let filtersWithCounts = Promise<[(ChatListFilter, Int)]>()
     filtersWithCounts.set(filtersWithCountsSignal)
@@ -594,7 +611,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
         preferences,
         updatedFilterOrder.get(),
         featuredFilters,
-        context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)),
+        accountPeerSignal, // MARK: Regram
         limits,
         context.engine.data.subscribe(
             TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags()
@@ -627,19 +644,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
                 |> deliverOnMainQueue).startStandalone(next: { [weak updatedFilterOrder] updatedFilterOrderValue in
                     if let updatedFilterOrderValue = updatedFilterOrderValue {
                         let _ = (context.engine.peers.updateChatListFiltersInteractively { filters in
-                            var updatedFilters: [ChatListFilter] = []
-                            for id in updatedFilterOrderValue {
-                                if let index = filters.firstIndex(where: { $0.id == id }) {
-                                    updatedFilters.append(filters[index])
-                                }
-                            }
-                            for filter in filters {
-                                if !updatedFilters.contains(where: { $0.id == filter.id }) {
-                                    updatedFilters.append(filter)
-                                }
-                            }
-                            
-                            return updatedFilters
+                            return rgReorderedChatListFilters(filters, reorderedIds: updatedFilterOrderValue, allowMovingAllChats: isPremium) // MARK: Regram
                         }
                         |> deliverOnMainQueue).start(next: { _ in
                             filtersWithCounts.set(filtersWithCountsSignal)
@@ -785,7 +790,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
         )
         |> deliverOnMainQueue).start(next: { order, peer in
             let isPremium = peer?.isPremium ?? false
-            if !isPremium, let order = order, order.first != 0 {
+            if !isPremium, let order = order, order.contains(0), order.first != 0 { // MARK: Regram — allow reordering custom folders when All Chats is hidden.
                 updatedFilterOrder.set(.single(previousOrder))
 
                 let presentationData = context.sharedContext.currentPresentationData.with { $0 }

@@ -2530,6 +2530,11 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
         // transition and the new theme. Applied here, nil resolved against the previous theme: unpinning a coloured
         // profile faded the masks to the pinned theme's grouped grey before they cleared (review of 3035f543cb, I1).
         if self.followsLayoutPresentationData {
+            // MARK: Regram — a non-nil mask color is independent of the incoming theme; apply it immediately so
+            // swipe-driven chat-wallpaper reveals (which do not re-run pane layout) keep the corner mask in sync.
+            if let color, self.currentParams != nil, !self.listMaskView.isHidden {
+                peerInfoApplyPageTint(view: self.listMaskView, color: color, transition: transition)
+            }
             return
         }
         if let presentationData = self.currentParams?.presentationData {

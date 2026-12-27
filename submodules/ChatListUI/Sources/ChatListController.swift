@@ -3703,21 +3703,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
         }
         if let reorderedFilterIds = reorderedFilterIdsValue {
+            let allowMovingAllChats = self.isPremium // MARK: Regram
             let _ = (self.context.engine.peers.updateChatListFiltersInteractively { stateFilters in
-                var updatedFilters: [ChatListFilter] = []
-                for id in reorderedFilterIds {
-                    if let index = stateFilters.firstIndex(where: { $0.id == id }) {
-                        updatedFilters.append(stateFilters[index])
-                    }
-                }
-                updatedFilters.append(contentsOf: stateFilters.compactMap { filter -> ChatListFilter? in
-                    if !updatedFilters.contains(where: { $0.id == filter.id }) {
-                        return filter
-                    } else {
-                        return nil
-                    }
-                })
-                return updatedFilters
+                return rgReorderedChatListFilters(stateFilters, reorderedIds: reorderedFilterIds, allowMovingAllChats: allowMovingAllChats) // MARK: Regram
             }
             |> deliverOnMainQueue).startStandalone(completed: { [weak self] in
                 guard let strongSelf = self else {
@@ -4051,9 +4039,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             displayTabsAtBottomSignal,
             filterItems,
             self.context.account.postbox.peerView(id: self.context.account.peerId),
-            self.context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false))
+            self.context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false)),
+            rgLocalPremiumStateSignal() // MARK: Regram
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] displayTabsAtBottom, countAndFilterItems, peerView, limits in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] displayTabsAtBottom, countAndFilterItems, peerView, limits, _ in
             guard let strongSelf = self else {
                 return
             }
@@ -4092,14 +4081,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 resolvedItems = []
             }
             
-            let firstItem = countAndFilterItems.1.first?.0 ?? .allChats
-            var firstItemEntryId: ChatListFilterTabEntryId
-            switch firstItem {
-                case .allChats:
-                    firstItemEntryId = .all
-                case let .filter(id, _, _, _):
-                    firstItemEntryId = .filter(id)
-            }
+            var firstItemEntryId: ChatListFilterTabEntryId = resolvedItems.first?.id ?? .all // MARK: Regram — match displayed tab order when !isPremium moves All Chats first.
             // MARK: Regram
             if !strongSelf.initializedFilters {
                 let accountId = strongSelf.context.account.peerId.toInt64()

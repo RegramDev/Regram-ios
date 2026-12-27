@@ -38,6 +38,18 @@ private func hasBannedInlineContent(chatPresentationInterfaceState: ChatPresenta
     }
 }
 
+// MARK: Regram — check sticker restriction separately so entering an emoji in a restricted group suppresses sticker suggestions without showing the inline-bot ban panel.
+private func hasBannedStickers(chatPresentationInterfaceState: ChatPresentationInterfaceState) -> Bool {
+    if let channel = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramChannel {
+        let canBypass = canBypassRestrictions(chatPresentationInterfaceState: chatPresentationInterfaceState)
+        return channel.hasBannedPermission(.banSendStickers, ignoreDefault: canBypass) != nil
+    } else if let group = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramGroup {
+        return group.hasBannedPermission(.banSendStickers)
+    } else {
+        return false
+    }
+}
+
 func textInputContextPanel(context: AccountContext, chatPresentationInterfaceState: ChatPresentationInterfaceState, controllerInteraction: ChatControllerInteraction?, interfaceInteraction: ChatPanelInterfaceInteraction?, currentPanel: ChatInputContextPanelNode?) -> ChatInputContextPanelNode? {
     guard let controllerInteraction else {
         return nil
@@ -57,21 +69,8 @@ func textInputContextPanel(context: AccountContext, chatPresentationInterfaceSta
         return nil
     }
 
-    if hasBannedInlineContent(chatPresentationInterfaceState: chatPresentationInterfaceState) {
-        switch inputQueryResult {
-            case .stickers, .contextRequestResult:
-                if let currentPanel = currentPanel as? DisabledContextResultsChatInputContextPanelNode {
-                    return currentPanel
-                } else {
-                    let panel = DisabledContextResultsChatInputContextPanelNode(context: context, theme: chatPresentationInterfaceState.theme, strings: chatPresentationInterfaceState.strings, fontSize: chatPresentationInterfaceState.fontSize, chatPresentationContext: controllerInteraction.presentationContext)
-                    panel.interfaceInteraction = interfaceInteraction
-                    return panel
-            }
-            default:
-                break
-        }
-    }
-    
+    // MARK: Regram — `.stickers` and `.contextRequestResult` are owned by `inputContextPanelForChatPresentationIntefaceState`,
+    // not the pill-embedded `textInputContextPanel`, so do not instantiate `DisabledContextResultsChatInputContextPanelNode` here.
     switch inputQueryResult {
     case let .stickers(unfilteredResults):
         let _ = unfilteredResults
@@ -188,16 +187,17 @@ func inputContextPanelForChatPresentationIntefaceState(_ chatPresentationInterfa
         return nil
     }
 
+    // MARK: Regram — only show the inline-bot restriction panel for resolved inline-bot queries, not emoji sticker suggestions.
     if hasBannedInlineContent(chatPresentationInterfaceState: chatPresentationInterfaceState) {
         switch inputQueryResult {
-            case .stickers, .contextRequestResult:
+            case let .contextRequestResult(peer, _) where peer != nil:
                 if let currentPanel = currentPanel as? DisabledContextResultsChatInputContextPanelNode {
                     return currentPanel
                 } else {
                     let panel = DisabledContextResultsChatInputContextPanelNode(context: context, theme: chatPresentationInterfaceState.theme, strings: chatPresentationInterfaceState.strings, fontSize: chatPresentationInterfaceState.fontSize, chatPresentationContext: controllerInteraction.presentationContext)
                     panel.interfaceInteraction = interfaceInteraction
                     return panel
-            }
+                }
             default:
                 break
         }
@@ -205,6 +205,10 @@ func inputContextPanelForChatPresentationIntefaceState(_ chatPresentationInterfa
     
     switch inputQueryResult {
         case let .stickers(unfilteredResults):
+            // MARK: Regram — suppress sticker suggestions when stickers are restricted in the chat.
+            if hasBannedStickers(chatPresentationInterfaceState: chatPresentationInterfaceState) {
+                return nil
+            }
             if !unfilteredResults.isEmpty {
                 var results: [FoundStickerItem] = []
                 for result in unfilteredResults {
