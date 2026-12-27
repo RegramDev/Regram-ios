@@ -130,13 +130,7 @@ extension ChatListV2Screen {
             }
             self.rgFolderTabIcons = folderIcons
             let order = chatListV2FolderOrder(items: items, isPremium: isPremium, includeAllIfMissing: !hideAllChats || items.isEmpty) // MARK: Regram
-            var first: ChatListV2FolderId
-            switch effectiveFilterItems.first?.0 ?? .allChats {
-            case .allChats:
-                first = .all
-            case let .filter(id, _, _, _):
-                first = .filter(id)
-            }
+            var first: ChatListV2FolderId = order.first ?? .all // MARK: Regram
             let previousOrder = self.shared.folders?.order ?? []
             let wasInitialized = self.shared.folders != nil
             // MARK: Regram — honor startup folder mode (last / specific) on initial launch.
@@ -574,21 +568,9 @@ extension ChatListV2Screen {
             self.headerContentUpdated(transition: .animated(duration: 0.2, curve: .easeInOut))
         }
         if let reorderedFilterIds {
+            let allowMovingAllChats = self.isPremium // MARK: Regram
             let _ = (self.context.engine.peers.updateChatListFiltersInteractively { stateFilters in
-                var updatedFilters: [ChatListFilter] = []
-                for id in reorderedFilterIds {
-                    if let index = stateFilters.firstIndex(where: { $0.id == id }) {
-                        updatedFilters.append(stateFilters[index])
-                    }
-                }
-                updatedFilters.append(contentsOf: stateFilters.compactMap { filter -> ChatListFilter? in
-                    if !updatedFilters.contains(where: { $0.id == filter.id }) {
-                        return filter
-                    } else {
-                        return nil
-                    }
-                })
-                return updatedFilters
+                return rgReorderedChatListFilters(stateFilters, reorderedIds: reorderedFilterIds, allowMovingAllChats: allowMovingAllChats) // MARK: Regram
             }
             |> deliverOnMainQueue).startStandalone(completed: {
                 completion()

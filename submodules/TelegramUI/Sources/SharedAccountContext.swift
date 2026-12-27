@@ -768,6 +768,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                         switch result {
                             case let .authorized(account):
                                 setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+                                rgRegisterLocalPremiumAccountPeerId(account.peerId) // MARK: Regram — seed local Premium before reading initial accountPeer.isPremium.
                                 let engine = TelegramEngine(account: account)
                                 return combineLatest(
                                     engine.data.get(

@@ -152,6 +152,9 @@ extension ReplayContext {
     /// It set the base to the whole local list, so the next sync found nothing to send and took the server's.
     func applyUpdateChatListFilterOrder(_ order: [Int32]) {
         if !syncChatListFilters {
+            let accountUser = transaction.getPeer(accountPeerId) as? TelegramUser // MARK: Regram
+            let isKnownNonPremium = accountUser.map { !$0.rgIsRealPremium } ?? false // MARK: Regram
+            let isKnownRealPremium = accountUser?.rgIsRealPremium ?? false // MARK: Regram
             let _ = updateChatListFiltersState(transaction: transaction, { state in
                 var state = state
                 if Set(state.filters.map { $0.id }) == Set(order) {
@@ -168,15 +171,22 @@ extension ReplayContext {
                             return lhs.offset < rhs.offset
                         }).map { $0.element }
                     }
+                    let ignoreLocalAllChatsOrder = isKnownNonPremium && state.localAllChatsIndex != nil // MARK: Regram
                     if let remoteFilters = state.remoteFilters {
-                        let localIds = state.filters.map { $0.id }
-                        let baseIds = remoteFilters.map { $0.id }
+                        let localIds = ignoreLocalAllChatsOrder ? state.filters.map { $0.id }.rgWithAllChatsIdFirst() : state.filters.map { $0.id } // MARK: Regram
+                        let baseIds = ignoreLocalAllChatsOrder ? remoteFilters.map { $0.id }.rgWithAllChatsIdFirst() : remoteFilters.map { $0.id } // MARK: Regram
                         let reorderedLocally = localIds != baseIds.filter { localIds.contains($0) } + localIds.filter { !baseIds.contains($0) }
                         if !reorderedLocally {
+                            if isKnownRealPremium { // MARK: Regram
+                                state.localAllChatsIndex = nil
+                            }
                             state.filters = reordered(state.filters)
                         }
                         state.remoteFilters = reordered(remoteFilters)
                     } else {
+                        if isKnownRealPremium { // MARK: Regram
+                            state.localAllChatsIndex = nil
+                        }
                         state.filters = reordered(state.filters)
                         state.remoteFilters = state.filters
                     }
@@ -211,7 +221,9 @@ extension ReplayContext {
                                 }
                             }
                         } else {
+                            let previousFilters = state.filters // MARK: Regram
                             state.filters.remove(at: index)
+                            state.adjustLocalAllChatsPosition(from: previousFilters, to: state.filters) // MARK: Regram
                         }
                         state.remoteFilters = state.filters
                         return state
@@ -238,7 +250,9 @@ extension ReplayContext {
                             }
                         }
                     } else {
+                        let previousFilters = state.filters // MARK: Regram
                         state.filters.remove(at: index)
+                        state.adjustLocalAllChatsPosition(from: previousFilters, to: state.filters) // MARK: Regram
                         if let baseIndex {
                             base.remove(at: baseIndex)
                         }

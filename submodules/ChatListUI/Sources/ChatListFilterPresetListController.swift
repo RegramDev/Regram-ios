@@ -627,19 +627,7 @@ public func chatListFilterPresetListController(context: AccountContext, mode: Ch
                 |> deliverOnMainQueue).startStandalone(next: { [weak updatedFilterOrder] updatedFilterOrderValue in
                     if let updatedFilterOrderValue = updatedFilterOrderValue {
                         let _ = (context.engine.peers.updateChatListFiltersInteractively { filters in
-                            var updatedFilters: [ChatListFilter] = []
-                            for id in updatedFilterOrderValue {
-                                if let index = filters.firstIndex(where: { $0.id == id }) {
-                                    updatedFilters.append(filters[index])
-                                }
-                            }
-                            for filter in filters {
-                                if !updatedFilters.contains(where: { $0.id == filter.id }) {
-                                    updatedFilters.append(filter)
-                                }
-                            }
-                            
-                            return updatedFilters
+                            return rgReorderedChatListFilters(filters, reorderedIds: updatedFilterOrderValue, allowMovingAllChats: isPremium) // MARK: Regram
                         }
                         |> deliverOnMainQueue).start(next: { _ in
                             filtersWithCounts.set(filtersWithCountsSignal)
