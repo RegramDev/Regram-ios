@@ -282,9 +282,7 @@ public func performAppGroupUpgrades(appGroupPath: String, rootPath: String) {
     // Re-signed and enterprise builds can share an App Group container with other apps
     // (such as Surge), so deleting directories outside `telegram-data` wipes their data on launch.
     let _ = appGroupPath
-    DispatchQueue.global(qos: .default).async {
-        let _ = try? FileManager.default.createDirectory(at: URL(fileURLWithPath: rootPath), withIntermediateDirectories: true, attributes: nil)
-    }
+    let _ = try? FileManager.default.createDirectory(at: URL(fileURLWithPath: rootPath), withIntermediateDirectories: true, attributes: nil)
     
     do {
         var resourceValues = URLResourceValues()
