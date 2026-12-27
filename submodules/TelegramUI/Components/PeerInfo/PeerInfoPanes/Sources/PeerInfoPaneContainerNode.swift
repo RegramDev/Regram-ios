@@ -43,6 +43,11 @@ public final class PeerInfoPaneWrapper {
         self.node.parentController = nil
     }
     
+    // MARK: Regram
+    public func invalidateAppliedParams() {
+        self.appliedParams = nil
+    }
+
     public func update(size: CGSize, topInset: CGFloat, sideInset: CGFloat, bottomInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, isScrollingLockedAtTop: Bool, expandProgress: CGFloat, navigationHeight: CGFloat, presentationData: PresentationData, synchronous: Bool, transition: ContainedViewLayoutTransition) {
         if let (currentSize, currentTopInset, currentSideInset, currentBottomInset, _, currentVisibleHeight, currentIsScrollingLockedAtTop, currentExpandProgress, currentNavigationHeight, currentPresentationData) = self.appliedParams {
             if currentSize == size && currentTopInset == topInset, currentSideInset == sideInset && currentBottomInset == bottomInset && currentVisibleHeight == visibleHeight && currentIsScrollingLockedAtTop == isScrollingLockedAtTop && currentExpandProgress == expandProgress && currentNavigationHeight == navigationHeight && currentPresentationData === presentationData {
@@ -734,10 +739,18 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         }
         self.islandMaskColor = color
         for (_, pane) in self.currentPanes {
-            (pane.node as? PeerInfoIslandPane)?.updateIslandMaskColor(color, transition: transition)
+            if let islandPane = pane.node as? PeerInfoIslandPane {
+                islandPane.updateIslandMaskColor(color, transition: transition)
+                // MARK: Regram — v2 panes defer applying islandMaskColor until their next update(); invalidate cached layout params so PeerInfoPaneWrapper does not short-circuit when only the mask color changed.
+                pane.invalidateAppliedParams()
+            }
         }
         for (_, pane) in self.pendingPanes {
-            (pane.pane.node as? PeerInfoIslandPane)?.updateIslandMaskColor(color, transition: .immediate)
+            if let islandPane = pane.pane.node as? PeerInfoIslandPane {
+                islandPane.updateIslandMaskColor(color, transition: .immediate)
+                // MARK: Regram
+                pane.pane.invalidateAppliedParams()
+            }
         }
     }
 

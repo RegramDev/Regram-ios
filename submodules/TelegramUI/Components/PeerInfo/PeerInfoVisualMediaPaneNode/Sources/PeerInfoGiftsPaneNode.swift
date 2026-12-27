@@ -1523,6 +1523,19 @@ public final class PeerInfoGiftsPaneNode: ASDisplayNode, PeerInfoPaneNode, PeerI
         self.receivesPageColor = true
         self.pageColor = color
         self.giftsListView.pageColor = color
+        // MARK: Regram — a non-nil page color is independent of the incoming theme; apply it immediately so
+        // swipe-driven chat-wallpaper reveals (which do not re-run pane layout) keep the pane background in sync.
+        if let color, self.currentParams != nil {
+            peerInfoApplyPageColor(layer: self.backgroundNode.layer, keyPath: "backgroundColor", previous: self.backgroundNode.backgroundColor?.cgColor, color: color, transition: transition, set: {
+                self.backgroundNode.backgroundColor = color
+            })
+            if let panelEdgeEffectView = self.panelEdgeEffectView {
+                let colorLayer = panelEdgeEffectView.colorLayer
+                peerInfoApplyPageColor(layer: colorLayer, keyPath: "backgroundColor", previous: colorLayer.backgroundColor, color: color, transition: transition, set: {
+                    panelEdgeEffectView.updateColor(color: color, transition: .immediate)
+                })
+            }
+        }
     }
 
     /// v2's look switch (set by the pane container with its other v2 switches): the cells' and chips' colours animate
