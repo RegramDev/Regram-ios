@@ -88,6 +88,15 @@ public class RGLocalizationManager {
         let _ = locale
     }
     
+    public func localizedStringIfPresent(_ key: String, _ locale: String) -> String? {
+        let sanitizedLocale = self.sanitizeLocale(locale)
+        return self.findLocalizedString(forKey: key, inLocale: sanitizedLocale, fallbackToDefault: sanitizedLocale == RGFallbackLocale)
+    }
+
+    public func canonicalLocale(_ locale: String) -> String {
+        return self.sanitizeLocale(locale)
+    }
+
     public func preferredLocale(primary: String, secondary: String?) -> String {
         let normalized = sanitizeLocale(primary)
         if self.bundleLocalizations[normalized] != nil { return normalized }
@@ -97,22 +106,22 @@ public class RGLocalizationManager {
     private func sanitizeLocale(_ locale: String) -> String {
         var value = locale.lowercased().replacingOccurrences(of: "_", with: "-")
         if value.hasSuffix("-raw") { value = String(value.dropLast(4)) }
-        if value == "zh" || value.hasPrefix("zh-cn") || value.hasPrefix("zh-sg") || value.hasPrefix("zh-hans") { return "zh-hans" }
-        if value.hasPrefix("zh-tw") || value.hasPrefix("zh-hk") || value.hasPrefix("zh-mo") || value.hasPrefix("zh-hant") { return "zh-hant" }
+        if value == "zh" || value == "zhcn" || value == "zhcncc" || value == "zhhans" || value == "classic-zh-cn" || value.hasPrefix("zh-cn") || value.hasPrefix("zh-sg") || value.hasPrefix("zh-hans") { return "zh-hans" }
+        if value == "zhtw" || value == "zhhk" || value == "zhhant" || value == "taiwan" || value == "hongkong" || value == "cantonese" || value.hasPrefix("zh-tw") || value.hasPrefix("zh-hk") || value.hasPrefix("zh-mo") || value.hasPrefix("zh-hant") { return "zh-hant" }
         if value == "nb" { return "no" }
         if value.hasPrefix("pt-") { return "pt" }
         if self.bundleLocalizations[value] != nil { return value }
         return value.split(separator: "-").first.map(String.init) ?? RGFallbackLocale
     }
 
-    private func findLocalizedString(forKey key: String, inLocale locale: String) -> String? {
+    private func findLocalizedString(forKey key: String, inLocale locale: String, fallbackToDefault: Bool = true) -> String? {
         if let string = self.dictionary(for: locale)[key], !string.isEmpty {
             return string
         }
         if let fallbackLocale = self.fallbackMappings[locale] {
-            return self.findLocalizedString(forKey: key, inLocale: fallbackLocale)
+            return self.findLocalizedString(forKey: key, inLocale: fallbackLocale, fallbackToDefault: fallbackToDefault)
         }
-        if locale != RGFallbackLocale {
+        if fallbackToDefault && locale != RGFallbackLocale {
             return self.dictionary(for: RGFallbackLocale)[key]
         }
         return nil

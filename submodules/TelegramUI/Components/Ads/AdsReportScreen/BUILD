@@ -32,6 +32,7 @@ swift_library(
         "//submodules/TelegramUI/Components/ListActionItemComponent",
         "//submodules/TelegramUI/Components/NavigationStackComponent",
         "//submodules/TelegramUI/Components/GlassBarButtonComponent",
+        "//Reza/RGStrings:RGStrings", # MARK: Regram
     ],
     visibility = [
         "//visibility:public",

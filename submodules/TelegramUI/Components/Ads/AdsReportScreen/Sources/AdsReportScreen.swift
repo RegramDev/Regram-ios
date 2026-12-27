@@ -19,6 +19,7 @@ import UndoUI
 import AccountContext
 import BundleIconComponent
 import GlassBarButtonComponent
+import RGStrings // MARK: Regram
 
 private enum ReportResult {
     case reported
@@ -90,6 +91,7 @@ private final class SheetPageContent: CombinedComponent {
             let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
             let theme = environment.theme
             let strings = environment.strings
+            let languageCode = strings.rgLanguageCode // MARK: Regram
             
             let sideInset: CGFloat = 16.0 + environment.safeInsets.left
             
@@ -107,7 +109,7 @@ private final class SheetPageContent: CombinedComponent {
             let constrainedTitleWidth = context.availableSize.width - 60.0 * 2.0
             
             let title = title.update(
-                component: Text(text: strings.ReportAd_Title, font: Font.semibold(17.0), color: theme.list.itemPrimaryTextColor),
+                component: Text(text: rgLocalizedReportText(strings.ReportAd_Title, languageCode: languageCode), font: Font.semibold(17.0), color: theme.list.itemPrimaryTextColor), // MARK: Regram
                 availableSize: CGSize(width: constrainedTitleWidth, height: context.availableSize.height),
                 transition: .immediate
             )
@@ -118,7 +120,7 @@ private final class SheetPageContent: CombinedComponent {
             
             if let subtitleText = component.title {
                 let subtitle = subtitle.update(
-                    component: MultilineTextComponent(text: .plain(NSAttributedString(string: subtitleText, font: Font.regular(13.0), textColor: theme.list.itemSecondaryTextColor)), truncationType: .end, maximumNumberOfLines: 1),
+                    component: MultilineTextComponent(text: .plain(NSAttributedString(string: rgLocalizedReportText(subtitleText, languageCode: languageCode), font: Font.regular(13.0), textColor: theme.list.itemSecondaryTextColor)), truncationType: .end, maximumNumberOfLines: 1), // MARK: Regram
                     availableSize: CGSize(width: constrainedTitleWidth, height: context.availableSize.height),
                     transition: .immediate
                 )
@@ -133,7 +135,9 @@ private final class SheetPageContent: CombinedComponent {
             
             var items: [AnyComponentWithIdentity<Empty>] = []
             for item in component.items  {
-                items.append(AnyComponentWithIdentity(id: item.title, component: AnyComponent(ListActionItemComponent(
+                // MARK: Regram — key rows by opaque server option bytes when present so localized titles cannot collide.
+                let itemId: AnyHashable = item.option.isEmpty ? AnyHashable(item.title) : AnyHashable(item.option)
+                items.append(AnyComponentWithIdentity(id: itemId, component: AnyComponent(ListActionItemComponent(
                     theme: theme,
                     style: .glass,
                     title: AnyComponent(VStack([
@@ -159,7 +163,7 @@ private final class SheetPageContent: CombinedComponent {
                     style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
-                            string: component.subtitle.uppercased(),
+                            string: rgLocalizedReportText(component.subtitle, languageCode: languageCode).uppercased(), // MARK: Regram
                             font: Font.regular(presentationData.listsFontSize.itemListBaseHeaderFontSize),
                             textColor: theme.list.freeTextColor
                         )),
@@ -312,6 +316,7 @@ private final class SheetContent: CombinedComponent {
                 )
             }
             
+            let languageCode = environment.strings.rgLanguageCode // MARK: Regram
             var items: [AnyComponentWithIdentity<EnvironmentType>] = []
             items.append(AnyComponentWithIdentity(id: items.count, component: AnyComponent(
                 SheetPageContent(
@@ -319,7 +324,7 @@ private final class SheetContent: CombinedComponent {
                     title: nil,
                     subtitle: component.title,
                     items: component.options.map {
-                        SheetPageContent.Item(title: $0.text, option: $0.option)
+                        SheetPageContent.Item(title: rgLocalizedReportText($0.text, languageCode: languageCode), option: $0.option) // MARK: Regram
                     },
                     action: { item in
                         action(item)
@@ -333,7 +338,7 @@ private final class SheetContent: CombinedComponent {
                         title: pushedOption.title,
                         subtitle: pushedOption.subtitle,
                         items: pushedOption.options.map {
-                            SheetPageContent.Item(title: $0.text, option: $0.option)
+                            SheetPageContent.Item(title: rgLocalizedReportText($0.text, languageCode: languageCode), option: $0.option) // MARK: Regram
                         },
                         action: { item in
                             action(item)
