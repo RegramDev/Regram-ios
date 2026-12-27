@@ -2,6 +2,7 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 
 rgdeps = [
+    "//Reza/RGAppGroupIdentifier:RGAppGroupIdentifier",
     "//Reza/RGDebugUI:RGDebugUI",
     "//Reza/RGLogging:RGLogging",
     "//Reza/RGLoggingComposer:RGLoggingComposer",

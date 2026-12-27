@@ -679,6 +679,47 @@ public class RGSimpleSettings {
         Keys.filterNotifications.rawValue: false,
         Keys.saveEditHistory.rawValue: true,
     ]
+
+    // MARK: Regram — canonical list of every key persisted in the shared App Group UserDefaults
+    // suite. Kept `static` so full-wipe cleanup can clear them without instantiating `.shared`
+    // (which would run `migrate()` and write keys back).
+    public static let sharedUserDefaultsKeys: [String] = [
+        Keys.pinnedMessageNotifications.rawValue,
+        Keys.mentionsAndRepliesNotifications.rawValue,
+        Keys.showRepostToStoryV2.rawValue,
+        Keys.messageFilterRules.rawValue,
+        Keys.blockedPeerIds.rawValue,
+        Keys.groupHiddenSenders.rawValue,
+        Keys.groupNotificationSenders.rawValue,
+        Keys.messageFilterDisabledPeerIds.rawValue,
+        Keys.antiRevokePeerIds.rawValue,
+        Keys.antiRevokeDisabledPeerIds.rawValue,
+        Keys.ghostDontReadStories.rawValue,
+        Keys.ghostDontSendOnline.rawValue,
+        Keys.ghostDontSendTyping.rawValue,
+        Keys.panguSpacing.rawValue,
+        Keys.filterNotifications.rawValue,
+        Keys.saveEditHistory.rawValue,
+        Keys.disableAllAds.rawValue,
+        Keys.antiRevoke.rawValue,
+        Keys.antiRevokeIgnoreBots.rawValue,
+        Keys.antiAutoDelete.rawValue,
+        Keys.antiSelfDestruct.rawValue,
+        Keys.antiScreenshotNotification.rawValue,
+        Keys.allowSavingProtectedContent.rawValue,
+        Keys.allowDownloadingStories.rawValue,
+        "migrated_\(Keys.showRepostToStory.rawValue)",
+        "migrated_\(Keys.saveEditHistory.rawValue)",
+        "pinnedMessageNotificationsExceptions",
+        "mentionsAndRepliesNotificationsExceptions",
+        "customDoHEnabled",
+        "customDoHEndpoint",
+        "ipVersionPolicy",
+        Keys.localDNSForProxyHost.rawValue,
+        "disableBackupAddresses",
+        RGNotificationExperiment.key,
+        "legacyNotificationsFix"
+    ]
     
     @UserDefault(key: Keys.hidePhoneInSettings.rawValue)
     public var hidePhoneInSettings: Bool

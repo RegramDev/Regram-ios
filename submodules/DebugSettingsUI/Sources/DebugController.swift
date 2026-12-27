@@ -1,4 +1,5 @@
 // MARK: Regram
+import RGAppGroupIdentifier
 import RGLogging
 import RGLoggingComposer
 import RGSimpleSettings
@@ -653,7 +654,10 @@ private enum DebugLogAction {
 
             let allStats: Signal<Data, NoError> = Signal { subscriber in
                 DispatchQueue.global().async {
-                    let log = collectRawStorageUsageReport(containerPath: context.sharedContext.applicationBindings.containerPath)
+                    // MARK: Regram — do not enumerate sibling apps' directories in a shared App Group container.
+                    let containerPath = context.sharedContext.applicationBindings.containerPath
+                    let reportPath = rgOwnsDataContainerExclusively() ? containerPath : rootPathForBasePath(containerPath)
+                    let log = collectRawStorageUsageReport(containerPath: reportPath)
                     subscriber.putNext(log.data(using: .utf8) ?? Data())
                 }
 

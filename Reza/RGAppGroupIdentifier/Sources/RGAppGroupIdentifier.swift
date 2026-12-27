@@ -224,6 +224,20 @@ private final class RGGrantedEntitlements {
         self.loadIfNeeded()
         return (self.values["com.apple.security.application-groups"] as? [String]) ?? []
     }
+
+    func applicationIdentifier() -> String? {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        self.loadIfNeeded()
+        return self.values["application-identifier"] as? String
+    }
+
+    func keychainAccessGroups() -> [String] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        self.loadIfNeeded()
+        return (self.values["keychain-access-groups"] as? [String]) ?? []
+    }
 }
 
 /// Whether the signature this process is running under grants `entitlement`.
@@ -312,6 +326,79 @@ private final class RGAppGroupResolution {
 /// synthesizing `group.<bundle id>`.
 public func rgResolvedAppGroupIdentifier() -> String? {
     return RGAppGroupResolution.shared.resolve()?.identifier
+}
+
+/// Pure decision helper for `rgOwnsDataContainerExclusively()`, exposed for offline tests.
+public func rgIsExclusiveDataContainer(
+    isSandboxOnly: Bool,
+    bundleIdentifier: String?,
+    resolvedAppGroup: String?,
+    ownAppGroup: String
+) -> Bool {
+    if isSandboxOnly {
+        return true
+    }
+    guard let bundleIdentifier, !bundleIdentifier.isEmpty,
+          let resolvedAppGroup else {
+        return false
+    }
+    return resolvedAppGroup == ownAppGroup
+}
+
+/// Whether this process exclusively owns its resolved data container (`group.<bundle id>` or the
+/// private sandbox-only directory), rather than sharing an App Group borrowed from a third-party or
+/// enterprise re-signing profile that co-resident apps may also store data in.
+public func rgOwnsDataContainerExclusively() -> Bool {
+    return rgIsExclusiveDataContainer(
+        isSandboxOnly: rgIsSandboxOnlyBuild,
+        bundleIdentifier: Bundle.main.bundleIdentifier,
+        resolvedAppGroup: rgResolvedAppGroupIdentifier(),
+        ownAppGroup: rgOwnAppGroupIdentifier()
+    )
+}
+
+/// Pure decision helper for `rgOwnsKeychainExclusively()`, exposed for offline tests.
+///
+/// Keychain visibility is broader than the selected data container: iOS grants access to every
+/// entry in `keychain-access-groups` (including `TEAMID.*` wildcards) and every entry in
+/// `com.apple.security.application-groups`, and sandbox-only builds (such as LiveContainer /
+/// LCSign) can share a host keychain.
+public func rgIsExclusiveKeychain(
+    isSandboxOnly: Bool,
+    applicationIdentifier: String?,
+    keychainAccessGroups: [String],
+    appGroups: [String],
+    ownAppGroup: String
+) -> Bool {
+    guard !isSandboxOnly,
+          let appId = applicationIdentifier,
+          !appId.isEmpty,
+          !appId.contains("*") else {
+        return false
+    }
+    let nonEmptyKeychainGroups = keychainAccessGroups.filter { !$0.isEmpty }
+    if nonEmptyKeychainGroups.contains(where: { $0.contains("*") || $0 != appId }) {
+        return false
+    }
+    let nonEmptyAppGroups = appGroups.filter { !$0.isEmpty }
+    if nonEmptyAppGroups.contains(where: { $0 != ownAppGroup }) {
+        return false
+    }
+    return true
+}
+
+/// Whether an unscoped Keychain delete can only affect this app's own items.
+public func rgOwnsKeychainExclusively() -> Bool {
+    guard rgOwnsDataContainerExclusively() else {
+        return false
+    }
+    return rgIsExclusiveKeychain(
+        isSandboxOnly: rgIsSandboxOnlyBuild,
+        applicationIdentifier: RGGrantedEntitlements.shared.applicationIdentifier(),
+        keychainAccessGroups: RGGrantedEntitlements.shared.keychainAccessGroups(),
+        appGroups: RGGrantedEntitlements.shared.appGroups(),
+        ownAppGroup: rgOwnAppGroupIdentifier()
+    )
 }
 
 /// The App Group this process shares with the rest of the app.
