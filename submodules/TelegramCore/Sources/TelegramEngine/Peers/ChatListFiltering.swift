@@ -1307,16 +1307,7 @@ struct ChatListFiltersState: Codable, Equatable {
         self.localTagColors = self.localTagColors.filter { ids.contains($0.key) }
         self.restoreLocalTagColors()
         // MARK: Regram — clamp or clear local "All Chats" placement and re-apply it.
-        if self.filters.count <= 1 || !self.filters.contains(.allChats) {
-            self.localAllChatsIndex = nil
-        } else if let targetIndex = self.localAllChatsIndex {
-            if targetIndex <= 0 {
-                self.localAllChatsIndex = nil
-            } else {
-                self.localAllChatsIndex = min(targetIndex, self.filters.count - 1)
-            }
-        }
-        self.restoreLocalAllChatsPosition()
+        self.normalizeLocalAllChatsPosition()
         if self.updates.isEmpty {
             return
         }
@@ -2167,11 +2158,21 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
             // The local folders move with it (the merge applied onto them, as the last write does), so a sync stopped
             // after this write leaves the two agreeing: the base alone moved made a folder made elsewhere read as
             // deleted here, and one deleted elsewhere as made here, by the next sync.
+            let expectedLocalAllChatsIndex = Atomic<Int?>(value: settings.localAllChatsIndex) // MARK: Regram
             let storeAtAnswer = storeAnswered({ state in
                 let currentFilters = state.filters
                 let nextFilters = chatListFiltersMergedOntoCurrent(current: currentFilters, read: localFilters, merged: mergedFilters)
-                state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters) // MARK: Regram
+                let unchangedLocalAllChats = state.localAllChatsIndex == settings.localAllChatsIndex // MARK: Regram
+                if isKnownRealPremium && (!reorderedLocally || !reorderNeeded) && unchangedLocalAllChats { // MARK: Regram
+                    state.localAllChatsIndex = nil
+                } else {
+                    state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters) // MARK: Regram
+                }
                 state.filters = nextFilters
+                state.normalizeLocalAllChatsPosition() // MARK: Regram
+                if unchangedLocalAllChats { // MARK: Regram — capture post-adjustment index for final transaction check.
+                    let _ = expectedLocalAllChatsIndex.swap(state.localAllChatsIndex)
+                }
                 var base = state.remoteFilters ?? []
                 for remoteFilter in remoteFilters {
                     guard let merged = mergedFilters.first(where: { $0.id == remoteFilter.id }) else {
@@ -2225,7 +2226,7 @@ func synchronizeChatListFilters(transaction: Transaction, accountPeerId: PeerId,
                         let currentFilters = state.filters
                         let nextFilters = chatListFiltersMergedOntoCurrent(current: currentFilters, read: localFilters, merged: mergedFilters)
                         let reorderCompleted = !reorderNeeded || reorderSucceeded.with { $0 }
-                        if isKnownRealPremium && reorderCompleted && state.localAllChatsIndex == settings.localAllChatsIndex { // MARK: Regram
+                        if isKnownRealPremium && reorderCompleted && state.localAllChatsIndex == expectedLocalAllChatsIndex.with({ $0 }) { // MARK: Regram
                             state.localAllChatsIndex = nil
                         } else {
                             state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters) // MARK: Regram

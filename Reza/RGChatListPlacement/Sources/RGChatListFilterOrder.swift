@@ -61,6 +61,15 @@ public func rgReorderedChatListFilters(
     return updatedFilters
 }
 
+/// Returns `filters` in display order for folder lists and settings: preserves custom `.allChats` placement
+/// when `allowMovingAllChats` is true, and clamps `.allChats` to index 0 otherwise.
+public func rgDisplayChatListFilters(
+    _ filters: [ChatListFilter],
+    allowMovingAllChats: Bool
+) -> [ChatListFilter] {
+    return allowMovingAllChats ? filters : filters.rgWithAllChatsFirst()
+}
+
 extension ChatListFiltersState {
     /// Records the user's explicit `.allChats` index after an interactive folder edit.
     /// - Moving `.allChats` to index 0 clears the local override (`nil`).
@@ -108,6 +117,20 @@ extension ChatListFiltersState {
             let adjusted = targetIndex - removedBeforeCount
             self.localAllChatsIndex = adjusted > 0 ? min(adjusted, nextFilters.count - 1) : nil
         }
+    }
+
+    /// Clamps or clears `localAllChatsIndex` against `self.filters` and re-applies it.
+    mutating func normalizeLocalAllChatsPosition() {
+        if self.filters.count <= 1 || !self.filters.contains(.allChats) {
+            self.localAllChatsIndex = nil
+        } else if let targetIndex = self.localAllChatsIndex {
+            if targetIndex <= 0 {
+                self.localAllChatsIndex = nil
+            } else {
+                self.localAllChatsIndex = min(targetIndex, self.filters.count - 1)
+            }
+        }
+        self.restoreLocalAllChatsPosition()
     }
 
     /// Re-applies `localAllChatsIndex` onto `self.filters`.

@@ -53,7 +53,8 @@ if not args.baseline:
         ' isKnownRealPremium: Bool,\n'
         ' isPull: Bool,\n'
         ' reorderSucceeds: Bool = true,\n'
-        ' duringFlightEdit: ((inout ChatListFiltersState) -> Void)? = nil\n'
+        ' duringFlightEdit: ((inout ChatListFiltersState) -> Void)? = nil,\n'
+        ' afterStoreAtAnswerEdit: ((inout ChatListFiltersState) -> Void)? = nil\n'
         ') -> SyncSimulationResult {\n'
         ' let settings = state\n'
         ' let ignoreLocalTagColorDiff = !settings.localTagColors.isEmpty && (isKnownNonPremium || isPull)\n'
@@ -93,19 +94,30 @@ if not args.baseline:
         + three_way_body +
         ' let reorderNeeded = mergedFilterIds != remoteFilterIds\n'
         ' let reorderCompleted = !reorderNeeded || reorderSucceeds\n'
+        ' var expectedLocalAllChatsIndex = settings.localAllChatsIndex\n'
         ' // storeAtAnswer\n'
         ' do {\n'
         '  let currentFilters = state.filters\n'
         '  let nextFilters = chatListFiltersMergedOntoCurrent(current: currentFilters, read: localFilters, merged: mergedFilters)\n'
-        '  state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters)\n'
+        '  let unchangedLocalAllChats = state.localAllChatsIndex == settings.localAllChatsIndex\n'
+        '  if isKnownRealPremium && (!reorderedLocally || !reorderNeeded) && unchangedLocalAllChats {\n'
+        '   state.localAllChatsIndex = nil\n'
+        '  } else {\n'
+        '   state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters)\n'
+        '  }\n'
         '  state.filters = nextFilters\n'
+        '  state.normalizeLocalAllChatsPosition()\n'
+        '  if unchangedLocalAllChats {\n'
+        '   expectedLocalAllChatsIndex = state.localAllChatsIndex\n'
+        '  }\n'
         '  state.normalize()\n'
         ' }\n'
+        ' afterStoreAtAnswerEdit?(&state)\n'
         ' // final transaction\n'
         ' do {\n'
         '  let currentFilters = state.filters\n'
         '  let nextFilters = chatListFiltersMergedOntoCurrent(current: currentFilters, read: localFilters, merged: mergedFilters)\n'
-        '  if isKnownRealPremium && reorderCompleted && state.localAllChatsIndex == settings.localAllChatsIndex {\n'
+        '  if isKnownRealPremium && reorderCompleted && state.localAllChatsIndex == expectedLocalAllChatsIndex {\n'
         '   state.localAllChatsIndex = nil\n'
         '  } else {\n'
         '   state.adjustLocalAllChatsPosition(from: currentFilters, to: nextFilters)\n'
@@ -462,6 +474,58 @@ extra_order_tests = r'''
   var accountB = ChatListFiltersState.default
   applyRemote(&accountB, serverBaseline, false)
   check(accountB.localAllChatsIndex == nil && accountB.filters.map(\.id) == [0, 2, 3, 4, 5, 6], "localAllChatsIndex is isolated per account")
+
+  // Verifier Finding 1a: Real Premium moves All Chats while a folder before it was remotely deleted; localAllChatsIndex must still clear after reorder succeeds.
+  var premRemoteDel = ChatListFiltersState.default
+  applyRemote(&premRemoteDel, serverBaseline, false, isKnownRealPremium: true)
+  edit(&premRemoteDel, rgReorderedChatListFilters(premRemoteDel.filters, reorderedIds: [2, 3, 4, 5, 0, 6], allowMovingAllChats: true))
+  check(premRemoteDel.localAllChatsIndex == 4, "setup Real Premium move to index 4")
+  let serverWithout3: [ChatListFilter] = [.allChats, folder(2, nil), folder(4, nil), folder(5, nil), folder(6, nil)]
+  let premRemoteDelSync = simulateSync(&premRemoteDel, remoteFilters: serverWithout3, remoteTagsEnabled: false, isKnownNonPremium: false, isKnownRealPremium: true, isPull: false)
+  check(premRemoteDelSync.uploadedOrder == [2, 4, 5, 0, 6], "Real Premium uploads adjusted order without deleted folder 3")
+  check(premRemoteDel.filters.map(\.id) == [2, 4, 5, 0, 6] && premRemoteDel.remoteFilters?.map(\.id) == [2, 4, 5, 0, 6], "Real Premium keeps adjusted order in filters and remoteFilters")
+  check(premRemoteDel.localAllChatsIndex == nil, "Real Premium clears localAllChatsIndex after storeAtAnswer adjustment + successful reorder")
+
+  // Verifier Finding 1b: Real Premium migrated localAllChatsIndex + Desktop moves All Chats to 0 & adds f7 + local renames f2 -> must NOT clobber Desktop's order.
+  var premDesktopMove = try decoder.decode(ChatListFiltersState.self, from: JSONSerialization.data(withJSONObject: b34673Object))
+  check(premDesktopMove.localAllChatsIndex == 4, "setup migrated Real Premium localAllChatsIndex = 4")
+  edit(&premDesktopMove, [folder(2, nil, title: "local-renamed"), folder(3, nil), folder(4, nil), folder(5, nil), .allChats, folder(6, nil)])
+  let desktopMovedWith7: [ChatListFilter] = [.allChats, folder(2, nil), folder(3, nil), folder(4, nil), folder(5, nil), folder(6, nil), folder(7, nil)]
+  let premDesktopSync = simulateSync(&premDesktopMove, remoteFilters: desktopMovedWith7, remoteTagsEnabled: false, isKnownNonPremium: false, isKnownRealPremium: true, isPull: false)
+  check(!premDesktopSync.reorderedLocally && premDesktopSync.uploadedOrder == nil, "local rename without reorder accepts Desktop's order")
+  check(premDesktopMove.localAllChatsIndex == nil, "storeAtAnswer clears migrated localAllChatsIndex when taking Desktop's order")
+  check(premDesktopMove.filters.map(\.id) == [0, 2, 3, 4, 5, 6, 7] && premDesktopMove.remoteFilters?.map(\.id) == [0, 2, 3, 4, 5, 6, 7], "Desktop's All Chats at index 0 is preserved and not clobbered by normalize()")
+
+  // Verifier Finding 1c: Real Premium migrated localAllChatsIndex + Desktop moves All Chats to 0 + local creates f8 (reorderNeeded == true, reorderedLocally == false).
+  var premDesktopCreate = try decoder.decode(ChatListFiltersState.self, from: JSONSerialization.data(withJSONObject: b34673Object))
+  edit(&premDesktopCreate, premDesktopCreate.filters + [folder(8, nil, title: "new")])
+  let premCreateSync = simulateSync(&premDesktopCreate, remoteFilters: serverBaseline, remoteTagsEnabled: false, isKnownNonPremium: false, isKnownRealPremium: true, isPull: false)
+  check(!premCreateSync.reorderedLocally && premCreateSync.uploadedOrder == [0, 2, 3, 4, 5, 6, 8], "creating folder without reordering preserves Desktop's All Chats at 0")
+  check(premDesktopCreate.localAllChatsIndex == nil && premDesktopCreate.filters.map(\.id) == [0, 2, 3, 4, 5, 6, 8], "migrated localAllChatsIndex cleared cleanly even when reorderNeeded is true for new folder")
+
+  // Verifier Finding 1d: Real Premium edits All Chats again AFTER storeAtAnswer and BEFORE final transaction -> newer local move is preserved.
+  var premMidFlight = ChatListFiltersState.default
+  applyRemote(&premMidFlight, serverBaseline, false, isKnownRealPremium: true)
+  edit(&premMidFlight, rgReorderedChatListFilters(premMidFlight.filters, reorderedIds: [2, 3, 4, 5, 0, 6], allowMovingAllChats: true))
+  let _ = simulateSync(
+   &premMidFlight,
+   remoteFilters: serverBaseline,
+   remoteTagsEnabled: false,
+   isKnownNonPremium: false,
+   isKnownRealPremium: true,
+   isPull: false,
+   afterStoreAtAnswerEdit: { state in
+    edit(&state, rgReorderedChatListFilters(state.filters, reorderedIds: [2, 3, 0, 4, 5, 6], allowMovingAllChats: true))
+   }
+  )
+  check(premMidFlight.filters.map(\.id) == [2, 3, 0, 4, 5, 6] && premMidFlight.localAllChatsIndex == 2, "mid-flight Real Premium move after storeAtAnswer is not cleared by completing first reorder")
+
+  // Verifier Finding 2: rgDisplayChatListFilters clamps All Chats to index 0 when Local Premium is turned off, matching ChatListV2/ChatListController and keeping Settings reorder working.
+  let movedFilters: [ChatListFilter] = [folder(2, nil), folder(3, nil), folder(4, nil), folder(5, nil), .allChats, folder(6, nil)]
+  check(rgDisplayChatListFilters(movedFilters, allowMovingAllChats: true).map(\.id) == [2, 3, 4, 5, 0, 6], "display helper keeps custom All Chats order when Premium/Local Premium is on")
+  check(rgDisplayChatListFilters(movedFilters, allowMovingAllChats: false).map(\.id) == [0, 2, 3, 4, 5, 6], "display helper clamps All Chats to index 0 when Local Premium is turned off")
+  let hiddenVisibleFilters: [ChatListFilter] = [folder(2, nil), folder(3, nil), folder(4, nil)]
+  check(rgDisplayChatListFilters(hiddenVisibleFilters, allowMovingAllChats: false).map(\.id) == [2, 3, 4], "display helper preserves visible folders when All Chats is hidden")
 '''
 
 tests = tests.replace(

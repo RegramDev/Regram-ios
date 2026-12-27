@@ -4081,14 +4081,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 resolvedItems = []
             }
             
-            let firstItem = countAndFilterItems.1.first?.0 ?? .allChats
-            var firstItemEntryId: ChatListFilterTabEntryId
-            switch firstItem {
-                case .allChats:
-                    firstItemEntryId = .all
-                case let .filter(id, _, _, _):
-                    firstItemEntryId = .filter(id)
-            }
+            var firstItemEntryId: ChatListFilterTabEntryId = resolvedItems.first?.id ?? .all // MARK: Regram — match displayed tab order when !isPremium moves All Chats first.
             // MARK: Regram
             if !strongSelf.initializedFilters {
                 let accountId = strongSelf.context.account.peerId.toInt64()
