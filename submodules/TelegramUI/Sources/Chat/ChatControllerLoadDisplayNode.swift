@@ -2010,18 +2010,26 @@ extension ChatControllerImpl {
                                 (self.navigationController as? NavigationController)?.pushViewController(controller)
                             })
                         case "toCloud":
-                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false, resetCurrent: true)
+                            strongSelf.rgRouteSelectedForward(messageIds: forwardMessageIds, directToSavedMessages: true) {
+                                strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false, resetCurrent: true)
+                            }
                         case "hideNames":
-                            strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                            strongSelf.rgRouteSelectedForward(messageIds: forwardMessageIds, directToSavedMessages: false) {
+                                strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                            }
                         case "rgForceForward":
                             strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: false, resetSelection: true)
                         case "rgForceForwardToCloud":
                             strongSelf.rgForceForwardMessages(messageIds: forwardMessageIds, directToSavedMessages: true, resetSelection: true)
                         default:
-                            strongSelf.forwardMessages(messageIds: forwardMessageIds)
+                            strongSelf.rgRouteSelectedForward(messageIds: forwardMessageIds, directToSavedMessages: false) {
+                                strongSelf.forwardMessages(messageIds: forwardMessageIds)
+                            }
                         }
                     } else {
-                        strongSelf.forwardMessages(messageIds: forwardMessageIds)
+                        strongSelf.rgRouteSelectedForward(messageIds: forwardMessageIds, directToSavedMessages: false) {
+                            strongSelf.forwardMessages(messageIds: forwardMessageIds)
+                        }
                     }
                 }
             }

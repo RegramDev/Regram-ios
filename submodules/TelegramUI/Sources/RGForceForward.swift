@@ -11,6 +11,7 @@ import PresentationDataUtils
 import TextFormat
 import UndoUI
 import ChatInterfaceState
+import RGSimpleSettings
 import RGStrings
 
 private struct RGForceForwardTarget {
@@ -31,14 +32,71 @@ private struct RGForceForwardItem {
     let mediaKind: RGForceForwardMediaKind
 }
 
+enum RGSelectedForwardRoute: Equatable {
+    case normal
+    case forceForward
+    case blocked
+}
+
+func rgMessageRequiresForceForward(
+    message: Message,
+    peer: Peer?,
+    cachedPeerData: CachedPeerData?
+) -> Bool {
+    if message.id.peerId.namespace == Namespaces.Peer.SecretChat || message.containsSecretMedia {
+        return false
+    }
+    if message.flags.contains(.CopyProtected) {
+        return true
+    }
+    if let channel = peer as? TelegramChannel, channel.flags.contains(.copyProtectionEnabled) {
+        return true
+    }
+    if let group = peer as? TelegramGroup, group.flags.contains(.copyProtectionEnabled) {
+        return true
+    }
+    if let cachedUserData = cachedPeerData as? CachedUserData,
+       cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+        return true
+    }
+    return false
+}
+
+func rgResolveSelectedForwardRoute(
+    messages: [Message],
+    peerForId: (PeerId) -> Peer?,
+    cachedPeerDataForId: (PeerId) -> CachedPeerData?
+) -> RGSelectedForwardRoute {
+    var requiresForceForward = false
+    for message in messages {
+        if message.id.peerId.namespace == Namespaces.Peer.SecretChat || message.containsSecretMedia {
+            return .blocked
+        }
+        if !requiresForceForward {
+            let peer = peerForId(message.id.peerId) ?? message.peers[message.id.peerId]
+            let cachedData = cachedPeerDataForId(message.id.peerId)
+            if rgMessageRequiresForceForward(message: message, peer: peer, cachedPeerData: cachedData) {
+                requiresForceForward = true
+            }
+        }
+    }
+    return requiresForceForward ? .forceForward : .normal
+}
+
 private func rgFilterForceForwardableMessages(_ messages: [Message]) -> [RGForceForwardItem] {
     var items: [RGForceForwardItem] = []
     for message in messages {
-        // Never bypass secret / self-destructing media timers.
+        // Never bypass secret chats or secret / self-destructing media timers.
+        if message.id.peerId.namespace == Namespaces.Peer.SecretChat {
+            continue
+        }
         if message.containsSecretMedia || message.attributes.contains(where: { $0 is AutoremoveTimeoutMessageAttribute || $0 is AutoclearTimeoutMessageAttribute }) {
             continue
         }
         if message.flags.isSending || message.flags.contains(.Failed) {
+            continue
+        }
+        if message.media.contains(where: { $0 is TelegramMediaAction || $0 is TelegramMediaExpiredContent }) {
             continue
         }
 
@@ -321,6 +379,36 @@ private func rgBuildForceForwardEnqueueMessages(
 }
 
 extension ChatControllerImpl {
+    func rgRouteSelectedForward(
+        messageIds: [EngineMessage.Id],
+        directToSavedMessages: Bool,
+        fallback: @escaping () -> Void
+    ) {
+        guard RGSimpleSettings.shared.allowSavingProtectedContent, !messageIds.isEmpty else {
+            fallback()
+            return
+        }
+        let _ = (self.context.account.postbox.transaction { transaction -> RGSelectedForwardRoute in
+            let messages = messageIds.compactMap { transaction.getMessage($0) }
+            return rgResolveSelectedForwardRoute(
+                messages: messages,
+                peerForId: { transaction.getPeer($0) },
+                cachedPeerDataForId: { transaction.getPeerCachedData(peerId: $0) }
+            )
+        }
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] route in
+            guard let self else { return }
+            switch route {
+            case .normal:
+                fallback()
+            case .forceForward:
+                self.rgForceForwardMessages(messageIds: messageIds, directToSavedMessages: directToSavedMessages, resetSelection: true)
+            case .blocked:
+                break
+            }
+        })
+    }
+
     func rgForceForwardMessages(
         messageIds: [EngineMessage.Id],
         directToSavedMessages: Bool = false,

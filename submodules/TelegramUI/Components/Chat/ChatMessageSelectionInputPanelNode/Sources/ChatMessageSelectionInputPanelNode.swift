@@ -393,7 +393,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             } else {
                 self.interfaceInteraction?.displayCopyProtectionTip(self.cloudButton, false)
             }
-        } else {
+        } else if !self.cloudButton.isImplicitlyDisabled {
             self.interfaceInteraction?.forwardSelectedMessages("toCloud")
         }
     }
@@ -409,7 +409,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             } else {
                 self.interfaceInteraction?.displayCopyProtectionTip(self.forwardHideNamesButton, false)
             }
-        } else {
+        } else if !self.forwardHideNamesButton.isImplicitlyDisabled {
             self.interfaceInteraction?.forwardSelectedMessages("hideNames")
         }
     }
@@ -419,7 +419,12 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             return
         }
         if let actions = self.actions, actions.isCopyProtected {
-            self.interfaceInteraction?.displayCopyProtectionTip(self.shareButton, true)
+            // MARK: Regram — honor allowSavingProtectedContent for local external share (non-secret media).
+            if RGSimpleSettings.shared.allowSavingProtectedContent && !self.shareButton.isImplicitlyDisabled {
+                self.interfaceInteraction?.shareSelectedMessages()
+            } else {
+                self.interfaceInteraction?.displayCopyProtectionTip(self.shareButton, true)
+            }
         } else if !self.shareButton.isImplicitlyDisabled {
             self.interfaceInteraction?.shareSelectedMessages()
         }
@@ -693,7 +698,11 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             }
             return false
         }()
-        self.summaryButton.isHidden = !RGSimpleSettings.shared.messageSummaryEnabled || interfaceState.renderedPeer?.peer is TelegramSecretChat || interfaceState.copyProtectionEnabled || rgRawPeerCopyProtected || self.actions?.isCopyProtected == true
+        let rgForceForwardActive = (self.actions?.isCopyProtected == true) && RGSimpleSettings.shared.allowSavingProtectedContent && !self.forwardButton.isImplicitlyDisabled
+        let rgLanguage = interfaceState.strings.rgLanguageCode
+        self.forwardButton.accessibilityLabel = rgForceForwardActive ? "ContextMenu.ForceForward".i18n(rgLanguage) : interfaceState.strings.VoiceOver_MessageContextForward
+        self.forwardHideNamesButton.accessibilityLabel = rgForceForwardActive ? "ContextMenu.ForceForward".i18n(rgLanguage) : "Repeat.ForwardNoQuote".i18n(rgLanguage)
+        self.summaryButton.isHidden = self.peerMedia || !RGSimpleSettings.shared.messageSummaryEnabled || interfaceState.renderedPeer?.peer is TelegramSecretChat || interfaceState.copyProtectionEnabled || rgRawPeerCopyProtected || self.actions?.isCopyProtected == true
         self.summaryButton.isEnabled = !selectedMessages.isEmpty && selectedMessages.count <= 100
         let buttonSize = CGSize(width: 40.0, height: 40.0)
 
