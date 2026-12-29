@@ -167,6 +167,113 @@ if not args.baseline:
         '}\n'
     )
 
+    # Extract production selectTab resolution from both legacy ChatListController and ChatListV2ScreenFolders (Issue #74).
+    legacy_controller_source = (ROOT / 'submodules/ChatListUI/Sources/ChatListController.swift').read_text()
+    legacy_select_start = legacy_controller_source.index('    func selectTab(id: ChatListFilterTabEntryId, switchToChatsIfNeeded: Bool = true) {')
+    legacy_body_start = legacy_controller_source.index('            // MARK: Regram — preserve explicit `.all` selection', legacy_select_start)
+    legacy_body_end = legacy_controller_source.index('        })\n    }', legacy_body_start)
+    legacy_select_body = legacy_controller_source[legacy_body_start:legacy_body_end]
+
+    v2_folders_source = (ROOT / 'submodules/TelegramUI/Components/ChatList/ChatListV2Screen/Sources/ChatListV2ScreenFolders.swift').read_text()
+    v2_select_start = v2_folders_source.index('    func selectTab(id: ChatListFilterTabEntryId, switchToChatsIfNeeded: Bool = true) {')
+    v2_body_start = v2_folders_source.index('        // MARK: Regram — share tab-selection resolution', v2_select_start)
+    v2_body_end = v2_folders_source.index('\n    }', v2_body_start)
+    v2_select_body = v2_folders_source[v2_body_start:v2_body_end]
+
+    production += (
+        '\nenum ChatListFilterTabEntryId: Hashable {\n'
+        ' case all\n'
+        ' case filter(Int32)\n'
+        '}\n'
+        'enum ChatListContainerNodeFilter: Equatable {\n'
+        ' case all\n'
+        ' case filter(ChatListFilter)\n'
+        ' var id: ChatListFilterTabEntryId { switch self { case .all: return .all; case let .filter(f): return .filter(f.id) } }\n'
+        ' var filter: ChatListFilter? { switch self { case .all: return nil; case let .filter(f): return f } }\n'
+        '}\n'
+        'enum ChatListV2FolderId: Hashable {\n'
+        ' case all\n'
+        ' case filter(Int32)\n'
+        ' init(_ id: ChatListFilterTabEntryId) { switch id { case .all: self = .all; case let .filter(v): self = .filter(v) } }\n'
+        ' var filterId: Int32? { if case let .filter(v) = self { return v }; return nil }\n'
+        '}\n'
+        'final class LegacyMainContainerStub {\n'
+        ' var rgVisibleFilters: [ChatListContainerNodeFilter]\n'
+        ' var currentItemFilter: ChatListFilterTabEntryId\n'
+        ' var switchedTo: [ChatListFilterTabEntryId] = []\n'
+        ' init(visible: [ChatListContainerNodeFilter], current: ChatListFilterTabEntryId) {\n'
+        '  self.rgVisibleFilters = visible\n'
+        '  self.currentItemFilter = current\n'
+        ' }\n'
+        ' func switchToFilter(id: ChatListFilterTabEntryId) {\n'
+        '  self.switchedTo.append(id)\n'
+        '  self.currentItemFilter = id\n'
+        ' }\n'
+        '}\n'
+        'final class LegacyDisplayNodeStub {\n'
+        ' let mainContainerNode: LegacyMainContainerStub\n'
+        ' var inlineStackContainerNode: Int?\n'
+        ' init(mainContainerNode: LegacyMainContainerStub, hasInline: Bool) {\n'
+        '  self.mainContainerNode = mainContainerNode\n'
+        '  self.inlineStackContainerNode = hasInline ? 1 : nil\n'
+        ' }\n'
+        '}\n'
+        'final class LegacySelectTabHost {\n'
+        ' let chatListDisplayNode: LegacyDisplayNodeStub\n'
+        ' var scrollToTopCount = 0\n'
+        ' var inlineDismissCount = 0\n'
+        ' var scrollToTop: (() -> Void)?\n'
+        ' init(visible: [ChatListContainerNodeFilter], current: ChatListFilterTabEntryId, hasInline: Bool = false) {\n'
+        '  self.chatListDisplayNode = LegacyDisplayNodeStub(mainContainerNode: LegacyMainContainerStub(visible: visible, current: current), hasInline: hasInline)\n'
+        '  self.scrollToTop = { [weak self] in self?.scrollToTopCount += 1 }\n'
+        ' }\n'
+        ' func setInlineChatList(location: Int?) {\n'
+        '  if location == nil {\n'
+        '   self.chatListDisplayNode.inlineStackContainerNode = nil\n'
+        '   self.inlineDismissCount += 1\n'
+        '  }\n'
+        ' }\n'
+        ' func runSelectTab(id: ChatListFilterTabEntryId, filters: [ChatListFilter]) {\n'
+        '  let strongSelf = self\n'
+        + legacy_select_body +
+        ' }\n'
+        '}\n'
+        'struct V2FoldersStub {\n'
+        ' let order: [ChatListV2FolderId]\n'
+        ' let filters: [Int32: ChatListFilter]\n'
+        '}\n'
+        'final class V2SharedStub {\n'
+        ' var folders: V2FoldersStub?\n'
+        ' var selectedFolder: ChatListV2FolderId\n'
+        ' var switchedTo: [ChatListV2FolderId] = []\n'
+        ' var scrollToTopCount = 0\n'
+        ' var switchToFolder: ((ChatListV2FolderId, (() -> Void)?) -> Void)?\n'
+        ' init(folders: V2FoldersStub?, selected: ChatListV2FolderId) {\n'
+        '  self.folders = folders\n'
+        '  self.selectedFolder = selected\n'
+        '  self.switchToFolder = { [weak self] id, completion in\n'
+        '   guard let self else { completion?(); return }\n'
+        '   if id == self.selectedFolder {\n'
+        '    self.scrollToTopCount += 1\n'
+        '   } else {\n'
+        '    self.switchedTo.append(id)\n'
+        '    self.selectedFolder = id\n'
+        '   }\n'
+        '   completion?()\n'
+        '  }\n'
+        ' }\n'
+        '}\n'
+        'final class V2SelectTabHost {\n'
+        ' let shared: V2SharedStub\n'
+        ' init(folders: V2FoldersStub?, selected: ChatListV2FolderId) {\n'
+        '  self.shared = V2SharedStub(folders: folders, selected: selected)\n'
+        ' }\n'
+        ' func runSelectTab(id: ChatListFilterTabEntryId) {\n'
+        + v2_select_body +
+        '\n }\n'
+        '}\n'
+    )
+
 if 'func chatListFiltersMergedOntoCurrent' in source:
     helper_start = source.index('func chatListFiltersMergedOntoCurrent')
     production += '\n' + source[helper_start:source.index('\n}\n', helper_start)+3]
@@ -526,6 +633,74 @@ extra_order_tests = r'''
   check(rgDisplayChatListFilters(movedFilters, allowMovingAllChats: false).map(\.id) == [0, 2, 3, 4, 5, 6], "display helper clamps All Chats to index 0 when Local Premium is turned off")
   let hiddenVisibleFilters: [ChatListFilter] = [folder(2, nil), folder(3, nil), folder(4, nil)]
   check(rgDisplayChatListFilters(hiddenVisibleFilters, allowMovingAllChats: false).map(\.id) == [2, 3, 4], "display helper preserves visible folders when All Chats is hidden")
+
+  // Issue #74: tapping reordered All Chats must select .all instead of jumping to the frontmost folder.
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [2, 3, 4, 5, 6], visibleFilterIds: [2, 3, 4, 5, 6, nil]) == nil, "tapping All Chats at the right end resolves to All Chats (nil), not frontmost folder 2")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [2, 3, 4], visibleFilterIds: [2, nil, 3, 4]) == nil, "tapping All Chats in the middle resolves to All Chats (nil)")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [2, 3], visibleFilterIds: [nil, 2, 3]) == nil, "tapping All Chats at index 0 resolves to All Chats (nil)")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [2, 3, 4], visibleFilterIds: [2, 3, 4]) == 2, "selecting All Chats while All Chats is hidden falls back to frontmost visible folder")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [], visibleFilterIds: [nil]) == nil, "selecting All Chats with no custom folders resolves to All Chats")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: nil, availableFilterIds: [], visibleFilterIds: []) == nil, "selecting All Chats before folders load resolves to All Chats")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: 5, availableFilterIds: [2, 3, 4, 5, 6], visibleFilterIds: [2, 3, 4, 5, 6, nil]) == 5, "tapping an existing custom folder resolves to that folder")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: 99, availableFilterIds: [2, 3, 4], visibleFilterIds: [2, 3, 4, nil]) == 2, "selecting a deleted folder when reordered falls back to frontmost visible folder")
+  check(rgResolvedSelectedChatListFilterId(requestedFilterId: 99, availableFilterIds: [2, 3], visibleFilterIds: [nil, 2, 3]) == nil, "selecting a deleted folder in default order falls back to All Chats")
+
+  // Exercise production ChatListController.selectTab body (Issue #74 exact scenario: All Chats at right end, currently on folder 5).
+  let reorderedModel: [ChatListFilter] = [folder(2, nil), folder(3, nil), folder(4, nil), folder(5, nil), folder(6, nil), .allChats]
+  let reorderedVisible: [ChatListContainerNodeFilter] = [.filter(folder(2, nil)), .filter(folder(3, nil)), .filter(folder(4, nil)), .filter(folder(5, nil)), .filter(folder(6, nil)), .all]
+  let legacyFromMid = LegacySelectTabHost(visible: reorderedVisible, current: .filter(5), hasInline: true)
+  legacyFromMid.runSelectTab(id: .all, filters: reorderedModel)
+  check(legacyFromMid.chatListDisplayNode.mainContainerNode.switchedTo == [.all] && legacyFromMid.chatListDisplayNode.mainContainerNode.currentItemFilter == .all && legacyFromMid.scrollToTopCount == 0 && legacyFromMid.inlineDismissCount == 1, "legacy selectTab(.all) from folder 5 switches to .all instead of jumping to frontmost folder 2")
+
+  // Tapping All Chats from the frontmost folder (2) must also switch to .all instead of no-oping on folder 2.
+  let legacyFromFirst = LegacySelectTabHost(visible: reorderedVisible, current: .filter(2))
+  legacyFromFirst.runSelectTab(id: .all, filters: reorderedModel)
+  check(legacyFromFirst.chatListDisplayNode.mainContainerNode.switchedTo == [.all] && legacyFromFirst.chatListDisplayNode.mainContainerNode.currentItemFilter == .all && legacyFromFirst.scrollToTopCount == 0, "legacy selectTab(.all) from frontmost folder 2 switches to .all")
+
+  // Re-tapping All Chats while already on All Chats (at right end) scrolls to top without switching.
+  legacyFromFirst.runSelectTab(id: .all, filters: reorderedModel)
+  check(legacyFromFirst.chatListDisplayNode.mainContainerNode.switchedTo == [.all] && legacyFromFirst.scrollToTopCount == 1, "legacy selectTab(.all) while already on reordered .all scrolls to top")
+
+  // Tapping a custom folder while on reordered All Chats switches directly to that folder.
+  legacyFromFirst.runSelectTab(id: .filter(4), filters: reorderedModel)
+  check(legacyFromFirst.chatListDisplayNode.mainContainerNode.switchedTo == [.all, .filter(4)] && legacyFromFirst.chatListDisplayNode.mainContainerNode.currentItemFilter == .filter(4), "legacy selectTab(.filter(4)) from reordered .all switches to folder 4")
+
+  // Hide All Chats: selecting .all falls back to frontmost visible folder 2, and scrolls to top if already on 2.
+  let hiddenVisible: [ChatListContainerNodeFilter] = [.filter(folder(2, nil)), .filter(folder(3, nil)), .filter(folder(4, nil))]
+  let legacyHidden = LegacySelectTabHost(visible: hiddenVisible, current: .filter(4))
+  legacyHidden.runSelectTab(id: .all, filters: reorderedModel)
+  check(legacyHidden.chatListDisplayNode.mainContainerNode.switchedTo == [.filter(2)] && legacyHidden.scrollToTopCount == 0, "legacy selectTab(.all) with All Chats hidden falls back to frontmost folder 2")
+  legacyHidden.runSelectTab(id: .all, filters: reorderedModel)
+  check(legacyHidden.chatListDisplayNode.mainContainerNode.switchedTo == [.filter(2)] && legacyHidden.scrollToTopCount == 1, "legacy selectTab(.all) with All Chats hidden while already on frontmost folder 2 scrolls to top")
+
+  // Deleted folder in legacy selectTab falls back to frontmost visible folder 2.
+  let legacyDeleted = LegacySelectTabHost(visible: reorderedVisible, current: .filter(5))
+  legacyDeleted.runSelectTab(id: .filter(99), filters: reorderedModel)
+  check(legacyDeleted.chatListDisplayNode.mainContainerNode.switchedTo == [.filter(2)] && legacyDeleted.scrollToTopCount == 0, "legacy selectTab for deleted folder falls back to frontmost visible folder 2")
+
+  // Exercise production ChatListV2ScreenFolders.selectTab body across the same scenarios.
+  let v2FiltersDict: [Int32: ChatListFilter] = [2: folder(2, nil), 3: folder(3, nil), 4: folder(4, nil), 5: folder(5, nil), 6: folder(6, nil)]
+  let v2Reordered = V2SelectTabHost(folders: V2FoldersStub(order: [.filter(2), .filter(3), .filter(4), .filter(5), .filter(6), .all], filters: v2FiltersDict), selected: .filter(5))
+  v2Reordered.runSelectTab(id: .all)
+  check(v2Reordered.shared.switchedTo == [.all] && v2Reordered.shared.selectedFolder == .all && v2Reordered.shared.scrollToTopCount == 0, "v2 selectTab(.all) from folder 5 switches to .all when All Chats is at the right end")
+  v2Reordered.runSelectTab(id: .all)
+  check(v2Reordered.shared.switchedTo == [.all] && v2Reordered.shared.scrollToTopCount == 1, "v2 selectTab(.all) while already on reordered .all scrolls to top")
+  v2Reordered.runSelectTab(id: .filter(2))
+  check(v2Reordered.shared.switchedTo == [.all, .filter(2)] && v2Reordered.shared.selectedFolder == .filter(2), "v2 selectTab(.filter(2)) from reordered .all switches to folder 2")
+  v2Reordered.runSelectTab(id: .all)
+  check(v2Reordered.shared.switchedTo == [.all, .filter(2), .all] && v2Reordered.shared.selectedFolder == .all, "v2 selectTab(.all) from frontmost folder 2 switches back to .all")
+  v2Reordered.runSelectTab(id: .filter(99))
+  check(v2Reordered.shared.switchedTo == [.all, .filter(2), .all, .filter(2)], "v2 selectTab for deleted folder falls back to frontmost visible folder 2")
+
+  let v2Hidden = V2SelectTabHost(folders: V2FoldersStub(order: [.filter(2), .filter(3), .filter(4)], filters: v2FiltersDict), selected: .filter(4))
+  v2Hidden.runSelectTab(id: .all)
+  check(v2Hidden.shared.switchedTo == [.filter(2)] && v2Hidden.shared.selectedFolder == .filter(2), "v2 selectTab(.all) with All Chats hidden falls back to frontmost folder 2")
+  v2Hidden.runSelectTab(id: .all)
+  check(v2Hidden.shared.switchedTo == [.filter(2)] && v2Hidden.shared.scrollToTopCount == 1, "v2 selectTab(.all) with All Chats hidden while already on frontmost folder 2 scrolls to top")
+
+  let v2Uninitialized = V2SelectTabHost(folders: nil, selected: .filter(5))
+  v2Uninitialized.runSelectTab(id: .all)
+  check(v2Uninitialized.shared.switchedTo == [.all], "v2 selectTab(.all) before folders initialize still targets .all")
 '''
 
 tests = tests.replace(
