@@ -49,7 +49,7 @@
 
 ## 下载与安装
 
-最新正式版：**[Reza 13.5 (b34674)](https://github.com/RegramDev/Regram-ios/releases/latest)**（`master` 分支面向侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，详见 [CI 说明](build-system/ci/README.md)）。
+最新正式版：**[Reza 13.5 (b34675)](https://github.com/RegramDev/Regram-ios/releases/latest)**（`master` 分支面向侧载参考 IPA；TestFlight 使用 `regram-beta` 分支，详见 [CI 说明](build-system/ci/README.md)）。
 
 - **应用内更新（推荐，`b34666+`）**：前往 **设置 → Reza Pro → 管理与工具 → Reza 更新**，检查并下载新版（GitHub API 限流或不可达时自动回退至 Cloudflare 备用镜像源，全程严格校验 SHA-256），支持配置个人 P12/PFX 证书与描述文件本地重签安装，或直接交给 TrollStore 安装。
 - **AltStore / SideStore 软件源**：添加 `https://reza.vki.im/source.json`（或打开 [https://reza.vki.im](https://reza.vki.im) 一键导入），支持 AltStore、SideStore、Feather 与 LiveContainer 自动追踪新版。

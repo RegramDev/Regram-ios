@@ -457,6 +457,10 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         self.componentView?.setIsShown(false)
+        // MARK: Regram — auto-exit search once a pushed search destination covers the chat list.
+        if self.isSearchActive || self.v2SearchDisplayController != nil {
+            self.rgDeactivateSearchOnDisappear()
+        }
     }
 
     private var didSetupHistoryPreload = false

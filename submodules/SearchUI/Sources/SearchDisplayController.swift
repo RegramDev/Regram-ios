@@ -369,11 +369,15 @@ public final class SearchDisplayController {
                 if self.closeReplacesScreenButton && animated {
                     searchBar.animateCloseIcon(isVisible: false)
                 }
-                searchBar.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak searchBar] finished in
-                    if finished {
-                        searchBar?.removeFromSupernode()
-                    }
-                })
+                if animated { // MARK: Regram — detach non-animated off-screen search bar immediately without a CAAnimation.
+                    searchBar.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak searchBar] finished in
+                        if finished {
+                            searchBar?.removeFromSupernode()
+                        }
+                    })
+                } else {
+                    searchBar.removeFromSupernode()
+                }
             }
         }
         

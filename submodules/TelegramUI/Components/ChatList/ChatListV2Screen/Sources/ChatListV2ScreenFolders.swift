@@ -446,12 +446,18 @@ extension ChatListV2Screen {
                 }
             }
         }
-        var folderId = ChatListV2FolderId(id)
-        if let filterId = folderId.filterId, self.shared.folders?.filters[filterId] == nil {
-            folderId = self.shared.folders?.order.first ?? .all // MARK: Regram
-        }
-        if let order = self.shared.folders?.order, !order.contains(folderId), let first = order.first {
-            folderId = first // MARK: Regram
+        // MARK: Regram — share tab-selection resolution with legacy ChatListController so reordered All Chats stays selectable and hidden/missing tabs fall back cleanly.
+        let requestedFolderId = ChatListV2FolderId(id)
+        let folderId: ChatListV2FolderId
+        if let folders = self.shared.folders {
+            let resolvedFilterId = rgResolvedSelectedChatListFilterId(
+                requestedFilterId: requestedFolderId.filterId,
+                availableFilterIds: Array(folders.filters.keys),
+                visibleFilterIds: folders.order.map(\.filterId)
+            )
+            folderId = resolvedFilterId.map { .filter($0) } ?? .all
+        } else {
+            folderId = requestedFolderId
         }
         self.shared.switchToFolder?(folderId, nil)
     }

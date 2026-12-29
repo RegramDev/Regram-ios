@@ -2858,9 +2858,12 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         
-        if self.dismissSearchOnDisappear {
+        // MARK: Regram — auto-exit search once a pushed search destination covers the chat list.
+        if self.dismissSearchOnDisappear || self.isSearchActive {
             self.dismissSearchOnDisappear = false
+            self.previousSearchToggleTimestamp = nil
             self.deactivateSearch(animated: false)
+            self.previousSearchToggleTimestamp = nil
         }
         
         self.chatListDisplayNode.clearHighlightAnimated(true)
@@ -4208,34 +4211,35 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             guard let strongSelf = self else {
                 return
             }
-            let updatedFilter: ChatListFilter?
+            // MARK: Regram — preserve explicit `.all` selection at any reordered index; only fall back to the first visible tab when All Chats is hidden or a folder was deleted.
+            let requestedFilterId: Int32?
             switch id {
             case .all:
-                updatedFilter = nil
-            case let .filter(id):
-                var found = false
-                var foundValue: ChatListFilter?
-                for filter in filters {
-                    if filter.id == id {
-                        foundValue = filter
-                        found = true
-                        break
-                    }
-                }
-                if found {
-                    updatedFilter = foundValue
+                requestedFilterId = nil
+            case let .filter(filterId):
+                requestedFilterId = filterId
+            }
+            let availableFilterIds: [Int32] = filters.compactMap { filter in
+                if case let .filter(filterId, _, _, _) = filter {
+                    return filterId
                 } else {
-                    updatedFilter = nil
+                    return nil
                 }
             }
-            if strongSelf.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter?.id == updatedFilter?.id {
+            let visibleFilterIds: [Int32?] = strongSelf.chatListDisplayNode.mainContainerNode.rgVisibleFilters.map { $0.filter?.id }
+            let resolvedFilterId = rgResolvedSelectedChatListFilterId(
+                requestedFilterId: requestedFilterId,
+                availableFilterIds: availableFilterIds,
+                visibleFilterIds: visibleFilterIds
+            )
+            let targetEntryId: ChatListFilterTabEntryId = resolvedFilterId.map { .filter($0) } ?? .all
+            if strongSelf.chatListDisplayNode.mainContainerNode.currentItemFilter == targetEntryId {
                 strongSelf.scrollToTop?()
             } else {
                 if strongSelf.chatListDisplayNode.inlineStackContainerNode != nil {
                     strongSelf.setInlineChatList(location: nil)
                 }
-                let fallbackId = strongSelf.chatListDisplayNode.mainContainerNode.rgVisibleFilters.first?.id ?? .all // MARK: Regram
-                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: updatedFilter.flatMap { .filter($0.id) } ?? fallbackId)
+                strongSelf.chatListDisplayNode.mainContainerNode.switchToFilter(id: targetEntryId)
             }
         })
     }
@@ -4895,7 +4899,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         }
         
         self.chatListDisplayNode.tempAllowAvatarExpansion = true
-        self.requestLayout(transition: .animated(duration: 0.5, curve: .spring))
+        self.requestLayout(transition: animated ? .animated(duration: 0.5, curve: .spring) : .immediate) // MARK: Regram
         self.chatListDisplayNode.tempAllowAvatarExpansion = false
         
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .spring) : .immediate

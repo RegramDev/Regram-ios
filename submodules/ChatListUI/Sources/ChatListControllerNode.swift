@@ -2623,9 +2623,12 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                     }
                 })
                 
-                searchDisplayController.containerLayoutUpdated(layout, navigationBarHeight: cleanNavigationBarHeight, transition: .animated(duration: 0.4, curve: .spring))
+                // MARK: Regram — keep non-animated off-screen search teardown completely immediate.
+                if animated {
+                    searchDisplayController.containerLayoutUpdated(layout, navigationBarHeight: cleanNavigationBarHeight, transition: .animated(duration: 0.4, curve: .spring))
+                }
                 
-                self.controller?.requestLayout(transition: .animated(duration: 0.4, curve: .spring))
+                self.controller?.requestLayout(transition: animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
             }
         } else {
             return nil

@@ -70,6 +70,27 @@ public func rgDisplayChatListFilters(
     return allowMovingAllChats ? filters : filters.rgWithAllChatsFirst()
 }
 
+/// Resolves which folder tab (`nil` for All Chats, or a custom folder `id`) should become active when
+/// a tab is selected.
+/// - Preserves an explicit All Chats (`nil`) selection whenever All Chats is present in `visibleFilterIds`,
+///   regardless of its reordered index.
+/// - Falls back to the first visible tab (`visibleFilterIds.first ?? nil`) only when All Chats is hidden
+///   from `visibleFilterIds` or when a requested custom folder id is absent from `availableFilterIds`.
+public func rgResolvedSelectedChatListFilterId(
+    requestedFilterId: Int32?,
+    availableFilterIds: [Int32],
+    visibleFilterIds: [Int32?]
+) -> Int32? {
+    let fallbackId: Int32? = visibleFilterIds.first ?? nil
+    if let requestedFilterId {
+        return availableFilterIds.contains(requestedFilterId) ? requestedFilterId : fallbackId
+    }
+    if visibleFilterIds.isEmpty || visibleFilterIds.contains(nil) {
+        return nil
+    }
+    return fallbackId
+}
+
 extension ChatListFiltersState {
     /// Records the user's explicit `.allChats` index after an interactive folder edit.
     /// - Moving `.allChats` to index 0 clears the local override (`nil`).
