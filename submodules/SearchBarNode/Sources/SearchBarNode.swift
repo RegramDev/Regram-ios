@@ -1611,8 +1611,6 @@ public class SearchBarNode: ASDisplayNode, UITextFieldDelegate {
             let clearSize = self.clearButton.bounds.size
             alphaTransition.setAlpha(view: self.clearButton.view, alpha: 0.0)
             transition.setFrame(view: self.clearButton.view, frame: CGRect(origin: CGPoint(x: textBackgroundFrame.maxX - 6.0 - clearSize.width, y: textBackgroundFrame.minY + floor((textBackgroundFrame.size.height - clearSize.height) / 2.0)), size: clearSize))
-        } else { // MARK: Regram — always invoke completion so SearchDisplayController removes the bar when no placeholder content was taken.
-            completion()
         }
     }
     
