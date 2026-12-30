@@ -1,6 +1,15 @@
 # Reza 近期更新记录
 
-本文汇总截至 **13.5 / b34675** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+本文汇总截至 **13.5 / b34676** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+
+## b34676 回退聊天列表搜索返回自动退出改动（2026-12-30）
+
+### 问题修复与变更说明
+- **回退 #73 聊天列表搜索返回自动退出改动（#76）**：完整回退 b34675 中针对 #73 引入的提交 `0e0485d8d9`（恢复 `ChatListV2Screen`、`ChatListV2ScreenSearch`、`ChatListController`、`ChatListControllerNode`、`SearchDisplayController` 与 `SearchBarNode` 至 `fe8847963f` 状态，并移除 `Reza/RGSimpleSettings/Tests/run-search-return-dismiss-checks.py` 及其在 `build-system/check-reza-features.py` 中的挂载项），保留 #74「全部对话」重排后点击切换修复（`rgResolvedSelectedChatListFilterId`）与其余全部功能。
+
+93 项 `RGAdFilter` 单元测试、89 项 `check-reza-features.py` 离线回归（含 114 项分组标签顺序专项检查）、25 项 CI 单元测试、83 项构建检查测试（含 `ICUImportCheck`）与 28 套图标品牌检查均已通过（对应源码提交 `ff7c21f9faabf256ec6550ecf0736108c774d2f0`）；本版未执行真机实测验收，具体 `arm64` Release IPA 校验值见对应 GitHub Release 说明。
+
+[版本说明与下载](https://github.com/RegramDev/Regram-ios/releases/tag/v13.5-b34676)
 
 ## b34675 分组切换与聊天列表搜索返回体验修复（2026-12-29）
 
