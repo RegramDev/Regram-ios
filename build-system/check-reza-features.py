@@ -93,7 +93,6 @@ def main():
     run('remark-search', ['python3', 'Reza/RGSimpleSettings/Tests/run-group-remark-search-checks.py'])
     run('search-typing', ['python3', 'Reza/RGSimpleSettings/Tests/run-search-typing-checks.py'])
     run('search-rendering', ['python3', 'Reza/RGSimpleSettings/Tests/run-search-rendering-checks.py'])
-    run('search-return-dismiss', ['python3', 'Reza/RGSimpleSettings/Tests/run-search-return-dismiss-checks.py'])
     run('ui-cache-regressions', ['python3', 'Reza/RGSimpleSettings/Tests/run-ui-cache-regression-checks.py'])
     run('tab-selection-regressions', ['python3', 'Reza/RGSimpleSettings/Tests/run-tab-selection-checks.py'])
     run('native-photo-regressions', ['python3', 'Reza/RGSimpleSettings/Tests/run-native-photo-checks.py'])

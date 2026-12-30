@@ -1,6 +1,15 @@
 # Reza 近期更新记录
 
-本文汇总截至 **13.5 / b34675** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+本文汇总截至 **13.5 / b34676** 的功能和源码修正，按构建号由新到旧排列。完整可用范围见[功能清单](features.md)，中文／英文介绍见根目录 README。
+
+## b34676 回退聊天列表搜索返回自动退出改动（2026-12-30）
+
+### 问题修复与变更说明
+- **回退 #73 聊天列表搜索返回自动退出改动（#76）**：完整回退 b34675 中针对 #73 引入的提交 `0e0485d8d9`（恢复 `ChatListV2Screen`、`ChatListV2ScreenSearch`、`ChatListController`、`ChatListControllerNode`、`SearchDisplayController` 与 `SearchBarNode` 至 `fe8847963f` 状态，并移除 `Reza/RGSimpleSettings/Tests/run-search-return-dismiss-checks.py` 及其在 `build-system/check-reza-features.py` 中的挂载项），保留 #74「全部对话」重排后点击切换修复（`rgResolvedSelectedChatListFilterId`）与其余全部功能。
+
+Xcode 27.3（27C47）+ Bazel 9.2.0 完整 `arm64` Release 构建（`Reza-13.5-b34676.ipa`，`133,481,943` 字节，SHA-256 `89881109d2e087431a6f3172321cd5c656585e496f9078ad77fb5530bc397786`，构建源码 `1a5da6271712f2ee2ec5e3eaff4109f4d840be79` / 代码回退 `ff7c21f9faabf256ec6550ecf0736108c774d2f0`）、93 项 `RGAdFilter` 单元测试、89 项 `check-reza-features.py` 离线回归（含 114 项分组标签顺序专项检查）、25 项 CI 单元测试、83 项构建检查测试与品牌检查均已通过；`package.py`、主应用与 6 个扩展、`codesign --verify --deep --strict` 严格 ad-hoc 签名、`ICUImportCheck.py`、`JSCImportCheck.py`、与 b34675 一致的安装身份与权限声明、28 套明暗图标（`Assets.car`）、三语资源及 13 份匹配 dSYM 校验通过。本版未进行真机实测验收（侧载安装、启动运行与聊天列表搜索交互流程未经真机验证）。
+
+[版本说明与下载](https://github.com/RegramDev/Regram-ios/releases/tag/v13.5-b34676)
 
 ## b34675 分组切换与聊天列表搜索返回体验修复（2026-12-29）
 

@@ -148,24 +148,14 @@ extension ChatListV2Screen {
     }
 
     public func deactivateSearch(animated: Bool) {
-        self.deactivateSearch(animated: animated, ignoreDebounce: false)
-    }
-
-    // MARK: Regram — exit search once a pushed search destination covers the chat list, bypassing the toggle debounce.
-    func rgDeactivateSearchOnDisappear() {
-        self.deactivateSearch(animated: false, ignoreDebounce: true)
-    }
-
-    private func deactivateSearch(animated: Bool, ignoreDebounce: Bool) {
         guard let v2SearchDisplayController = self.v2SearchDisplayController else {
             return
         }
         let currentTimestamp = CACurrentMediaTime()
-        if !ignoreDebounce, let previous = self.previousSearchToggleTimestamp, currentTimestamp < previous + 0.6 {
+        if let previous = self.previousSearchToggleTimestamp, currentTimestamp < previous + 0.6 {
             return
         }
-        // MARK: Regram — only debounce interactive animated toggles; off-screen immediate teardown must not block re-open on return.
-        self.previousSearchToggleTimestamp = animated ? currentTimestamp : nil
+        self.previousSearchToggleTimestamp = currentTimestamp
         // The tags show no selection out of the search.
         self.sideListSelectedTopicIconFileId = nil
 
@@ -175,7 +165,7 @@ extension ChatListV2Screen {
         // The header leaves its search state first; the controller's morph reads the placeholder's frame from that layout
         // (reference 13, "Deactivation reverses it, in this order").
         self.componentView?.activeSearch = nil
-        self.headerContentUpdated(transition: animated ? .animated(duration: 0.5, curve: .spring) : .immediate) // MARK: Regram
+        self.headerContentUpdated(transition: .animated(duration: 0.5, curve: .spring))
         let placeholderNode = self.componentView?.headerHost?.headerView?.searchContentNode?.placeholderNode
         v2SearchDisplayController.deactivate(placeholder: placeholderNode, animated: animated, completion: { [weak self, weak v2SearchDisplayController] in
             guard let self, let v2SearchDisplayController else {
@@ -185,7 +175,7 @@ extension ChatListV2Screen {
                 self.disappearingSearchController = nil
             }
         })
-        if animated, let layout = self.currentContainerLayout { // MARK: Regram
+        if let layout = self.currentContainerLayout {
             v2SearchDisplayController.containerLayoutUpdated(layout, navigationBarHeight: self.componentView?.headerHost?.height ?? 0.0, transition: .animated(duration: 0.4, curve: .spring))
         }
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .spring) : .immediate

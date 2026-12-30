@@ -2858,12 +2858,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         
-        // MARK: Regram — auto-exit search once a pushed search destination covers the chat list.
-        if self.dismissSearchOnDisappear || self.isSearchActive {
+        if self.dismissSearchOnDisappear {
             self.dismissSearchOnDisappear = false
-            self.previousSearchToggleTimestamp = nil
             self.deactivateSearch(animated: false)
-            self.previousSearchToggleTimestamp = nil
         }
         
         self.chatListDisplayNode.clearHighlightAnimated(true)
@@ -4899,7 +4896,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         }
         
         self.chatListDisplayNode.tempAllowAvatarExpansion = true
-        self.requestLayout(transition: animated ? .animated(duration: 0.5, curve: .spring) : .immediate) // MARK: Regram
+        self.requestLayout(transition: .animated(duration: 0.5, curve: .spring))
         self.chatListDisplayNode.tempAllowAvatarExpansion = false
         
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .spring) : .immediate
